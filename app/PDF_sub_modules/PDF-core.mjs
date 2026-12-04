@@ -156,50 +156,98 @@ export function pdfRenderTextLayer(doc, pageNum, tlDiv, scale, rotation = 0) {
 }
 
 /**
- * Cerca una stringa nel testo del documento, pagina per pagina (usa
- * page.getTextContent(), la stessa API già usata per il text layer — qui
- * però per leggere il testo, non per disegnarlo). Non esisteva alcuna
- * ricerca full-text prima di questa funzione (2026-08-27) — introdotta per
- * PDF/Search/* (flow embedded, vedi PDF-flow-nodes.mjs).
+ * Cerca una stringa nel testo del documento, pagina per pagina (page.getTextContent(), la stessa API
+ * del text layer). Usata dalla finestra di ricerca della toolbar e dai nodi PDF/Search/* (2026-12-03).
  *
- * Non calcola i rettangoli di posizione del match sulla pagina (servirebbe
- * mappare l'offset di stringa sugli item del text layer, uno per uno) — la
- * navigazione risultante porta alla pagina del match, non ne evidenzia
- * visivamente il testo esatto. Sufficiente per "vai al prossimo risultato";
- * un evidenziatore preciso è lavoro futuro, se servirà.
+ * Ogni risultato ha i rettangoli del testo trovato, in coordinate 0-1 della pagina a rotazione 0
+ * (stesso formato di hl_rects): calcolati dagli elementi di testo di PDF.js, in proporzione ai
+ * caratteri dentro ciascun elemento (approssimati per i caratteri di larghezza diversa).
+ * Gli spazi sono ignorati, nel testo e nella ricerca: nei PDF passati all'OCR le parole sono spesso
+ * spezzate («Fa no», «T orelli»), e un a capo con sillabazione («Torel- li») perde il trattino.
+ * Le stampe scansionate senza strato di testo non danno risultati: `textChars` lo dice al chiamante.
  *
  * @param {PDFDocumentProxy} doc
  * @param {string} query
- * @param {{ caseSensitive?: boolean, maxResults?: number }} [opts]
- * @returns {Promise<{page:number, index:number, snippet:string}[]>}
+ * @param {{ caseSensitive?: boolean, maxResults?: number,
+ *           onProgress?: (info:{page:number, pages:number, results:object[]}) => void,
+ *           signal?: AbortSignal }} [opts]
+ * @returns {Promise<{page:number, index:number, snippet:string, before:string, text:string, after:string,
+ *                    rects:{x,y,w,h}[]}[] & {textChars:number}>}
  */
-export async function pdfSearchText(doc, query, { caseSensitive = false, maxResults = 500 } = {}) {
-  const q = caseSensitive ? query : (query ?? '').toLowerCase();
-  if (!q) return [];
-
+export async function pdfSearchText(doc, query, { caseSensitive = false, maxResults = 500, onProgress, signal } = {}) {
   const results = [];
+  results.textChars = 0;
+  const fold = (t) => caseSensitive ? t : t.toLowerCase();
+  const q = fold(String(query ?? '')).replace(/\s+/g, '');
+  if (!q) return results;
+
   for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
-    if (results.length >= maxResults) break;
+    if (signal?.aborted || results.length >= maxResults) break;
 
-    const page        = await doc.getPage(pageNum);
-    const textContent = await page.getTextContent();
-    const pageText     = textContent.items.map(it => it.str).join(' ');
-    const haystack      = caseSensitive ? pageText : pageText.toLowerCase();
+    const page = await doc.getPage(pageNum);
+    const vp   = page.getViewport({ scale: 1, rotation: 0 });   // come il visualizzatore a rotazione 0
+    const tc   = await page.getTextContent();
 
-    let fromIdx = 0;
+    // Testo della pagina: elementi uniti da uno spazio, con l'inizio di ciascuno
+    const starts = [];
+    let pageText = '';
+    for (const it of tc.items) {
+      if (typeof it.str !== 'string') { starts.push(-1); continue; }
+      if (pageText) pageText += ' ';
+      starts.push(pageText.length);
+      pageText += it.str;
+    }
+    // Testo compatto (senza spazi e senza «- » di fine riga), con la posizione di ogni carattere nel testo pieno
+    const low = fold(pageText);
+    let comp = '';
+    const map = [];
+    for (let i = 0; i < low.length; i++) {
+      const c = low[i];
+      if (/\s/.test(c)) continue;
+      if (c === '-' && /\s/.test(low[i + 1] ?? '') && /\p{L}/u.test(low[i - 1] ?? '')) continue;
+      comp += c;
+      map.push(i);
+    }
+    results.textChars += comp.length;
+
+    let from = 0;
     while (results.length < maxResults) {
-      const idx = haystack.indexOf(q, fromIdx);
-      if (idx === -1) break;
-      const start = Math.max(0, idx - 30);
-      const end   = Math.min(pageText.length, idx + q.length + 30);
+      const ci = comp.indexOf(q, from);
+      if (ci === -1) break;
+      const idx = map[ci];
+      const end = map[ci + q.length - 1] + 1;
+      const rects = [];
+      tc.items.forEach((it, k) => {
+        const s0 = starts[k];
+        if (s0 < 0 || !it.str) return;
+        const s1 = s0 + it.str.length;
+        if (s1 <= idx || s0 >= end) return;
+        const a = Math.max(idx, s0) - s0, b = Math.min(end, s1) - s0;
+        const [ta, tb, tcc, td, e, f] = it.transform;
+        const h  = it.height || Math.hypot(tcc, td) || 10;
+        const w  = it.width || 0;
+        const len = it.str.length || 1;
+        // solo testo orizzontale (tb e tcc nulli): per il testo ruotato basta la pagina
+        if (Math.abs(tb) > 0.01 || Math.abs(tcc) > 0.01) return;
+        const x0 = e + w * (a / len), x1 = e + w * (b / len);
+        const [vx0, vy0, vx1, vy1] = vp.convertToViewportRectangle([x0, f - h * 0.2, x1, f + h * 0.85]);
+        const L = Math.min(vx0, vx1), T = Math.min(vy0, vy1);
+        rects.push({ x: L / vp.width, y: T / vp.height,
+                     w: Math.abs(vx1 - vx0) / vp.width, h: Math.abs(vy1 - vy0) / vp.height });
+      });
       results.push({
         page:    pageNum,
         index:   idx,
-        snippet: pageText.slice(start, end).trim(),
+        snippet: pageText.slice(Math.max(0, idx - 40), Math.min(pageText.length, end + 40)).trim(),
+        before:  pageText.slice(Math.max(0, idx - 40), idx).replace(/\s+/g, ' ').trimStart(),
+        text:    pageText.slice(idx, end).replace(/\s+/g, ' '),
+        after:   pageText.slice(end, Math.min(pageText.length, end + 40)).replace(/\s+/g, ' ').trimEnd(),
+        rects,
       });
-      fromIdx = idx + q.length;
+      from = ci + q.length;
     }
     page.cleanup();
+    onProgress?.({ page: pageNum, pages: doc.numPages, results });
   }
   return results;
 }

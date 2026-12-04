@@ -18,6 +18,7 @@
 import { t } from "./shared/i18n.mjs";
 import { objectLevel } from "./shared/ui_level.mjs";
 import { registerPanelHost, flowMenuItems } from "./shared/panel-flow.mjs";
+import { sideDockReset, sideDockHas, sideDockIsOn, sideDockSet } from "./shared/side-dock.mjs";
 
 const PANEL_STATE = new WeakMap();
 
@@ -162,6 +163,8 @@ export async function render(container, object, models) {
 
   // 9) Render body (viewer owns panel-body)
   bodyEl.innerHTML = "";
+  // Colonna laterale affiancata (app/shared/side-dock.mjs): preferenza salvata nel pannello
+  sideDockReset(bodyEl, !!panel._wmLeaf?.savedState?.sideDock);
   await spec.renderBody({
     ...ctx,
     cmdUI,
@@ -365,8 +368,24 @@ function buildHeaderMenuRight(ctx, spec) {
   };
   // In coda i comandi dei nodi ReseArch/Menu/Command con menu "right" (app/shared/panel-flow.mjs)
   const flowRight = flowMenuItems(ctx.bodyEl).right;
+  // Colonna laterale affiancata (2026-12-03): solo nelle App che hanno una colonna destra;
+  // ricordata nel pannello (savedState.sideDock → configurazione della dashboard)
+  const dockItems = [];
+  if (sideDockHas(ctx.bodyEl)) {
+    const on = sideDockIsOn(ctx.bodyEl);
+    dockItems.push({
+      id: "side-dock",
+      label: `${on ? "✓" : " "} ${t("app.template.menu.side_dock")}`,
+      onClick: () => {
+        const next = !sideDockIsOn(ctx.bodyEl);
+        sideDockSet(ctx.bodyEl, next);
+        if (ctx.panel._wmLeaf?.savedState) ctx.panel._wmLeaf.savedState.sideDock = next;
+      },
+    });
+  }
   const items = [
     reloadItem,
+    ...dockItems,
     ...(menu.items.length ? [{ type: "divider" }, ...menu.items] : []),
     ...(flowRight.length ? [{ type: "divider" }, ...flowRight] : []),
   ];

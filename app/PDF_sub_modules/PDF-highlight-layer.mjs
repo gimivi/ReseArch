@@ -11,11 +11,19 @@
 // API pubblica:
 //   setHighlights(arr)   → aggiorna l'elenco highlight (include join con tipo)
 //   setRotation(deg)     → aggiorna la rotazione corrente (per trasformazione rects)
+//   setFilter(fn|null)   → mostra solo gli highlight per cui fn(hl) è vero (filtri del pannello)
 //   showAll()            → mostra su tutte le pagine
 //   showPage(n)          → mostra solo sulla pagina n
 //   hideAll()            → rimuove tutti i layer
 //   getMode()            → 'all' | 'page' | 'hidden'
 //   flashItem(hl)        → evidenzia brevemente un singolo item (da click sul pannello)
+//   setSearchMarks(results, current) → risultati della ricerca nel testo (pdfSearchText): rettangoli
+//                          propri (.pdf-search-layer), indipendenti da modo e filtri delle annotazioni;
+//                          current = indice del risultato corrente (più marcato). setSearchMarks([]) li toglie.
+//   setPin(hl|null)      → segnaposto sull'annotazione selezionata (2026-12-03): pin sul primo rettangolo
+//                          (o sul marker di una vista) e contorno dei rettangoli, che pulsa e poi resta
+//                          leggero; layer proprio (.pdf-pin-layer), resta finché setPin(null) o un'altra
+//                          annotazione. Indipendente da modo e filtri delle annotazioni.
 //   refresh()            → ricostruisce i layer (dopo setDoc / setSpread / setRotation)
 //   dispose()
 
@@ -29,6 +37,12 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
   let mode             = 'hidden';   // 'all' | 'page' | 'hidden'
   let pageFilter       = null;       // page number se mode === 'page'
   let currentRotation  = 0;         // rotazione corrente del viewer (0|90|180|270)
+  let accept           = null;      // filtro del pannello: fn(hl) → boolean; null = tutti
+  let searchMarks      = [];        // risultati della ricerca nel testo: {page, rects}
+  let searchCurrent    = -1;
+  let pin              = null;      // annotazione con il segnaposto
+
+  const _visible = (h) => !accept || accept(h);
 
   // ── API pubblica ──────────────────────────────────────────────────────────
 
@@ -41,6 +55,28 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
     const norm = ((Math.round((deg ?? 0) / 90) * 90) % 360 + 360) % 360;
     if (norm === currentRotation) return;
     currentRotation = norm;
+    if (mode !== 'hidden') _refresh();
+    _renderSearch();
+    _renderPin(false);
+  }
+
+  function setPin(hl) {
+    pin = hl ?? null;
+    _renderPin(true);
+  }
+
+  function getPin() {
+    return pin;
+  }
+
+  function setSearchMarks(results, current = -1) {
+    searchMarks   = Array.isArray(results) ? results : [];
+    searchCurrent = current;
+    _renderSearch();
+  }
+
+  function setFilter(fn) {
+    accept = typeof fn === 'function' ? fn : null;
     if (mode !== 'hidden') _refresh();
   }
 
@@ -74,9 +110,9 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
     const pageDiv = pagesEl.querySelector(`.pdf-page[data-page="${hl.hl_page}"]`);
     if (!pageDiv) return;
 
-    // Assicura che il layer di quella pagina sia visibile
-    if (mode === 'hidden') {
-      _renderPageLayer(pageDiv, highlights.filter(h => h.hl_page === hl.hl_page));
+    // Assicura che il layer di quella pagina sia visibile, con questo highlight anche se i filtri lo escludono
+    if (mode === 'hidden' || !_visible(hl) || (mode === 'page' && pageFilter !== hl.hl_page)) {
+      _renderPageLayer(pageDiv, highlights.filter(h => h.hl_page === hl.hl_page && (h === hl || h.hl_id === hl.hl_id || (mode !== 'hidden' && _visible(h)))));
     }
 
     // Trova i rect/marker di questo hl e applica il flash
@@ -94,10 +130,84 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
    */
   function refresh() {
     if (mode !== 'hidden') _refresh();
+    _renderSearch();
+    _renderPin(false);
   }
 
   function dispose() {
     _clearAll();
+    for (const el of pagesEl.querySelectorAll('.pdf-search-layer, .pdf-pin-layer')) el.remove();
+  }
+
+  /** animate: pulsazione del contorno e comparsa del pin (nuova selezione); false = ridisegno. */
+  function _renderPin(animate) {
+    for (const el of pagesEl.querySelectorAll('.pdf-pin-layer')) el.remove();
+    if (!pin) return;
+    const pageDiv = pagesEl.querySelector(`.pdf-page[data-page="${pin.hl_page}"]`);
+    if (!pageDiv) return;
+    const layer = document.createElement('div');
+    layer.className = 'pdf-pin-layer' + (animate ? ' pdf-pin-layer--new' : '');
+    const savedRot = pin.hl_rotation ?? 0;
+    let px, py;
+    if (pin.hl_rects?.length) {
+      const rects = _transformRects(pin.hl_rects, savedRot, currentRotation);
+      for (const r of rects) {
+        const box = document.createElement('div');
+        box.className = 'pdf-pin-box';
+        box.style.left   = (r.x * 100) + '%';
+        box.style.top    = (r.y * 100) + '%';
+        box.style.width  = (r.w * 100) + '%';
+        box.style.height = (r.h * 100) + '%';
+        layer.appendChild(box);
+      }
+      // il rettangolo più in alto (a parità, il più a sinistra): inizio della citazione
+      const first = rects.reduce((a, r) => (r.y < a.y - 0.002 || (Math.abs(r.y - a.y) <= 0.002 && r.x < a.x)) ? r : a);
+      px = first.x; py = first.y;
+      // vicino al bordo alto il pin uscirebbe dalla pagina: sotto la riga, rovesciato
+      if (py < 0.05) { px = first.x; py = first.y + first.h; layer.classList.add('pdf-pin-layer--below'); }
+    } else if (pin.hl_marker_x != null && pin.hl_marker_y != null) {
+      [px, py] = _transformPoint(pin.hl_marker_x, pin.hl_marker_y, savedRot, currentRotation);
+      py -= 0.03;   // sopra l'icona del marker (anch'essa con la punta sul punto)
+      if (py < 0.05) { py += 0.03; layer.classList.add('pdf-pin-layer--below'); }
+    } else {
+      return;
+    }
+    const icon = document.createElement('i');
+    icon.className = 'bi bi-geo-alt-fill pdf-pin';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.style.left = (px * 100) + '%';
+    icon.style.top  = (py * 100) + '%';
+    layer.appendChild(icon);
+    pageDiv.appendChild(layer);
+  }
+
+  function _renderSearch() {
+    for (const el of pagesEl.querySelectorAll('.pdf-search-layer')) el.remove();
+    if (!searchMarks.length) return;
+    const perPage = new Map();
+    searchMarks.forEach((m, i) => {
+      if (!m?.rects?.length) return;
+      if (!perPage.has(m.page)) perPage.set(m.page, []);
+      perPage.get(m.page).push([m, i]);
+    });
+    for (const [page, items] of perPage) {
+      const pageDiv = pagesEl.querySelector(`.pdf-page[data-page="${page}"]`);
+      if (!pageDiv) continue;
+      const layer = document.createElement('div');
+      layer.className = 'pdf-search-layer';
+      for (const [m, i] of items) {
+        for (const r of _transformRects(m.rects, 0, currentRotation)) {
+          const el = document.createElement('div');
+          el.className = 'pdf-search-rect' + (i === searchCurrent ? ' pdf-search-rect--current' : '');
+          el.style.left   = (r.x * 100) + '%';
+          el.style.top    = (r.y * 100) + '%';
+          el.style.width  = (r.w * 100) + '%';
+          el.style.height = (r.h * 100) + '%';
+          layer.appendChild(el);
+        }
+      }
+      pageDiv.appendChild(layer);
+    }
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────
@@ -109,7 +219,7 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
         pageDiv.querySelector('.pdf-hl-layer')?.remove();
         continue;
       }
-      const pageHls = highlights.filter(h => h.hl_page === pageNum);
+      const pageHls = highlights.filter(h => h.hl_page === pageNum && _visible(h));
       _renderPageLayer(pageDiv, pageHls);
     }
   }
@@ -207,5 +317,5 @@ export function pdfCreateHighlightLayer({ pagesEl }) {
 
   // ── Return ────────────────────────────────────────────────────────────────
 
-  return { setHighlights, setRotation, showAll, showPage, hideAll, getMode, flashItem, refresh, dispose };
+  return { setHighlights, setRotation, setFilter, setSearchMarks, setPin, getPin, showAll, showPage, hideAll, getMode, flashItem, refresh, dispose };
 }

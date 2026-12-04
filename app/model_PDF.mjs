@@ -12,8 +12,10 @@ import { pdfCreateViewport }                           from "./PDF_sub_modules/P
 import { pdfCreateHighlightLayer }                     from "./PDF_sub_modules/PDF-highlight-layer.mjs";
 import { pdfCreateHighlightPopup }                     from "./PDF_sub_modules/PDF-highlight-popup.mjs";
 import { pdfCreateHighlightPanel }                     from "./PDF_sub_modules/PDF-highlight-panel.mjs";
+import { pdfCreateSearchBox }                          from "./PDF_sub_modules/PDF-search-box.mjs";
 import { pdfLoadFlows }                                from "./PDF_sub_modules/PDF-flow-runner.mjs";
 import { t }                                           from "./shared/i18n.mjs";
+import { sideDockRegister }                            from "./shared/side-dock.mjs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -85,7 +87,46 @@ export default {
 
     // ── Highlight panel (sidebar annotazioni) ─────────────────────────────────
 
-    const hlPanel  = pdfCreateHighlightPanel({ containerEl: root, signal });
+    // Colonna laterale: ricerca (sopra) e annotazioni, ciascuna con una parte dell'altezza
+    const side = document.createElement('div');
+    side.className = 'pdf-side';
+    root.appendChild(side);
+
+    const hlPanel  = pdfCreateHighlightPanel({ containerEl: side, signal });
+
+    // ── Finestra di ricerca nel testo (toolbar o Ctrl+F con il puntatore sul pannello) ──
+
+    const searchBox = pdfCreateSearchBox({ containerEl: side, signal });
+    side.prepend(side.lastElementChild);   // la ricerca sopra le annotazioni
+    // Opzione «Colonna laterale affiancata» (menu Opzioni): il PDF si restringe invece di stare sotto
+    sideDockRegister(bodyEl, { main: viewport.el, dock: side });
+    let pointerInside = false;
+    root.addEventListener('pointerenter', () => { pointerInside = true; });
+    root.addEventListener('pointerleave', () => { pointerInside = false; });
+    const onKeyFind = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key !== 'f' && e.key !== 'F')) return;
+      if (!pointerInside && !root.contains(document.activeElement)) return;
+      e.preventDefault();
+      searchBox.show();
+    };
+    document.addEventListener('keydown', onKeyFind);
+    signal?.addEventListener('abort', () => document.removeEventListener('keydown', onKeyFind), { once: true });
+
+    // Segnaposto dell'annotazione selezionata (hlLayer.setPin): via con un clic nel PDF (non un
+    // trascinamento) o con Esc, puntatore sul pannello
+    let downAt = null;
+    viewport.el.addEventListener('mousedown', (e) => { downAt = [e.clientX, e.clientY]; });
+    viewport.el.addEventListener('click', (e) => {
+      if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+      if (hlLayer.getPin()) hlLayer.setPin(null);
+    });
+    const onKeyPin = (e) => {
+      if (e.key !== 'Escape' || !hlLayer.getPin()) return;
+      if (!pointerInside && !root.contains(document.activeElement)) return;
+      hlLayer.setPin(null);
+    };
+    document.addEventListener('keydown', onKeyPin);
+    signal?.addEventListener('abort', () => document.removeEventListener('keydown', onKeyPin), { once: true });
 
     // ── Footer nav ────────────────────────────────────────────────────────────
 
@@ -96,9 +137,11 @@ export default {
     const state = {
       panel, headerEl, bodyEl, root, object,
       models: arr,
+      hlReady: Promise.resolve(),   // caricamento delle annotazioni del documento corrente
       docs:   new Array(arr.length).fill(null),
       activeIndex: -1,
-      viewport, hlLayer, hlPopup, hlPanel,
+      viewport, hlLayer, hlPopup, hlPanel, searchBox,
+      searchAbort: null,
       types:      [],   // pdf_highlights_type[] caricati dall'API
       highlights: [],   // pdf_highlights[] del documento corrente
       modId:      null,
@@ -113,7 +156,16 @@ export default {
       // logica duplicata, stesso principio di model_MPS.mjs/model_MYS.mjs.
       openDocument:    (index)        => _loadDoc(index, state),
       openUrl:         (url, opts)    => _loadUrl(url, state, opts),
-      goToHighlight:   (hl_id)        => {
+      // (2026-12-03) mod_id facoltativo: se è un altro modello dell'oggetto, apre prima quel documento.
+      // Asincrona: aspetta il documento e le sue annotazioni; ritorna true se l'annotazione c'è.
+      goToHighlight:   async (hl_id, mod_id) => {
+        hl_id = Number(hl_id);
+        if (mod_id != null && mod_id !== '' && Number(mod_id) !== Number(state.modId)) {
+          const idx = state.models.findIndex(m => Number(m.mod_id) === Number(mod_id));
+          if (idx < 0) return false;
+          await _loadDoc(idx, state);
+        }
+        await state.hlReady;
         const hl = state.highlights.find(h => h.hl_id === hl_id);
         if (!hl) return false;
         _goToHighlight(state, hl);
@@ -126,6 +178,12 @@ export default {
       prevSearchMatch: ()              => _stepSearchMatch(state, -1),
     };
     bodyEl[STATE_KEY] = state;
+
+    searchBox.onRun    = (q, opts) => { _searchText(state, q, opts).catch(() => {}); };
+    searchBox.onStop   = () => state.searchAbort?.abort();
+    searchBox.onSelect = (i) => _goToSearchMatch(state, i);
+    searchBox.onClose  = () => _clearSearch(state);
+    searchBox.onVisibilityChange = () => _updateSearchBtn(state);
 
     // Flow embedded (Contesto 3): unico canale per costruire logica reattiva
     // a pagina/zoom/selezione/annotazioni di questo pannello — stesso
@@ -252,6 +310,9 @@ export default {
     hlPanel.onDelete = (hl_id, mod_id) => _deleteHighlight(state, hl_id, mod_id);
 
     hlPanel.onVisibilityChange = () => _updateHlPanelBtn(state);
+
+    // I rettangoli sul PDF seguono i filtri del pannello (tipo, origine, ricerca)
+    hlPanel.onFilterChange = (accept) => hlLayer.setFilter(accept);
 
     // ── Selezione testo → popup highlight ─────────────────────────────────────
 
@@ -431,6 +492,13 @@ export default {
 
         { type: 'divider' },
 
+        // Cerca nel testo
+        {
+          type: 'button', id: 'btnPdfSearch', iconClass: 'bi bi-search',
+          className: 'icon-only', title: t('app.pdf.search.title'),
+          onClick: () => st()?.searchBox?.toggle(),
+        },
+
         // Pannello annotazioni
         {
           type: 'button', id: 'btnPdfAnnotations', iconClass: 'bi bi-bookmarks',
@@ -527,6 +595,9 @@ async function _loadDoc(index, state) {
     const doc = docs[index];
 
     await viewport.setDoc(doc);
+    hlLayer.setPin(null);                              // segnaposto del documento precedente
+    _clearSearch(state);                               // i risultati erano del documento precedente
+    state.searchBox?.setResults([], { reset: true });
     hlLayer.refresh();   // layout aggiornato, ridisegna highlights
 
     // Auto-fit
@@ -546,7 +617,7 @@ async function _loadDoc(index, state) {
 
     // Carica highlights per questo documento
     if (state.modId) {
-      _loadHighlights(state, signal).catch(() => {});
+      state.hlReady = _loadHighlights(state, signal).catch(() => {});
     }
 
     cmdUI?.show?.({ status: '', controls: state.navEl });
@@ -599,7 +670,10 @@ async function _loadUrl(raw, state, { via = 'auto' } = {}) {
   _syncDocMenuActive(state);
   await viewport.setDoc(doc);
   try { prev?.destroy?.(); } catch {}
+  hlLayer.setPin(null);
   state.highlights = [];
+  _clearSearch(state);
+  state.searchBox?.setResults([], { reset: true });
   hlLayer.setHighlights([]);
   hlPanel.setHighlights([], state.types);
   hlLayer.refresh();
@@ -621,9 +695,12 @@ async function _loadUrl(raw, state, { via = 'auto' } = {}) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 
+// Tipi delle tabelle di annotazione del modello (mod_spec.highlights → cfg/pdf_highlights_schema.php);
+// senza modello: tipi delle tabelle di base.
 async function _loadTypes(state, signal) {
   try {
-    const resp = await fetch(`${HL_API_URL}?action=types`, { signal });
+    const q    = state.modId ? `&mod_id=${state.modId}` : '';
+    const resp = await fetch(`${HL_API_URL}?action=types${q}`, { signal });
     const data = await resp.json();
     if (data.ok) state.types = data.data ?? [];
   } catch (e) {
@@ -647,6 +724,7 @@ async function _loadContext(state, signal) {
 
 async function _loadHighlights(state, signal) {
   try {
+    await _loadTypes(state, signal);   // ogni modello può avere le sue tabelle e i suoi tipi
     const resp = await fetch(`${HL_API_URL}?action=load&mod_id=${state.modId}`, { signal });
     const data = await resp.json();
     if (!data.ok) return;
@@ -686,9 +764,13 @@ function _goToHighlight(state, hl) {
     // Navigazione istantanea: smooth scrollerebbe attraverso tutte le pagine
     viewport.goToPage(hl.hl_page, { smooth: false });
   }
-  // Mostra layer se nascosto, poi flash
+  // Mostra layer se nascosto, poi flash e segnaposto (resta finché non se ne sceglie un'altra)
   if (hlLayer.getMode() === 'hidden') hlLayer.showAll();
-  requestAnimationFrame(() => hlLayer.flashItem(hl));
+  requestAnimationFrame(() => {
+    if (!hl.hlt_is_view) _scrollToRect(state, hl.hl_page, hl.hl_rects?.[0], hl.hl_rotation ?? 0);
+    hlLayer.flashItem(hl);
+    hlLayer.setPin(hl);
+  });
 
   // Sorgente per PDF/Events/OnHighlightSelected (flow embedded).
   state.localEvents?.dispatchEvent(new CustomEvent('highlightSelected', { detail: hl }));
@@ -719,31 +801,74 @@ async function _deleteHighlight(state, hl_id, mod_id) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Ricerca full-text — solo per i nodi flow embedded PDF/Search/* (nessuna UI
-// nativa nel modulo oggi). Naviga alla pagina del match; non evidenzia il
-// testo trovato (vedi nota in pdfSearchText, PDF-core.mjs).
+// Ricerca nel testo — finestra di ricerca (PDF-search-box.mjs) e nodi flow PDF/Search/*.
+// I risultati hanno i rettangoli del testo trovato (pdfSearchText): disegnati dal layer
+// (setSearchMarks), il risultato corrente più marcato; la vista va sul testo trovato.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function _searchText(state, query, opts) {
+async function _searchText(state, query, opts = {}) {
+  state.searchAbort?.abort();
   const doc = state.viewport?.getDoc?.();
-  if (!doc || !query) {
-    state.searchResults = [];
-    state.searchIndex   = -1;
-    return [];
-  }
-  const results = await pdfSearchText(doc, query, opts);
+  if (!doc || !query) { _clearSearch(state); return []; }
+  const ac = new AbortController();
+  state.searchAbort   = ac;
+  state.searchResults = [];
+  state.searchIndex   = -1;
+  state.hlLayer.setSearchMarks([]);
+  state.searchBox?.setResults([], { done: false, page: 0, pages: doc.numPages });
+
+  const results = await pdfSearchText(doc, query, {
+    caseSensitive: !!opts.caseSensitive,
+    maxResults:    opts.maxResults ?? 2000,
+    signal:        ac.signal,
+    onProgress: ({ page, pages, results: found }) => {
+      if (state.searchAbort !== ac) return;
+      state.searchResults = found;
+      state.hlLayer.setSearchMarks(found, state.searchIndex);
+      state.searchBox?.setResults(found, { done: false, page, pages, current: state.searchIndex });
+      if (state.searchIndex < 0 && found.length) _goToSearchMatch(state, 0);   // il primo appena trovato
+    },
+  });
+  if (state.searchAbort !== ac) return results;   // superata da un'altra ricerca
+  state.searchAbort   = null;
   state.searchResults = results;
-  state.searchIndex   = results.length ? 0 : -1;
-  if (results.length) state.viewport.goToPage(results[0].page, { smooth: false });
+  if (results.length && state.searchIndex < 0) _goToSearchMatch(state, 0);
+  state.hlLayer.setSearchMarks(results, state.searchIndex);
+  state.searchBox?.setResults(results, { done: true, current: state.searchIndex,
+                                         noText: !results.length && results.textChars === 0 });
   return results;
+}
+
+function _clearSearch(state) {
+  state.searchAbort?.abort();
+  state.searchAbort   = null;
+  state.searchResults = [];
+  state.searchIndex   = -1;
+  state.hlLayer?.setSearchMarks([]);
 }
 
 function _goToSearchMatch(state, index) {
   const results = state.searchResults ?? [];
   if (index < 0 || index >= results.length) return false;
   state.searchIndex = index;
-  state.viewport.goToPage(results[index].page, { smooth: false });
+  const r = results[index];
+  state.hlLayer.setSearchMarks(results, index);
+  state.searchBox?.setCurrent(index);
+  state.viewport.goToPage(r.page, { smooth: false });
+  _scrollToRect(state, r.page, r.rects?.[0]);   // il testo trovato a un terzo dell'altezza visibile
   return true;
+}
+
+/** Porta un rettangolo (normalizzato, rotazione 0) a un terzo dell'altezza visibile, e in vista in orizzontale. */
+function _scrollToRect(state, page, rect, rectRotation = 0) {
+  const vpEl = state.viewport.el;
+  const pd   = vpEl.querySelector(`.pdf-page[data-page="${page}"]`);
+  if (!rect || !pd || state.viewport.getRotation() !== 0 || rectRotation !== 0) return;
+  vpEl.scrollTop = pd.offsetTop + rect.y * pd.offsetHeight - vpEl.clientHeight / 3;
+  const x = pd.offsetLeft + rect.x * pd.offsetWidth;
+  if (x < vpEl.scrollLeft || x > vpEl.scrollLeft + vpEl.clientWidth - 40) {
+    vpEl.scrollLeft = x - vpEl.clientWidth / 2;
+  }
 }
 
 function _stepSearchMatch(state, delta) {
@@ -860,6 +985,13 @@ function _updateTextLayerBtn(state) {
   btn.classList.toggle('active', enabled);
   btn.title = enabled ? t('app.pdf.text_off') : t('app.pdf.text_on');
   btn.setAttribute('aria-label', btn.title);
+}
+
+function _updateSearchBtn(state) {
+  const root = state?.headerEl ?? state?.panel;
+  const btn  = root?.querySelector('#btnPdfSearch');
+  if (!btn) return;
+  btn.classList.toggle('active', state.searchBox?.isVisible() ?? false);
 }
 
 function _updateHlPanelBtn(state) {

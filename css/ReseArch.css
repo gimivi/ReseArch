@@ -1379,6 +1379,13 @@ body.show-uoml .panel-flow-embedded { display: inline-block; }
 }
 
 
+/* Colonna laterale affiancata (2026-12-03, app/shared/side-dock.mjs): con l'opzione attiva
+   l'area del documento lascia spazio alla colonna destra quando mostra almeno una finestra. */
+.ra-dock-on .ra-dock-main {
+  width: calc(100% - var(--ra-dock-w, 0px)) !important;
+  right: auto !important;
+}
+
 /* ==========================================================================
    16)  TJS Viewer — Right-panel system
         Pannelli sovrapposti al viewport 3D: Scene Tree, Light Manager,
@@ -2534,11 +2541,11 @@ body.show-uoml .panel-flow-embedded { display: inline-block; }
 /* ── Highlight Panel (sidebar annotazioni) ──────────────────────────────── */
 
 .pdf-hl-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 280px;
+  position: relative;      /* dentro la colonna .pdf-side */
+  flex: 1 1 0;
+  min-height: 150px;
+  width: 100%;
+  pointer-events: auto;
   background: #181828;
   border-left: 1px solid #2a2a4a;
   display: flex;
@@ -2585,10 +2592,176 @@ body.show-uoml .panel-flow-embedded { display: inline-block; }
   flex-shrink: 0;
 }
 
-.pdf-hl-panel-types {
+.pdf-hl-panel-types,
+.pdf-hl-panel-origins {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* Risultati della ricerca nel testo (finestra di ricerca, PDF/Search/*) */
+.pdf-search-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Segnaposto dell'annotazione selezionata (2026-12-03, PDF-highlight-layer.mjs setPin): pin sull'inizio
+   della citazione e contorno dei rettangoli; alla selezione il pin cade e il contorno pulsa ~3 s. */
+.pdf-pin-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.pdf-pin-box {
+  position: absolute;
+  outline: 2px solid rgba(229, 57, 53, 0.55);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+.pdf-pin-layer--new .pdf-pin-box {
+  animation: pdf-pin-pulse 0.75s ease-in-out 4;
+}
+@keyframes pdf-pin-pulse {
+  0%, 100% { outline-color: rgba(229, 57, 53, 0.55); box-shadow: 0 0 0 0 rgba(229, 57, 53, 0); }
+  50%      { outline-color: rgba(229, 57, 53, 1);    box-shadow: 0 0 0 5px rgba(229, 57, 53, 0.35); }
+}
+.pdf-pin {
+  position: absolute;
+  font-size: 28px;
+  line-height: 1;
+  color: #e53935;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+}
+.pdf-pin-layer--below .pdf-pin {
+  transform: translate(-50%, 0) rotate(180deg);
+  transform-origin: 50% 50%;
+}
+.pdf-pin-layer--new .pdf-pin {
+  animation: pdf-pin-drop 0.45s cubic-bezier(.3, 1.6, .5, 1);
+}
+.pdf-pin-layer--new.pdf-pin-layer--below .pdf-pin {
+  animation: none;
+}
+@keyframes pdf-pin-drop {
+  0%   { transform: translate(-50%, -160%); opacity: 0; }
+  100% { transform: translate(-50%, -100%); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-pin-layer--new .pdf-pin-box,
+  .pdf-pin-layer--new .pdf-pin { animation: none; }
+}
+.pdf-search-rect {
+  position: absolute;
+  background: rgba(255, 140, 0, 0.25);
+  border-radius: 2px;
+}
+.pdf-search-rect--current {
+  background: rgba(255, 110, 0, 0.45);
+  outline: 2px solid #ff6e00;
+}
+
+/* Colonna laterale del PDF (2026-12-03): ricerca e annotazioni una sotto l'altra, come le finestre
+   di TJS (.tjs-rpanel). Ogni riquadro visibile prende una parte uguale dell'altezza. */
+.pdf-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 290px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;   /* passa i clic dove non ci sono riquadri */
+  z-index: 100;
+}
+
+.pdf-search-box {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 150px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #181828;
+  color: #bbc;
+  border-left: 1px solid #2a2a4a;
+  font-size: 12px;
+  pointer-events: auto;
+}
+.pdf-side > * + * { border-top: 1px solid #2a2a4a; }
+.pdf-search-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid #222240;
+  flex-shrink: 0;
+}
+.pdf-search-hdr-title { font-weight: 600; color: #dde; }
+.pdf-search-box-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+.pdf-search-box input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  background: #0f0f1e;
+  color: #eef;
+  border: 1px solid #3a3a5e;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.pdf-search-box button {
+  background: transparent;
+  color: #ccd;
+  border: 1px solid #3a3a5e;
+  border-radius: 4px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.pdf-search-box button:hover:not(:disabled) { background: #2a2a48; }
+.pdf-search-box button:disabled { opacity: 0.4; cursor: default; }
+.pdf-search-box label { display: flex; align-items: center; gap: 4px; color: #aab; cursor: pointer; }
+.pdf-search-status { flex: 1; color: #aab; }
+.pdf-search-list {
+  overflow-y: auto;
+  border-top: 1px solid #2a2a48;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdf-search-list li button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #22223a;
+  border-radius: 0;
+  padding: 4px 8px;
+  color: #ccd;
+}
+.pdf-search-list li button[aria-current="true"] { background: #33335a; }
+.pdf-search-list b { color: #ffb066; margin-right: 6px; }
+.pdf-search-list mark { background: rgba(255, 140, 0, 0.35); color: inherit; padding: 0; }
+
+.pdf-hl-pill-sep {
+  flex-basis: 100%;
+  height: 0;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid #3a3a5e;
+  opacity: 1;
+}
+
+.pdf-hl-panel-more {
+  margin: 6px 10px;
+  justify-content: center;
 }
 
 .pdf-hl-pill {

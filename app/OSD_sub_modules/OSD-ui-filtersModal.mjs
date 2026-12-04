@@ -7,6 +7,7 @@
 
 import { getState } from "../PJS_sub_modules/PJS-core.mjs";
 import { t, te } from "../shared/i18n.mjs";
+import { sideDockRegister } from "../shared/side-dock.mjs";
 
 const PANEL_KEY = '_osdFiltersPanel';
 
@@ -653,6 +654,7 @@ export async function openFiltersPanel({ bodyEl }) {
   panelEl._shaderState = { compiled: false, compiledSource: null };
   bodyEl.appendChild(panelEl);
   bodyEl[PANEL_KEY] = panelEl;
+  sideDockRegister(bodyEl, { dock: panelEl });   // colonna laterale affiancata (menu Opzioni)
 
   wireEvents(panelEl, bodyEl);
 

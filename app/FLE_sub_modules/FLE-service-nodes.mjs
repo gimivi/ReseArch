@@ -51,11 +51,14 @@ function createOllamaClient(baseUrl) {
     const MODELS_TTL = 5000;
     let models = [], modelsAt = 0, modelsInflight = null;
     const shown = new Map();   // nome modello → Promise di /api/show (le capacità non cambiano)
+    const cards = new Map();   // nome modello → scheda già letta (sincrona, per i menu a tendina)
     return {
         type: 'ollama',
         url: base,
         /** Ultimo elenco dei modelli ottenuto (sincrono, per i menu a tendina). */
         get cachedModels() { return models; },
+        /** Scheda di un modello se già letta con show() (sincrono, per i menu a tendina). */
+        cachedShow(model) { return cards.get(String(model || '')) ?? null; },
         /** Versione di Ollama. */
         async version() { return (await request('/api/version'))?.version ?? '?'; },
         /** Modelli caricati in memoria (/api/ps): [{ name, size, size_vram, expires_at, details }]. */
@@ -71,8 +74,9 @@ function createOllamaClient(baseUrl) {
         },
         /**
          * Scheda di un modello (/api/show), tenuta in memoria: { capabilities, family, parameters,
-         * quantization, context_length }. capabilities = ["completion", "vision", "tools", "thinking", …];
-         * vuoto con versioni di Ollama che non le riportano.
+         * quantization, context_length, thinking }. capabilities = ["completion", "vision", "tools",
+         * "thinking", …]; vuoto con versioni di Ollama che non le riportano. thinking = valori ammessi
+         * per "think" ({ values: [false, "low", …], default }), null se Ollama non li riporta.
          */
         show(model) {
             const name = String(model || '');
@@ -87,8 +91,10 @@ function createOllamaClient(baseUrl) {
                             parameters:     j?.details?.parameter_size ?? '',
                             quantization:   j?.details?.quantization_level ?? '',
                             context_length: ctxKey ? Number(info[ctxKey]) || null : null,
+                            thinking:       Array.isArray(j?.thinking?.values) ? j.thinking : null,
                         };
-                    });
+                    })
+                    .then(card => { cards.set(name, card); return card; });
                 p.catch(() => shown.delete(name));   // errore (es. Ollama spento): si riprova la volta dopo
                 shown.set(name, p);
             }
@@ -97,10 +103,15 @@ function createOllamaClient(baseUrl) {
         /**
          * Una richiesta di chat in streaming: Ollama manda la risposta a pezzi (una riga JSON per
          * pezzo); onChunk(testoFinora, pezzo) è chiamata a ogni pezzo. Restituisce il testo completo.
-         * onStats({ duration_s, tokens, tokens_per_s }) è chiamata con i tempi dell'ultimo pezzo.
+         * onThinking(testoFinora) è chiamata a ogni pezzo del ragionamento (modelli "thinking").
+         * onStats({ duration_s, tokens, tokens_per_s, done_reason }) con i dati dell'ultimo pezzo;
+         * done_reason = "length" se la risposta è stata troncata.
+         * think: undefined (decide Ollama) | true | false | livello ("low", …). format: "json" o schema JSON.
          */
-        async chat({ model, messages, temperature, numCtx, signal, onChunk, onStats }) {
+        async chat({ model, messages, temperature, numCtx, think, format, signal, onChunk, onThinking, onStats }) {
             const body = { model, messages, stream: true, options: {} };
+            if (think !== undefined) body.think = think;
+            if (format) body.format = format;
             if (Number.isFinite(temperature)) body.options.temperature = temperature;
             if (numCtx > 0) body.options.num_ctx = Math.round(numCtx);   // contesto: il valore di base di Ollama è piccolo
             const res = await send('/api/chat', {
@@ -111,12 +122,13 @@ function createOllamaClient(baseUrl) {
             });
             const reader = res.body.getReader();
             const decoder = new TextDecoder();
-            let buf = '', text = '';
+            let buf = '', text = '', thought = '';
             const handle = (line) => {
                 if (!line.trim()) return false;
                 const j = JSON.parse(line);
                 if (j.error) throw new Error('Ollama: ' + j.error);
                 const piece = j.message?.content ?? '';
+                if (j.message?.thinking) { thought += j.message.thinking; onThinking?.(thought); }
                 if (piece) { text += piece; onChunk?.(text, piece); }
                 if (j.done && onStats) {
                     // durate in nanosecondi (API di Ollama)
@@ -125,6 +137,7 @@ function createOllamaClient(baseUrl) {
                         duration_s:   j.total_duration ? Math.round(j.total_duration / 1e8) / 10 : null,
                         tokens,
                         tokens_per_s: evalNs > 0 ? Math.round(tokens / (evalNs / 1e9) * 10) / 10 : null,
+                        done_reason:  j.done_reason ?? '',
                     });
                 }
                 return !!j.done;
@@ -313,7 +326,13 @@ export function registerServiceNodes(LG) {
     // ─────────────────────────────────────────────────────────────────────────
     // AI/Ollama/Chat
     // ─────────────────────────────────────────────────────────────────────────
-    const CHAT_OPT_INPUTS  = [['history', 'array'], ['model', 'string'], ['context', 'string'], ['images', 'array']];
+    const CHAT_OPT_INPUTS  = [['history', 'array'], ['model', 'string'], ['context', 'string'], ['images', 'array'], ['system', 'string'], ['format', 'object'], ['think', 'string']];
+    /** Valori di "think" ammessi dal modello (scheda di /api/show; null = scheda non nota). */
+    function thinkValues(card) {
+        if (card?.thinking) return ['default', ...card.thinking.values.map(v => v === false ? 'off' : v === true ? 'on' : String(v))];
+        if (card?.capabilities?.length && !card.capabilities.includes('thinking')) return ['default'];
+        return ['default', 'off', 'on'];
+    }
     const IMG_MAX_SIDE = 1536;   // immagini per i modelli vision: oltre, Ollama le riduce comunque
 
     /** Immagine (HTMLImageElement, canvas, video) → base64 JPEG senza prefisso, come vuole Ollama. */
@@ -333,7 +352,7 @@ export function registerServiceNodes(LG) {
             throw err;
         }
     }
-    const CHAT_OPT_OUTPUTS = [['chunk', LG.EVENT], ['partial', 'string'], ['history', 'array'], ['duration_s', 'number'], ['tokens_per_s', 'number'], ['status', 'string'], ['progress', LG.EVENT]];
+    const CHAT_OPT_OUTPUTS = [['chunk', LG.EVENT], ['partial', 'string'], ['history', 'array'], ['duration_s', 'number'], ['tokens_per_s', 'number'], ['status', 'string'], ['progress', LG.EVENT], ['data', 0], ['thinking', 'string']];
     const CHUNK_MS = 80;   // al più un evento chunk ogni 80 ms (Ollama manda decine di pezzi al secondo)
 
     function OllamaChat() {
@@ -343,12 +362,14 @@ export function registerServiceNodes(LG) {
         this.addProperty('temperature', 0.7,      'number');
         this.addProperty('max_turns',   20,       'number');
         this.addProperty('num_ctx',     0,        'number');
+        this.addProperty('think',       'default', 'string');
         this.addWidget('text',   'service',     'ollama', v => { this.properties.service = String(v ?? '').trim(); }, { property: 'service' });
         this.addWidget('combo',  'model',       '',       v => { this.properties.model = v; }, { values: () => this._modelValues(), property: 'model' });
         this.addWidget('text',   'system',      '',       v => { this.properties.system = String(v ?? ''); }, { property: 'system' });
         this.addWidget('number', 'temperature', 0.7,      v => { this.properties.temperature = v; }, { min: 0, max: 2, step: 0.1, precision: 2, property: 'temperature' });
         this.addWidget('number', 'max_turns',   20,       v => { this.properties.max_turns = Math.max(1, Math.round(v)); }, { min: 1, max: 200, step: 10, precision: 0, property: 'max_turns' });
         this.addWidget('number', 'num_ctx',     0,        v => { this.properties.num_ctx = Math.max(0, Math.round(v)); }, { min: 0, max: 262144, step: 20480, precision: 0, property: 'num_ctx' });
+        this.addWidget('combo',  'think',       'default', v => { this.properties.think = v; }, { values: () => this._thinkValues(), property: 'think' });
         this.addInput('trigger', LG.ACTION);
         this.addInput('reset',   LG.ACTION);
         this.addInput('prompt',  'string');
@@ -363,7 +384,7 @@ export function registerServiceNodes(LG) {
         this._abort = null;
         this.color   = '#1e3a5f';   // famiglia Calcolo
         this.bgcolor = '#1e40af';
-        this.size    = [280, 210];
+        this.size    = [280, 236];
     }
     OllamaChat.error_output = true;
     OllamaChat.title = 'Ollama Chat';
@@ -377,6 +398,9 @@ export function registerServiceNodes(LG) {
             model:   'text — model to query, e.g. chosen from a menu of the page (DOM Set Options + DOM Get Value); when connected and not empty it overrides the "model" widget (optional: right click → Inputs)',
             context: 'text — documents to send with the question (e.g. "text" of HTM/DOM/Get Files): added to the message and kept in the conversation memory, so follow-up questions can refer to them. Read when the trigger arrives (optional: right click → Inputs)',
             images:  'array of images — sent with the question to models with the "vision" capability (e.g. "images" of HTM/DOM/Get Files); with other models the node gives an error. Only for this question: the memory keeps a note, not the images (optional: right click → Inputs)',
+            system:  'text — initial instructions, e.g. "instructions" of Params/Scene/Format; when connected and not empty it overrides the "system" widget (optional: right click → Inputs)',
+            format:  'object — JSON schema: the answer can only be JSON with that shape (e.g. "format" of Params/Scene/Format, or a schema written in Params/Data/Json Data). It guarantees the shape, not the correctness of the content. The answer is also read as JSON: see the "data" output. With "think" off it is usually faster. Empty = free text (optional: right click → Inputs)',
+            think:   'text — reasoning, with the values of the "think" widget (default, off, on, or a level), e.g. chosen from a menu of the page filled with "think_values" of AI/Ollama/Model Info; when connected and not empty it overrides the widget (optional: right click → Inputs)',
         },
         outputs: {
             done:     'event — response complete',
@@ -387,8 +411,10 @@ export function registerServiceNodes(LG) {
             tokens_per_s: 'number — generation speed of the last response, in tokens per second (optional)',
             status:       'text — the state written on the node: "waiting for <model>…", "generating… N characters", "N exchanges in memory · <model>", "error: …" (optional)',
             progress:     'event — the state changed (at most once per second; immediately at the end of the response and on error): connect it with "status" to DOM Set Text to show progress in a page (optional)',
+            data:         'object or array — the response read as JSON, when the "format" input is connected; null otherwise (optional)',
+            thinking:     'text — the reasoning of the model before the response, updated while it thinks; empty with "think" off or with models that do not reason. It does not enter the conversation memory (optional)',
             history:  'array of { role, content } — the conversation updated after the response, without the system message (optional: right click → Outputs)',
-            error:    'event — service not reachable, missing model, empty prompt. Port hidden by default: right click → Show error',
+            error:    'event — service not reachable, missing model, empty prompt, or (with "format") response that is not complete JSON, e.g. cut off because the context is too small. Port hidden by default: right click → Show error',
         },
         properties: {
             service:     'name of a ReseArch/Context/Service node of type ollama',
@@ -397,6 +423,7 @@ export function registerServiceNodes(LG) {
             temperature: 'creativity of the response: 0 = more predictable, 1 and above = more varied',
             max_turns:   'how many question/answer exchanges to keep in memory: the oldest are dropped (the model reads a limited number of words anyway)',
             num_ctx:     'context size in tokens (how much text the model reads at once: memory + documents + question); 0 = the Ollama default, which is small (a few thousand tokens). Raise it for long documents, e.g. 32768: it uses more VRAM. The model maximum is given by AI/Ollama/Model Info (context_length)',
+            think:       'reasoning of the model before answering: default = Ollama decides (with most thinking models it is on) · off = answers at once, faster · on, or a level (low, medium, …) = reasons first, useful for problems in several steps, slower and it uses up the context. The menu shows the values of the chosen model; ignored by models that do not reason',
         },
     };
     /** Valori del menu "model": l'ultimo elenco noto del servizio; intanto lo aggiorna (per la prossima apertura). */
@@ -405,6 +432,27 @@ export function registerServiceNodes(LG) {
         if (client) { this._models = client.cachedModels; this._refreshModels(); }
         const cur = this.properties.model;
         return (cur && !this._models.includes(cur)) ? [cur, ...this._models] : (this._models.length ? this._models : [cur || '']);
+    };
+    /** Valori del menu "think": quelli del modello scelto (dalla sua scheda), altrimenti default/off/on. */
+    OllamaChat.prototype._thinkValues = function () {
+        const client = this.graph?._fleServices?.[this.properties.service]?._client;
+        const model = this._activeModel || this.properties.model;
+        const card = model ? client?.cachedShow?.(model) : null;
+        if (client && model && !card) client.show(model).catch(() => {});   // pronta alla prossima apertura
+        const list = thinkValues(card);
+        const cur = this.properties.think;
+        return cur && !list.includes(cur) ? [cur, ...list] : list;
+    };
+    /** Valore di "think" per la richiesta: undefined = non si manda (decide Ollama). */
+    OllamaChat.prototype._thinkFor = async function (svc, model, think) {
+        const t = String(think || 'default');
+        if (t === 'default') return undefined;
+        const card = await svc.show(model).catch(() => null);
+        if (card?.capabilities?.length && !card.capabilities.includes('thinking')) return undefined;   // non ragiona
+        if (t === 'off') return false;
+        const vals = card?.thinking?.values;
+        if (t === 'on') return vals && !vals.includes(true) ? (vals.find(v => v === card.thinking.default && v !== false) ?? undefined) : true;
+        return vals && !vals.includes(t) ? (vals.includes(true) ? true : undefined) : t;   // livello di un altro modello
     };
     OllamaChat.prototype._refreshModels = async function () {
         try {
@@ -423,6 +471,7 @@ export function registerServiceNodes(LG) {
     OllamaChat.prototype.onConfigure = function () {
         for (const s of this.inputs  ?? []) if (CHAT_OPT_INPUTS.some(([n]) => n === s.name))  s.removable = true;
         for (const s of this.outputs ?? []) if (CHAT_OPT_OUTPUTS.some(([n]) => n === s.name)) s.removable = true;
+        this.size[1] = Math.max(this.size[1], this.computeSize()[1] + 16);   // flow salvati prima del widget "think"
     };
     OllamaChat.prototype.onGetInputs = function () {
         return CHAT_OPT_INPUTS.filter(([n]) => this.findInputSlot(n) === -1).map(([n, t]) => [n, t, { removable: true }]);
@@ -477,6 +526,13 @@ export function registerServiceNodes(LG) {
         const context = ci !== -1 ? String(this.getInputData(ci) ?? '').trim() : '';
         const imagesIn = ii !== -1 ? this.getInputData(ii) : null;
         const images = Array.isArray(imagesIn) ? imagesIn.filter(Boolean) : [];
+        // istruzioni e schema JSON della risposta (ingressi opzionali)
+        const si = this.findInputSlot('system'), fi = this.findInputSlot('format');
+        const system = (si !== -1 ? String(this.getInputData(si) ?? '').trim() : '') || this.properties.system;
+        const formatIn = fi !== -1 ? this.getInputData(fi) : null;
+        const format = formatIn && typeof formatIn === 'object' ? formatIn : null;
+        const ti = this.findInputSlot('think');
+        const thinkMode = (ti !== -1 ? String(this.getInputData(ti) ?? '').trim().toLowerCase() : '') || this.properties.think;
         const fail = (err) => {
             if (seq !== this._seq) return;
             this._abort = null;
@@ -517,7 +573,7 @@ export function registerServiceNodes(LG) {
         const user = { role: 'user', content };
         this._trim();
         const messages = [];
-        if (this.properties.system) messages.push({ role: 'system', content: this.properties.system });
+        if (system) messages.push({ role: 'system', content: system });
         messages.push(...this._history, b64.length ? { ...user, images: b64 } : user);
         // in memoria le immagini restano solo come nota (pesano troppo per rimandarle a ogni domanda)
         if (b64.length) user.content += `\n\n[${b64.length} ${b64.length === 1 ? 'image' : 'images'} attached to this question]`;
@@ -528,6 +584,8 @@ export function registerServiceNodes(LG) {
 
         fleReportStatus(this, `waiting for ${model}… (the first use of the model can take time)${ctxWarn}`, true);
         this._setOut('partial', '');
+        this._setOut('thinking', '');
+        this._setOut('data', null);
         this.setDirtyCanvas(true, false);
         // streaming: "partial" aggiornato a ogni pezzo, "chunk" al più ogni CHUNK_MS
         let lastChunk = 0, pendingChunk = null;
@@ -547,9 +605,17 @@ export function registerServiceNodes(LG) {
             const wait = CHUNK_MS - (Date.now() - lastChunk);
             if (wait <= 0) emitChunk(); else pendingChunk = setTimeout(emitChunk, wait);
         };
+        const onThinking = (sofar) => {
+            if (seq !== this._seq) return;
+            fleReportStatus(this, `thinking… ${sofar.length} characters`);
+            this._setOut('thinking', sofar);
+            this.setDirtyCanvas(true, false);
+        };
         let text, stats = null;
         try {
-            text = await svc.chat({ model, messages, temperature: Number(this.properties.temperature), numCtx, signal: abort.signal, onChunk, onStats: (st) => { stats = st; } });
+            const think = await this._thinkFor(svc, model, thinkMode);
+            if (seq !== this._seq) return;
+            text = await svc.chat({ model, messages, temperature: Number(this.properties.temperature), numCtx, think, format, signal: abort.signal, onChunk, onThinking, onStats: (st) => { stats = st; } });
         } catch (err) {
             if (err?.name === 'AbortError') return;   // interrotta da un nuovo trigger o da reset
             fail(err);
@@ -558,10 +624,23 @@ export function registerServiceNodes(LG) {
         if (seq !== this._seq) return;
         if (pendingChunk) { clearTimeout(pendingChunk); emitChunk(); }   // ultimo pezzo, prima di done
         this._abort = null;
+        // con "format": la risposta deve essere JSON completo (se è troncata non lo è)
+        let data = null;
+        if (format) {
+            try { data = JSON.parse(text); }
+            catch {
+                this._setOut('response', text);
+                fail(new Error(stats?.done_reason === 'length'
+                    ? `response cut off after ${stats.tokens} tokens: raise num_ctx${thinkMode === 'off' ? '' : ', or set think to off'}`
+                    : 'the response is not complete JSON'));
+                return;
+            }
+        }
         this._history.push(user, { role: 'assistant', content: text });
         this._trim();
         fleReportStatus(this, this._turnsText(), true);
         this._setOut('response', text);
+        this._setOut('data', data);
         this._setOut('partial', text);
         this._setOut('duration_s', stats?.duration_s ?? null);
         this._setOut('tokens_per_s', stats?.tokens_per_s ?? null);
@@ -650,6 +729,7 @@ export function registerServiceNodes(LG) {
     // ─────────────────────────────────────────────────────────────────────────
     // AI/Ollama/Model Info (2026-10-15) — capacità e contesto di un modello (/api/show)
     // ─────────────────────────────────────────────────────────────────────────
+    const INFO_OPT_OUTPUTS = [['think_values', 'array']];
     function OllamaModelInfo() {
         this.addProperty('service', 'ollama', 'string');
         this.addProperty('model',   '',       'string');
@@ -685,12 +765,19 @@ export function registerServiceNodes(LG) {
             context_length: 'number — maximum context of the model in tokens (the num_ctx of Ollama Chat can go up to this value); null if unknown',
             parameters:     'text — size of the model, e.g. "12.2B" (billions of parameters)',
             family:         'text — model family, e.g. "gemma3"',
+            think_values:   'array of texts — values accepted by "think" of Ollama Chat with this model, e.g. ["default", "off", "low", "medium", "xhigh"]; only ["default"] if it does not reason. For a menu of the page: DOM Set Options (optional: right click → Outputs)',
             error:          'event — missing service, Ollama not reachable, model not installed. Port hidden by default: right click → Show error',
         },
         properties: {
             service: 'name of a ReseArch/Context/Service node of type ollama',
             model:   'model name, used when the "model" input is not connected',
         },
+    };
+    OllamaModelInfo.prototype.onGetOutputs = function () {
+        return INFO_OPT_OUTPUTS.filter(([n]) => this.findOutputSlot(n) === -1).map(([n, t]) => [n, t, { removable: true }]);
+    };
+    OllamaModelInfo.prototype.onConfigure = function () {
+        for (const o of this.outputs ?? []) if (INFO_OPT_OUTPUTS.some(([n]) => n === o.name)) o.removable = true;
     };
     OllamaModelInfo.prototype.onAction = async function () {
         this.clearError?.();
@@ -712,6 +799,7 @@ export function registerServiceNodes(LG) {
         out('context_length', info.context_length);
         out('parameters', info.parameters);
         out('family', info.family);
+        if (this.findOutputSlot('think_values') !== -1) out('think_values', thinkValues(info));
         this._status = caps.length ? caps.join(', ') : 'capabilities not reported';
         this.setDirtyCanvas(true, false);
         this.triggerSlot(this.findOutputSlot('done'));

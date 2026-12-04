@@ -32,6 +32,7 @@ export function buildMYSAppContext(state, object) {
         refresh:       (where) => state.refresh(where),
         insertRow:     (data)  => state.insertRow(data),
         updateRow:     (pk, data) => state.updateRow(pk, data),
+        selectRow:     (field, value) => state.selectRow(field, value),
         deleteRow:     (pk)    => state.deleteRow(pk),
     };
 }

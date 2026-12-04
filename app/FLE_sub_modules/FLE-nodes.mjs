@@ -49,6 +49,7 @@ import { registerDeviceNodes } from "./FLE-device-nodes.mjs";
 import { registerSignalNodes } from "./FLE-signal-nodes.mjs";
 import { registerTextNodes } from "./FLE-text-nodes.mjs";
 import { registerWebNodes } from "./FLE-web-nodes.mjs";
+import { registerSceneNodes } from "./FLE-scene-nodes.mjs";
 import { layoutMarkdown, drawLayout } from "./FLE-markdown-canvas.mjs";
 import { panelCmdUI, panelOfGraph, openObjectInPanel } from "../shared/panel-flow.mjs";
 
@@ -4364,6 +4365,7 @@ export function registerFlowNodes() {
     registerTreeNodes(LG);    // Params/Data/Tree Filter (2026-10-07), vedi FLE-tree-nodes.mjs
     registerServiceNodes(LG); // ReseArch/Context/Service, AI/Ollama/Chat (2026-10-04), vedi FLE-service-nodes.mjs
     registerComfyNodes(LG);   // AI/ComfyUI/Run, AI/ComfyUI/Receive (2026-10-04), vedi FLE-comfyui-nodes.mjs
+    registerSceneNodes(LG);   // Params/Scene/Format, Params/Scene/Save 3DM (2026-11-25), vedi FLE-scene-nodes.mjs
     registerDeviceNodes(LG);  // ReseArch/Context/Device, IoT/* (2026-10-12), vedi FLE-device-nodes.mjs
     registerSignalNodes(LG);  // IoT/Smooth|Map Range|Throttle|Calibrate (2026-10-12), vedi FLE-signal-nodes.mjs
     registerTextNodes(LG);    // Debug/Text View (2026-10-04), vedi FLE-text-nodes.mjs

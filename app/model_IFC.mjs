@@ -17,6 +17,7 @@ import * as OBC from "https://cdn.jsdelivr.net/npm/@thatopen/components@3.6.0/+e
 import * as OBCF from "https://cdn.jsdelivr.net/npm/@thatopen/components-front@3.6.0/+esm";
 import * as THREE from "three";
 import { t, te } from "./shared/i18n.mjs";
+import { sideDockRegister } from "./shared/side-dock.mjs";
 import { ifcLoadFlows } from "./IFC_sub_modules/IFC-flow-runner.mjs";
 import { panelLevel } from "./shared/ui_level.mjs";
 
@@ -2080,6 +2081,8 @@ export default {
     state.rpanel = document.createElement("div");
     state.rpanel.className = "tjs-rpanel";
     bodyEl.appendChild(state.rpanel);
+    // Opzione «Colonna laterale affiancata» (menu Opzioni): la vista si restringe invece di stare sotto
+    sideDockRegister(bodyEl, { main: host, dock: state.rpanel });
 
     installPointer(state);
     fitAll(state, false);

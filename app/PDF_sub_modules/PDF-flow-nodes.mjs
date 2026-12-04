@@ -168,7 +168,7 @@ export function registerPDFFlowNodes() {
     PDFEventsOnHighlightSelected.portHelp = {
         outputs: {
             trigger:   'event — emitted on every annotation selection',
-            highlight: 'object — row of pdf_highlights (join pdf_highlights_type): hl_id, mod_id, hlt_id, hl_text, hl_label, hl_note, hl_tags, hl_page (1-based), hl_scale, hl_rotation, hl_spread, hl_rects (array of {x,y,w,h} normalized 0-1), hl_marker_x/hl_marker_y (0-1), hl_user_id, hlt_title, hlt_color, hlt_is_view',
+            highlight: 'object — row of pdf_highlights (join pdf_highlights_type): hl_id, mod_id, hlt_id, hl_text, hl_label, hl_note, hl_tags, hl_page (1-based), hl_scale, hl_rotation, hl_spread, hl_rects (array of {x,y,w,h} normalized 0-1), hl_marker_x/hl_marker_y (0-1), hl_user_id, hl_origin (manual | import), hl_ref (link to a row of another table, e.g. bt_proposal:123), hlt_title, hlt_color, hlt_is_view',
         },
     };
     PDFEventsOnHighlightSelected.prototype.onStart = function () { _wireLocalEvent(this, 'highlightSelected'); };
@@ -611,7 +611,7 @@ export function registerPDFFlowNodes() {
     PDFHighlightGetAll.portHelp = {
         inputs: { trigger: 'action — reads the list when the trigger arrives' },
         outputs: {
-            highlights: 'array of objects — rows of pdf_highlights for the current document (hl_id, mod_id, hlt_id, hl_text, hl_label, hl_note, hl_tags, hl_page, hl_scale, hl_rotation, hl_spread, hl_rects, hl_marker_x/y, hl_user_id, hlt_title, hlt_color, hlt_is_view)',
+            highlights: 'array of objects — rows of pdf_highlights for the current document (hl_id, mod_id, hlt_id, hl_text, hl_label, hl_note, hl_tags, hl_page, hl_scale, hl_rotation, hl_spread, hl_rects, hl_marker_x/y, hl_user_id, hl_origin, hl_ref, hlt_title, hlt_color, hlt_is_view)',
             count:      'number — length of the highlights array',
         },
     };
@@ -627,24 +627,34 @@ export function registerPDFFlowNodes() {
     function PDFHighlightGoTo() {
         this.addInput('trigger', LG.ACTION);
         this.addInput('hl_id',   0);
+        this.addInput('mod_id',  0);   // facoltativo (2026-12-03): apre prima quel documento
         this.addOutput('done',   LG.EVENT);
         this.color = COLOR; this.bgcolor = BGCOLOR;
         this.size  = [190, 60];
     }
     PDFHighlightGoTo.title = 'Highlight Go To';
-    PDFHighlightGoTo.desc  = "Goes to an annotation (same effect as a click in the annotations panel — also fires Events/OnHighlightSelected)";
+    PDFHighlightGoTo.desc  = "Goes to an annotation (same effect as a click in the annotations panel — also fires Events/OnHighlightSelected). With mod_id, first opens that document of the object and waits for its annotations";
     PDFHighlightGoTo.portHelp = {
         inputs: {
             trigger: 'action — starts the navigation',
-            hl_id:   'number — id (pdf_highlights.hl_id) of the target annotation',
+            hl_id:   'number — id (pdf_highlights.hl_id) of the target annotation; or an object with hl_id (and mod_id), e.g. a grid row or an App Bus payload',
+            mod_id:  'number — optional: model (models.mod_id) of the document holding the annotation; if it is another document of the object, it is opened first (asynchronous)',
         },
-        outputs: { done: 'event — emitted ONLY if the annotation still exists (also fires Events/OnHighlightSelected)' },
+        outputs: { done: 'event — emitted ONLY if the annotation exists (also fires Events/OnHighlightSelected)' },
     };
     PDFHighlightGoTo.prototype.onAction = function () {
         const ctx   = this.graph?._appContext;
-        const hl_id = this.getInputData(1);
-        if (hl_id == null || !ctx?.goToHighlight) return;
-        if (ctx.goToHighlight(hl_id)) this.triggerSlot(0);
+        let hl_id  = this.getInputData(1);
+        let mod_id = this.getInputData(2);
+        if (hl_id && typeof hl_id === 'object') {          // {hl_id, mod_id}: riga di una griglia, payload del bus
+            if (mod_id == null) mod_id = hl_id.mod_id;
+            hl_id = hl_id.hl_id;
+        }
+        if (hl_id == null || hl_id === '' || !ctx?.goToHighlight) return;
+        const self = this;
+        Promise.resolve(ctx.goToHighlight(hl_id, mod_id))
+            .then(ok => { if (ok) { try { self.triggerSlot(0); } catch {} } })
+            .catch(err => console.warn('[PDF-flow-nodes] goToHighlight:', err));
     };
     LG.registerNodeType('PDF/Highlight/GoTo', PDFHighlightGoTo);
 
@@ -758,15 +768,15 @@ export function registerPDFFlowNodes() {
         this.size  = [200, 90];
     }
     PDFSearchFindText.title = 'Search Find Text';
-    PDFSearchFindText.desc  = 'Searches a string in the whole document (asynchronous) and goes to the first result — no visual highlighting, only page navigation (see pdfSearchText, PDF-core.mjs)';
+    PDFSearchFindText.desc  = 'Searches a string in the whole document (asynchronous), highlights the results on the pages and goes to the first one (same search as the toolbar search box; see pdfSearchText, PDF-core.mjs)';
     PDFSearchFindText.portHelp = {
         inputs: {
             trigger: 'action — starts the search',
-            query:   'string — text to search, case-insensitive, in the whole text of the document',
+            query:   'string — text to search, case-insensitive, in the whole text of the document (spaces ignored, so words split by OCR are found too)',
         },
         outputs: {
             done:    'event — emitted after the asynchronous search has completed (no match required)',
-            matches: 'array of {page, index, snippet} — page: 1-based page number of the match; index: position of the match in the concatenated text of the page; snippet: ~60 characters of context around the match',
+            matches: 'array of {page, index, snippet, before, text, after, rects} — page: 1-based page number; index: position in the concatenated text of the page; snippet: ~80 characters of context; before/text/after: the context split around the found text; rects: array of {x,y,w,h} normalized 0-1 (rotation 0, like hl_rects)',
             count:   'number — length of the matches array',
         },
     };

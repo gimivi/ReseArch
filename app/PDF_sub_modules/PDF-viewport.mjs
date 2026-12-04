@@ -9,6 +9,8 @@
 //   getScale()               → scala corrente (number)
 //   fitWidth()               → scala per riempire la larghezza del contenitore
 //   fitPage()                → scala per mostrare la pagina intera nel contenitore
+//                              (dopo un fit, se il contenitore cambia larghezza il fit si rifà da solo,
+//                               finché uno zoom manuale non lo annulla — 2026-12-03)
 //   goToPage(n)              → scrolla alla pagina n (1-based)
 //   getCurrentPage()         → numero pagina più visibile (1-based)
 //   getScrollState()         → { scrollTop, scrollLeft, scale }
@@ -57,6 +59,11 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
   let rotation     = 0;        // 0 | 90 | 180 | 270
   let spreadEnabled = false;   // due pagine affiancate
   let baseDims     = { width: 595, height: 842 };  // A4 di default (rotation=0), aggiornato al caricamento
+  // Dimensioni di ogni pagina (rotation=0), indice = numero di pagina - 1. Le pagine di un PDF possono
+  // avere misure diverse (scansioni, copertine): il div di ogni pagina deve avere le SUE, altrimenti
+  // il layer delle annotazioni (in % del div) non coincide con il canvas (2026-12-03).
+  let pageDims     = [];
+  let dimsLoadId   = 0;
   let currentPage  = 1;
 
   // Map<pageNum, RenderTask>  — task canvas attivi in corso
@@ -68,6 +75,10 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
   // Text layer: abilitato/disabilitato
   let textLayerEnabled = textLayer;
+
+  // Ultimo adattamento chiesto: 'width' | 'page' | null (zoom manuale). Rifatto quando il contenitore
+  // cambia larghezza (pannello ridimensionato, colonna laterale affiancata: app/shared/side-dock.mjs).
+  let fitMode = null;
 
   // ── IntersectionObserver ──────────────────────────────────────────────────
 
@@ -141,6 +152,24 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
     _zoomStep(e.deltaY < 0 ? 1 : -1, e);
   }, { passive: false });
 
+  // ── Larghezza del contenitore → rifà l'ultimo adattamento ───────────────────
+  // offsetWidth (con la barra di scorrimento): la barra che compare o sparisce non rifà il fit.
+
+  let lastW = 0, fitRAF = 0;
+  const resizeObs = new ResizeObserver(() => {
+    const w = viewportEl.offsetWidth;
+    if (!w || w === lastW) return;
+    const first = !lastW;
+    lastW = w;
+    if (first || !fitMode || !doc || fitRAF) return;
+    fitRAF = requestAnimationFrame(() => {
+      fitRAF = 0;
+      if (fitMode === 'width') fitWidth();
+      else if (fitMode === 'page') fitPage();
+    });
+  });
+  resizeObs.observe(viewportEl);
+
   // ── Abort cleanup ─────────────────────────────────────────────────────────
 
   if (signal) {
@@ -168,8 +197,10 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
     // Legge dims della prima pagina (rotation=0, base non ruotata)
     baseDims = await pdfGetPageDims(doc, 1);
+    pageDims = [baseDims];
 
     _buildPages();
+    _loadAllDims(doc);   // le altre pagine in sottofondo: i placeholder si correggono man mano
 
     currentPage = 1;
     onPageChange?.(currentPage, numPages);
@@ -177,7 +208,13 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
   function getDoc() { return doc; }
 
+  /** Zoom scelto: annulla l'adattamento automatico alla larghezza/pagina. */
   function setScale(newScale, opts = {}) {
+    fitMode = null;
+    _setScale(newScale, opts);
+  }
+
+  function _setScale(newScale, opts = {}) {
     const clamped = Math.max(0.1, Math.min(10, newScale));
     if (Math.abs(clamped - scale) < 0.001 && !opts.force) return;
 
@@ -224,7 +261,8 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
       containerW = viewportEl.clientWidth - 32;
     }
     if (containerW <= 0) return;
-    setScale(containerW / _rotatedDims().width);
+    _setScale(containerW / _rotatedDims(currentPage).width);
+    fitMode = 'width';
   }
 
   async function fitPage() {
@@ -238,8 +276,9 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
       containerH = viewportEl.clientHeight - 32;
     }
     if (containerW <= 0 || containerH <= 0) return;
-    const rd = _rotatedDims();
-    setScale(Math.min(containerW / rd.width, containerH / rd.height));
+    const rd = _rotatedDims(currentPage);
+    _setScale(Math.min(containerW / rd.width, containerH / rd.height));
+    fitMode = 'page';
   }
 
   function goToPage(n, { smooth = true } = {}) {
@@ -363,6 +402,8 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
   function dispose() {
     observer.disconnect();
+    resizeObs.disconnect();
+    if (fitRAF) cancelAnimationFrame(fitRAF);
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseup',   onMouseUp);
     for (const [, task] of activeTasks) pdfCancelTask(task);
@@ -374,11 +415,25 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
-  /** Restituisce baseDims tenendo conto della rotazione corrente (90°/270° → swap w/h). */
-  function _rotatedDims() {
+  /** Dimensioni della pagina (default: la prima) tenendo conto della rotazione corrente (90°/270° → swap w/h). */
+  function _rotatedDims(pageNum) {
+    const d = (pageNum && pageDims[pageNum - 1]) || baseDims;
     return (rotation % 180 === 0)
-      ? baseDims
-      : { width: baseDims.height, height: baseDims.width };
+      ? d
+      : { width: d.height, height: d.width };
+  }
+
+  /** Legge le dimensioni di tutte le pagine e corregge i placeholder (interrotta se cambia documento). */
+  async function _loadAllDims(forDoc) {
+    const id = ++dimsLoadId;
+    for (let i = 2; i <= forDoc.numPages; i++) {
+      let d;
+      try { d = await pdfGetPageDims(forDoc, i); } catch { continue; }
+      if (id !== dimsLoadId || doc !== forDoc) return;
+      pageDims[i - 1] = d;
+      const div = pagesEl.querySelector(`.pdf-page[data-page="${i}"]`);
+      if (div && (d.width !== baseDims.width || d.height !== baseDims.height)) _applyPlaceholderSize(div);
+    }
   }
 
   /**
@@ -424,7 +479,7 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
   }
 
   function _applyPlaceholderSize(div) {
-    const rd = _rotatedDims();
+    const rd = _rotatedDims(parseInt(div.dataset.page, 10));
     div.style.width  = Math.round(rd.width  * scale) + 'px';
     div.style.height = Math.round(rd.height * scale) + 'px';
   }
@@ -446,9 +501,10 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
     let canvas = pageDiv.querySelector('canvas');
     if (!canvas) {
+      // prepend, non innerHTML = '': il layer delle annotazioni può essere già nella pagina
+      // (aggiunto prima che la pagina fosse disegnata) e deve restare sopra il canvas.
       canvas = document.createElement('canvas');
-      pageDiv.innerHTML = '';
-      pageDiv.appendChild(canvas);
+      pageDiv.prepend(canvas);
     }
     // Rimuove il text layer precedente (scala cambiata o primo render)
     pageDiv.querySelector('.textLayer')?.remove();
@@ -458,6 +514,9 @@ export function pdfCreateViewport({ containerEl, onPageChange, onScaleChange, te
 
     try {
       await task.promise;
+      // Il div prende la misura esatta del canvas (layer annotazioni e text layer sono in % del div)
+      pageDiv.style.width  = canvas.style.width;
+      pageDiv.style.height = canvas.style.height;
       pageDiv.dataset.renderedScale    = String(scale);
       pageDiv.dataset.renderedRotation = String(rotation);
       pageDiv.classList.remove('pdf-page--loading');

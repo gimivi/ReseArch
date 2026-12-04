@@ -150,6 +150,52 @@ export function registerMYSFlowNodes() {
 
 
     // ─────────────────────────────────────────────────────────────────────────
+    // DBS/MYS/Row/Select (2026-12-03)
+    // ─────────────────────────────────────────────────────────────────────────
+    function MYSRowSelect() {
+        this.addInput('trigger', LG.ACTION);
+        this.addInput('value',   0);
+        this.addOutput('done',   LG.EVENT);
+        this.addOutput('row',    'object');
+        this.addOutput('missing', LG.EVENT);
+        this.addProperty('field', '', 'string');
+        this.addWidget('text', 'field', '', v => { this.properties.field = v; }, { property: 'field' });
+        this.color   = COLOR;
+        this.bgcolor = BGCOLOR;
+        this.size    = [200, 100];
+    }
+    MYSRowSelect.title = 'Row Select';
+    MYSRowSelect.desc  = 'Selects the grid row whose field has the given value: goes to its page, highlights it and scrolls to it. Does NOT fire Events/OnRowSelected (no loops between panels)';
+    MYSRowSelect.portHelp = {
+        inputs: {
+            trigger: 'action — starts the selection',
+            value:   'any — value to look for in the field (compared loosely: 12 and "12" match)',
+        },
+        outputs: {
+            done:    'event — fired when the row has been found and selected',
+            row:     'object — the selected row ({column: value, ...})',
+            missing: 'event — fired when no loaded row has that value (the grid shows only the rows loaded with the model limit and the current filters)',
+        },
+        properties: {
+            field: 'string — column to search; empty = primary key of the table',
+        },
+    };
+    MYSRowSelect.prototype.onAction = function () {
+        const ctx   = this.graph?._appContext;
+        const value = this.getInputData(1);
+        if (value == null || !ctx?.selectRow) return;
+        const self = this;
+        Promise.resolve(ctx.selectRow((this.properties.field || '').trim(), value))
+            .then(row => {
+                if (row) { self.setOutputData(1, row); try { self.triggerSlot(0); } catch {} }
+                else     { try { self.triggerSlot(2); } catch {} }
+            })
+            .catch(err => console.warn('[MYS-flow-nodes] selectRow:', err));
+    };
+    LG.registerNodeType('DBS/MYS/Row/Select', MYSRowSelect);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
     // DBS/MYS/Row/Insert
     // ─────────────────────────────────────────────────────────────────────────
     function MYSRowInsert() {

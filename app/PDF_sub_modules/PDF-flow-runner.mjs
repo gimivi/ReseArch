@@ -43,7 +43,7 @@ export function buildPDFAppContext(state, object) {
         openDocument:      (idx) => state.openDocument(idx),
         openUrl:           (url, o) => state.openUrl(url, o),
         getHighlights:     ()    => state.highlights ?? [],
-        goToHighlight:     (id)  => state.goToHighlight(id),
+        goToHighlight:     (id, modId) => state.goToHighlight(id, modId),
         showAllHighlights: ()    => state.hlLayer?.showAll(),
         showPageHighlights:(n)   => state.hlLayer?.showPage(n),
         hideHighlights:    ()    => state.hlLayer?.hideAll(),

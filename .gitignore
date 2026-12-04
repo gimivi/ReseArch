@@ -26,6 +26,7 @@ cfg/cfg_MYSQL.php
 cfg/cfg_SMTP.php
 cfg/cfg_google.php
 cfg/grid_schema.php
+cfg/pdf_highlights_schema.php
 cfg/cfg_privacy.php
 cfg/cfg_accessibility.php
 

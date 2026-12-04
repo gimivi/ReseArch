@@ -444,7 +444,9 @@ CREATE TABLE `pdf_highlights` (
   `hl_marker_x` float DEFAULT NULL,
   `hl_marker_y` float DEFAULT NULL,
   `hl_created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `hl_user_id` int DEFAULT NULL
+  `hl_user_id` int DEFAULT NULL,
+  `hl_origin` enum('manual','import') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
+  `hl_ref` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -805,6 +807,7 @@ ALTER TABLE `pdf_highlights`
   ADD PRIMARY KEY (`hl_id`),
   ADD KEY `idx_hl_mod` (`mod_id`),
   ADD KEY `idx_hl_page` (`mod_id`,`hl_page`),
+  ADD KEY `idx_hl_ref` (`hl_ref`),
   ADD KEY `fk_hl_type` (`hlt_id`);
 ALTER TABLE `pdf_highlights` ADD FULLTEXT KEY `ft_hl` (`hl_text`,`hl_label`,`hl_note`,`hl_tags`);
 

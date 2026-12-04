@@ -13,6 +13,7 @@ require_once __DIR__ . '/../api/db.php';
 require_once __DIR__ . '/../api/folders_tools.php';
 require_once __DIR__ . '/../api/log_tool.php';
 require_once __DIR__ . '/../api/edit_rights.php';
+require_once __DIR__ . '/../api/pdf_highlights_tables.php';
 
 function json_ok($data = null): void {
   echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
@@ -387,12 +388,14 @@ try {
 
         // object_models_connections e' MyISAM senza FK: nessun cascade,
         // va ripulita a mano prima di eliminare il modello.
+        $hlTables[$mod_id] = ra_pdf_hl_tables($pdo, $mod_id);
         $pdo->prepare("DELETE FROM object_models_connections WHERE mod_id=?")->execute([$mod_id]);
         $pdo->prepare("DELETE FROM models WHERE mod_id=? AND wp_id=?")->execute([$mod_id, $wp_id]);
         ra_remove_authors($pdo, 'model', $mod_id);
         // dati dei moduli legati al modello (nessuna FOREIGN KEY)
         $pdo->prepare("DELETE FROM drawings_osd_pjs WHERE mod_id=?")->execute([$mod_id]);
-        $pdo->prepare("DELETE FROM pdf_highlights WHERE mod_id=?")->execute([$mod_id]);
+        // annotazioni PDF: tabelle scelte dal mod_spec (api/pdf_highlights_tables.php), lette prima di eliminare il modello
+        $pdo->prepare("DELETE FROM {$hlTables[$mod_id]['hl']} WHERE mod_id=?")->execute([$mod_id]);
 
         $logEntries[] = ['model:delete', $mod_id, null];
       }

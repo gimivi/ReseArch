@@ -46,6 +46,7 @@ import { RenderPass }     from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass }       from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass }     from "three/addons/postprocessing/OutputPass.js";
 import { t } from "./shared/i18n.mjs";
+import { sideDockRegister } from "./shared/side-dock.mjs";
 
 // -------------------------------
 // CONFIG / STATE
@@ -275,6 +276,8 @@ export default {
     const rightContainer = document.createElement('div');
     rightContainer.className = 'tjs-rpanel';
     bodyEl.appendChild(rightContainer);
+    // Opzione «Colonna laterale affiancata» (menu Opzioni): il canvas si restringe invece di stare sotto
+    sideDockRegister(bodyEl, { main: canvas, dock: rightContainer });
 
     // Dopo che una finestra della colonna si apre o si chiude da sola (X, Esc, gizmo spento):
     // bordo della colonna e pulsanti della toolbar allineati
@@ -499,8 +502,9 @@ export default {
         if (state.stopped) return;
         if (renderer.xr?.isPresenting) return;   // in VR le dimensioni le decide il visore
 
-        const w = bodyEl.clientWidth || 1;
-        const h = bodyEl.clientHeight || 1;
+        // misure del canvas: con la colonna laterale affiancata è più stretto del pannello
+        const w = canvas.clientWidth || 1;
+        const h = canvas.clientHeight || 1;
         if (w === lastW && h === lastH) return;
         lastW = w;
         lastH = h;
@@ -524,7 +528,7 @@ export default {
       });
     });
 
-    resizeObserver.observe(bodyEl);
+    resizeObserver.observe(canvas);
     state.resizeObserver = resizeObserver;
 
     // --- Toolbar icons sync (FIX: cerca in headerEl/panel, non in bodyEl) ---
@@ -816,7 +820,7 @@ export default {
 
     function _enableAO(params) {
       _disableAO();
-      const w = bodyEl.clientWidth || 1, h = bodyEl.clientHeight || 1;
+      const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
       const pass = new GTAOPass(scene, state.camera, w, h);
       const origRender = pass.render.bind(pass);
       pass.render = (...args) => {

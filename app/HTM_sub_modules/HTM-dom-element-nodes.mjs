@@ -16,6 +16,7 @@
 //   HTM/DOM/Chat View — dialogo a fumetti (messaggi dell'utente e risposta che cresce), per le
 //                       chat con AI/Ollama/Chat
 //   HTM/DOM/Button Row — fila di pulsanti da un array (2026-10-21)
+//   HTM/DOM/Slider List — cursori da un elenco (2026-11-25)
 //   HTM/DOM/Set HTML  — scrive HTML ripulito (HTM-sanitize.mjs) in un elemento (2026-10-21)
 //   HTM/DOM/On Selection — testo selezionato in un elemento (2026-10-21)
 //   HTM/Frame/Navigate — pagina dell'iframe di un documento mode:"iframe" (2026-10-21)
@@ -1071,6 +1072,111 @@ export function registerHTMDomElementNodes(LG) {
     };
     ButtonRow.prototype.onRemoved = function () { try { this._root?.remove(); } catch {} this._root = null; };
     LG.registerNodeType('HTM/DOM/Button Row', ButtonRow);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // HTM/DOM/Slider List (2026-11-25)
+    // ─────────────────────────────────────────────────────────────────────────
+    let _sliderIds = 0;
+    function SliderList() {
+        this.addProperty('interval', 60, 'number');
+        this.addProperty('label',    '', 'string');
+        this.addWidget('number', 'interval', 60, v => { this.properties.interval = Math.max(0, Math.round(v)); }, { min: 0, max: 2000, step: 100, precision: 0, property: 'interval' });
+        this.addWidget('text',   'label',    '', v => { this.properties.label = String(v ?? '').trim(); }, { property: 'label' });
+        this.addInput('trigger', LG.ACTION);
+        this.addInput('parent',  'object');
+        this.addInput('items',   'array');
+        this.addOutput('done',   LG.EVENT);
+        this.addOutput('change', LG.EVENT);
+        this.addOutput('values', 'object');
+        this._root = null;
+        this._values = {};
+        this._timer = null;
+        this.color = COL_UI[0]; this.bgcolor = COL_UI[1];
+        this.size = [240, 150];
+    }
+    SliderList.error_output = true;
+    SliderList.title = 'DOM Slider List';
+    SliderList.desc  = 'Creates one slider with a number field for each item of an array (e.g. "sliders" of Params/Scene/Read) and gives all the values together; a new array replaces them. CSS classes: ra-sliders, ra-slider, ra-slider-label, ra-slider-range, ra-slider-number';
+    SliderList.portHelp = {
+        inputs: {
+            trigger: 'event — (re)builds the sliders from "items", each one at the value of its item',
+            parent:  'element in which to put the sliders, usually HTM/DOM/Query; if not connected, the document container',
+            items:   'array of { name, label, value, min, max, step } — only name and value are needed: without limits the slider goes from 0 to twice the value (from -1 to 1 if it is 0). The number field also accepts values beyond the limits. Empty array = no sliders',
+        },
+        outputs: {
+            done:   'event — sliders built ("values" already has the starting values)',
+            change: 'event — the user changed a value; while dragging, at most one every "interval" milliseconds, and always the last one',
+            values: 'object { name: number } — all the values',
+            error:  'event — no HTM document to put the sliders in, or "items" is not an array. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            interval: 'milliseconds between two "change" events while dragging',
+            label:    'accessible name of the group of sliders, read by screen readers',
+        },
+    };
+    SliderList.prototype._stop = function () { clearTimeout(this._timer); this._timer = null; };
+    SliderList.prototype._emit = function () {
+        if (this._timer) return;
+        this._timer = setTimeout(() => {
+            this._timer = null;
+            this.setOutputData(this.findOutputSlot('values'), { ...this._values });
+            this.triggerSlot(this.findOutputSlot('change'));
+        }, Math.max(0, Number(this.properties.interval) || 0));
+    };
+    SliderList.prototype.onAction = function () {
+        this.clearError?.();
+        this._stop();
+        const p = this.getInputData(this.findInputSlot('parent'));
+        const parent = isEl(p) ? p : (this.graph?._appContext?.container ?? null);
+        if (!isEl(parent) || parent instanceof HTMLIFrameElement) { this.triggerError?.(new Error('no HTM document: connect "parent" or use the flow of an HTM object in flow mode')); return; }
+        const items = this.getInputData(this.findInputSlot('items'));
+        if (!Array.isArray(items)) { this.triggerError?.(new Error('"items" must be an array')); return; }
+        const root = this._root && this._root.parentNode === parent ? this._root : document.createElement('div');
+        root.className = 'ra-sliders';
+        root.setAttribute('role', 'group');
+        if (this.properties.label) root.setAttribute('aria-label', this.properties.label); else root.removeAttribute('aria-label');
+        root.replaceChildren();
+        this._values = {};
+        const lim = (x, d) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : d);
+        for (const it of items) {
+            const name = String(it?.name ?? '').trim(), v0 = lim(it?.value, NaN);
+            if (!name || !Number.isFinite(v0)) continue;
+            const min = lim(it.min, v0 > 0 ? 0 : v0 < 0 ? 2 * v0 : -1), max = lim(it.max, v0 > 0 ? 2 * v0 : v0 < 0 ? 0 : 1);
+            this._values[name] = v0;
+            const id = `ra-slider-${++_sliderIds}`;
+            const row = document.createElement('div');
+            row.className = 'ra-slider';
+            row.style.cssText = 'display:grid;grid-template-columns:minmax(4em,30%) 1fr 6em;gap:8px;align-items:center';
+            const lab = document.createElement('label');
+            lab.className = 'ra-slider-label';
+            lab.htmlFor = id;
+            lab.textContent = String(it.label ?? name);
+            lab.title = lab.textContent;
+            lab.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+            const range = document.createElement('input');
+            range.type = 'range'; range.id = id; range.className = 'ra-slider-range form-range';
+            range.min = min; range.max = max; range.step = lim(it.step, (max - min) / 100); range.value = v0;
+            const num = document.createElement('input');   // accetta anche valori oltre i limiti del cursore
+            num.type = 'number'; num.className = 'ra-slider-number form-control form-control-sm';
+            num.step = 'any'; num.value = v0;
+            num.setAttribute('aria-label', lab.textContent);
+            range.addEventListener('input', () => { num.value = range.value; this._values[name] = Number(range.value); this._emit(); });
+            num.addEventListener('change', () => {
+                const v = num.value.trim() === '' ? NaN : Number(num.value);
+                if (!Number.isFinite(v)) { num.value = this._values[name]; return; }
+                range.value = v; this._values[name] = v; this._emit();
+            });
+            row.append(lab, range, num);
+            root.append(row);
+        }
+        if (!root.parentNode) parent.append(root);
+        this._root = root;
+        this.setOutputData(this.findOutputSlot('values'), { ...this._values });
+        this.triggerSlot(this.findOutputSlot('done'));
+    };
+    SliderList.prototype.onStop    = function () { this._stop(); };
+    SliderList.prototype.onRemoved = function () { this._stop(); try { this._root?.remove(); } catch {} this._root = null; };
+    LG.registerNodeType('HTM/DOM/Slider List', SliderList);
 
     // ─────────────────────────────────────────────────────────────────────────
     // HTM/DOM/Set HTML (2026-10-21)

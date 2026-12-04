@@ -98,6 +98,8 @@ export default {
       selectedRow:    null,
       pkField:        firstSpec.pkField || 'id',
       writable:       false,
+      actions:        [],     // azioni di scrittura ammesse dal server (cfg/grid_schema.php "actions")
+      editableCols:   null,   // colonne modificabili (cfg/grid_schema.php "editable"); null = tutte
       // Comandi di modifica nell'interfaccia (riga nuova, elimina, editing celle): servono
       // il permesso del server (writable) e almeno il livello autore (§5). I flow usano writable.
       canEditUI:      false,
@@ -124,6 +126,7 @@ export default {
         await apiCall({ action: 'delete', pk });
         await loadAndRender();
       },
+      selectRow: async (field, value) => _selectRow(state, field || state.pkField, value),
     };
     bodyEl[STATE_KEY] = state;
 
@@ -176,7 +179,10 @@ export default {
       const rows     = Array.isArray(d) ? d : (d?.rows ?? []);
       const pkField  = d?.pkField  ?? state.spec.pkField ?? 'id';
       const writable = d?.writable ?? false;
-      return { rows, pkField, writable };
+      // (2026-12-03) dallo schema del server: azioni ammesse e colonne modificabili (null = tutte)
+      const actions  = Array.isArray(d?.actions) ? d.actions : (writable ? ['insert', 'update', 'delete'] : []);
+      const editable = Array.isArray(d?.editable) ? d.editable : null;
+      return { rows, pkField, writable, actions, editable };
     }
 
     // ── CRUD — aggiorna cella esistente ───────────────────────────────────────
@@ -271,9 +277,11 @@ export default {
       if (state.canEditUI) {
         cols = cols.map(c => {
           if (c.field === state.pkField || c.field === '_act' || c.editable === false) return c;
+          if (!state.actions.includes('update')) return c;
+          if (state.editableCols && !state.editableCols.includes(c.field)) return c;
           return { ...c, editor: c.editor ?? 'input', editTriggerEvent: 'dblclick' };
         });
-        cols = [_buildActionsColumn(), ...cols];
+        if (state.actions.includes('insert') || state.actions.includes('delete')) cols = [_buildActionsColumn(), ...cols];
       }
 
       return cols;
@@ -330,12 +338,14 @@ export default {
 
     async function loadAndRender(extraWhere = []) {
       try {
-        const { rows, pkField, writable } = await fetchData(extraWhere);
-        state.pkField  = pkField;
-        state.writable = writable;
+        const { rows, pkField, writable, actions, editable } = await fetchData(extraWhere);
+        state.pkField      = pkField;
+        state.writable     = writable;
+        state.actions      = actions;
+        state.editableCols = editable;
         state.canEditUI = writable && (level ?? window.RA_CTX?.level ?? 50) >= 30;
 
-        btnAddRow.style.display = state.canEditUI ? '' : 'none';
+        btnAddRow.style.display = state.canEditUI && actions.includes('insert') ? '' : 'none';
 
         const columns = resolveColumns(rows);
 
@@ -544,6 +554,19 @@ function _onRowClick(rowData, state, spec) {
   });
 }
 
+async function _selectRow(state, field, value) {
+  const table = state.table;
+  if (!table || value == null) return null;
+  const row = table.getRows().find(r => r.getData()[field] == value);
+  if (!row) return null;
+  table.getRows().forEach(r => r.getElement()?.classList.remove('mys-row-selected'));
+  try { if (table.options.pagination) await table.setPageToRow(row); } catch {}
+  row.getElement()?.classList.add('mys-row-selected');
+  try { row.scrollTo(); } catch {}
+  state.selectedRow = row.getData();
+  return state.selectedRow;
+}
+
 function _highlightRow(state, busKey, value) {
   const table = state.table;
   if (!table) return;
@@ -577,7 +600,10 @@ function _applyFormatter(colDef) {
       const v = cell.getValue(); if (v == null) return '';
       const colors = colDef.colors || {};
       const bg = colors[v] || '#4477ff';
-      return `<span style="background:${bg};color:#fff;padding:2px 7px;border-radius:10px;font-size:11px">${v}</span>`;
+      // labels (facoltativo, 2026-12-03): testo mostrato al posto del valore, es. {"accepted": "accettata"}
+      const txt = String((colDef.labels || colDef.editorParams?.values || {})[v] ?? v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      return `<span style="background:${bg};color:#fff;padding:2px 7px;border-radius:10px;font-size:11px">${txt}</span>`;
     },
   };
   const fn = fmtMap[colDef.formatter];

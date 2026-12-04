@@ -17,6 +17,10 @@
 //   - Il database della tabella è 'db_data' di cfg_MYSQL.php, oppure la chiave "db" della
 //     sua voce in cfg/grid_schema.php
 //   - INSERT/UPDATE/DELETE richiedono writable:true nello schema
+//   - (2026-12-03) facoltativi nello schema: "actions" (azioni di scrittura ammesse, es. ["update"]),
+//     "editable" (colonne modificabili con update/insert; senza, tutte quelle di "columns"),
+//     "stamp" (colonne scritte dal server a ogni insert/update: "user" = id dell'utente, "now" = ora),
+//     es. "stamp" => ["reviewed_by" => "user", "reviewed_at" => "now"]
 //   - PDO prepared statements su tutti i parametri variabili
 
 declare(strict_types=1);
@@ -122,6 +126,9 @@ if (!isset($schema[$table])) fail("Tabella '$table' non presente nella whitelist
 
 $tblCfg        = $schema[$table];
 $allowedCols   = $tblCfg['columns']    ?? ['*'];
+$editableCols  = is_array($tblCfg['editable'] ?? null) ? $tblCfg['editable'] : null;   // null = come columns
+$writeActions  = is_array($tblCfg['actions']  ?? null) ? $tblCfg['actions']  : ['insert', 'update', 'delete'];
+$stampCols     = is_array($tblCfg['stamp']    ?? null) ? $tblCfg['stamp']    : [];
 $allowedFilter = $tblCfg['filterable'] ?? ['*'];
 $allowedSort   = $tblCfg['sortable']   ?? ['*'];
 $pkField       = (string)($tblCfg['id']       ?? 'id');
@@ -229,8 +236,32 @@ try {
             'rows'     => $rows,
             'pkField'  => $pkField,
             'writable' => $writable,
+            'actions'  => $writable ? array_values($writeActions) : [],
+            'editable' => $editableCols,
         ]);
     }
+
+    // ── Scritture: azione ammessa, colonne modificabili, colonne firmate dal server ──
+
+    if ($action !== 'list' && !in_array($action, $writeActions, true)) {
+        fail("Azione '$action' non ammessa sulla tabella '$table'.", 403);
+    }
+    $editCheck = function (array $cols) use ($editableCols, $stampCols): void {
+        if ($editableCols === null) return;
+        foreach ($cols as $c) {
+            if (isset($stampCols[$c]) || !in_array($c, $editableCols, true)) fail("Colonna non modificabile: $c", 403);
+        }
+    };
+    $stamp = function (array $cols, array $vals) use ($stampCols, $userId): array {
+        foreach ($stampCols as $c => $kind) {
+            if (!is_string($c) || !preg_match('/^[A-Za-z0-9_ ]{1,64}$/', $c)) continue;
+            $i = array_search($c, $cols, true);
+            if ($i !== false) { array_splice($cols, $i, 1); array_splice($vals, $i, 1); }
+            $cols[] = $c;
+            $vals[] = $kind === 'user' ? $userId : ($kind === 'now' ? date('Y-m-d H:i:s') : null);
+        }
+        return [$cols, $vals];
+    };
 
     // ── INSERT ────────────────────────────────────────────────────────────────
 
@@ -241,6 +272,8 @@ try {
 
         [$cols, $vals] = validateWriteFields($data, $allowedCols, $pkField);
         if (!$cols) fail('Nessuna colonna valida.', 400);
+        $editCheck($cols);
+        [$cols, $vals] = $stamp($cols, $vals);
 
         $colsSql  = implode(', ', array_map(fn($c) => "`$c`", $cols));
         $phSql    = implode(', ', array_fill(0, count($cols), '?'));
@@ -263,6 +296,8 @@ try {
 
         [$cols, $vals] = validateWriteFields($data, $allowedCols, $pkField);
         if (!$cols) fail('Nessuna colonna valida.', 400);
+        $editCheck($cols);
+        [$cols, $vals] = $stamp($cols, $vals);
 
         $setSql   = implode(', ', array_map(fn($c) => "`$c` = ?", $cols));
         $vals[]   = $pk;    // parametro finale per WHERE

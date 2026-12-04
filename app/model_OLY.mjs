@@ -15,6 +15,7 @@
 // Librerie caricate qui, al primo pannello (le usa solo OLY): niente dashboard.php né importmap.
 
 import { t, te } from "./shared/i18n.mjs";
+import { sideDockRegister } from "./shared/side-dock.mjs";
 import { loadCatalog, buildServiceLayer, buildModelLayer, makeStyle } from "./OLY_sub_modules/OLY-layers.mjs";
 import { olyLoadFlows } from "./OLY_sub_modules/OLY-flow-runner.mjs";
 import { renderDraw, setDrawMode, cancelDrawing, drawBlocksClick, installDrawClick } from "./OLY_sub_modules/OLY-draw.mjs";
@@ -625,6 +626,8 @@ export default {
     state.rpanel = document.createElement("div");
     state.rpanel.className = "tjs-rpanel";
     bodyEl.appendChild(state.rpanel);
+    // Opzione «Colonna laterale affiancata» (menu Opzioni): la mappa si restringe invece di stare sotto
+    sideDockRegister(bodyEl, { main: host, dock: state.rpanel });
 
     // catalogo dei servizi, fondo, layer dei modelli
     try { state.catalog = await loadCatalog(); }

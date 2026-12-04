@@ -37,6 +37,7 @@ import { undo, redo, exportProjectJSON } from "./PJS_sub_modules/PJS-history.mjs
 import { ojsLoadFlows, ojsRunStep, ojsAttachOsdWiring } from "./OSD_sub_modules/OSD-flow-runner.mjs";
 import { attachInteractive } from "./PJS_sub_modules/PJS-interactive.mjs";
 import { t } from "./shared/i18n.mjs";
+import { sideDockRegister } from "./shared/side-dock.mjs";
 
 // INSERIRE QUI SOTTO VARIABILI GLOBALI \ CONFIGURAZIONE \ STATE
 // -------------------------------
@@ -114,6 +115,9 @@ export default {
         const gpx_url = models[0].mod_abs_url.substring(0, models[0].mod_abs_url.lastIndexOf('/') + 1);
 
         const viewer =  Set2DViewer(bodyEl, object, gpx_url, imgWidth, imgHeight);
+        // Colonna laterale affiancata (menu Opzioni): l'immagine si restringe; la colonna è la finestra
+        // dei filtri, registrata quando si apre (OSD-ui-filtersModal.mjs)
+        sideDockRegister(bodyEl, { main: viewer.container });
 
         const mod_id = models?.[0]?.mod_id;
         const winId = (object?.obj_id ?? bodyEl.id ?? crypto.randomUUID()).toString();

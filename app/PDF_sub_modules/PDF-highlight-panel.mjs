@@ -14,6 +14,11 @@
 //   onHide()                      → callback: pulsante "Nascondi"
 //   onDelete(hl_id, mod_id)       → callback: utente elimina voce
 //   onVisibilityChange(v)         → callback: visibilità cambiata
+//   onFilterChange(accept)        → callback: filtri cambiati; accept(hl) → boolean (per il layer)
+//
+// Annotazioni importate (hl_origin = 'import', es. dalle letture automatiche): filtro
+// Tutte / Manuali / Importate, visibile solo se ce ne sono. La lista mostra PAGE_SIZE righe
+// alla volta («Mostra altre»): un documento può averne migliaia.
 //   dispose()
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -28,6 +33,9 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
   let types        = [];
   let filterTypeId = null;   // null = tutti
   let searchQuery  = '';
+  let filterOrigin = null;   // null = tutte | 'manual' | 'import'
+  let shown        = 0;      // righe già mostrate nella lista
+  const PAGE_SIZE  = 200;
   let currentPage  = 1;
   let currentUserId  = null;
   let canEditAll     = false;
@@ -48,6 +56,7 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
 
     <div class="pdf-hl-panel-filters">
       <div class="pdf-hl-panel-types"></div>
+      <div class="pdf-hl-panel-origins" role="group" aria-label="${te('app.pdf.hl.origin')}" style="display:none"></div>
       <input type="search" class="pdf-hl-panel-search" placeholder="${te('app.pdf.hl.search_ph')}" aria-label="${te('common.search')}">
     </div>
 
@@ -69,6 +78,7 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
   containerEl.appendChild(panel);
 
   const typesEl  = panel.querySelector('.pdf-hl-panel-types');
+  const originsEl = panel.querySelector('.pdf-hl-panel-origins');
   const searchEl = panel.querySelector('.pdf-hl-panel-search');
   const listEl   = panel.querySelector('.pdf-hl-panel-list');
   const btnClose = panel.querySelector('.pdf-hl-panel-close');
@@ -104,8 +114,9 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
       </div>
       ${text ? `<blockquote class="pdf-hl-hc-text">${_esc(text)}</blockquote>` : ''}
       ${note ? `<p class="pdf-hl-hc-note">${_esc(note)}</p>` : ''}
+      ${hl.hl_ref ? `<p class="pdf-hl-hc-note"><i class="bi bi-link-45deg" aria-hidden="true"></i> ${_esc(hl.hl_ref)}</p>` : ''}
       <div class="pdf-hl-hc-meta">
-        ${author ? `<span><i class="bi bi-person"></i> ${_esc(author)}</span>` : ''}
+        ${author ? `<span><i class="bi bi-person"></i> ${_esc(author)}${hl.hl_origin === 'import' ? ' · ' + _esc(t('app.pdf.hl.imported')) : ''}</span>` : ''}
         ${date   ? `<span><i class="bi bi-clock"></i> ${_esc(date)}</span>`   : ''}
         <span><i class="bi bi-file-earmark"></i> ${metaParts.join(' · ')}</span>
       </div>
@@ -146,7 +157,7 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
 
   searchEl.addEventListener('input', () => {
     searchQuery = searchEl.value.trim().toLowerCase();
-    _renderList();
+    _filtersChanged();
   });
 
   if (signal) signal.addEventListener('abort', dispose, { once: true });
@@ -161,6 +172,7 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     onHide:             null,
     onDelete:           null,
     onVisibilityChange: null,
+    onFilterChange:     null,
   };
 
   function show() {
@@ -184,8 +196,10 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
   function setHighlights(arr, typesArr) {
     highlights = Array.isArray(arr) ? arr : [];
     types      = Array.isArray(typesArr) ? typesArr : [];
+    if (filterTypeId !== null && !types.some(ty => ty.hlt_id === filterTypeId)) filterTypeId = null;
     _renderTypeFilters();
-    _renderList();
+    _renderOriginFilters();
+    _filtersChanged();
   }
 
   function setCurrentPage(n) {
@@ -214,17 +228,29 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     allPill.addEventListener('click', () => {
       filterTypeId = null;
       _updateTypeActive();
-      _renderList();
+      _filtersChanged();
     });
     typesEl.appendChild(allPill);
 
+    // Gruppi di tipi: «Lettura: documenti», «Lettura: eventi»… hanno il prefisso «Lettura»; una linea
+    // separa ogni gruppo dal precedente (es. tipi di base della piattaforma / tipi della ricerca).
+    const gruppo = (title) => { const m = /^([^:]{1,20}):\s/.exec(title ?? ''); return m ? m[1] : ''; };
+    let prev = null;
     for (const ty of types) {
+      const g = gruppo(ty.hlt_title);
+      if (prev !== null && g !== prev) {
+        const sep = document.createElement('hr');
+        sep.className = 'pdf-hl-pill-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        typesEl.appendChild(sep);
+      }
+      prev = g;
       const pill = _pill(ty.hlt_title, ty.hlt_color, filterTypeId === ty.hlt_id);
       pill.dataset.hltId = String(ty.hlt_id);
       pill.addEventListener('click', () => {
         filterTypeId = ty.hlt_id;
         _updateTypeActive();
-        _renderList();
+        _filtersChanged();
       });
       typesEl.appendChild(pill);
     }
@@ -237,11 +263,49 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     }
   }
 
+  // ── Filtro origine (solo se ci sono annotazioni importate) ────────────────
+
+  function _renderOriginFilters() {
+    const nImp = highlights.filter(h => h.hl_origin === 'import').length;
+    originsEl.innerHTML = '';
+    if (!nImp) {
+      originsEl.style.display = 'none';
+      filterOrigin = null;
+      return;
+    }
+    originsEl.style.display = '';
+    const opts = [
+      [null,     t('common.all')],
+      ['manual', t('app.pdf.hl.origin_manual', { n: highlights.length - nImp })],
+      ['import', t('app.pdf.hl.origin_import', { n: nImp })],
+    ];
+    for (const [val, label] of opts) {
+      const pill = _pill(label, null, filterOrigin === val);
+      pill.setAttribute('aria-pressed', String(filterOrigin === val));
+      pill.addEventListener('click', () => {
+        filterOrigin = val;
+        for (const p of originsEl.querySelectorAll('.pdf-hl-pill')) {
+          const on = p === pill;
+          p.classList.toggle('active', on);
+          p.setAttribute('aria-pressed', String(on));
+        }
+        _filtersChanged();
+      });
+      originsEl.appendChild(pill);
+    }
+  }
+
+  function _filtersChanged() {
+    _renderList();
+    api.onFilterChange?.(filterTypeId === null && filterOrigin === null && !searchQuery ? null : _accept);
+  }
+
   // ── Render lista ──────────────────────────────────────────────────────────
 
   function _renderList() {
     const filtered = _filteredHighlights();
     listEl.innerHTML = '';
+    shown = 0;
 
     if (!filtered.length) {
       const empty = document.createElement('div');
@@ -253,21 +317,40 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
       return;
     }
 
-    for (const hl of filtered) {
-      listEl.appendChild(_makeRow(hl));
+    _appendRows(filtered);
+  }
+
+  // Aggiunge le prossime PAGE_SIZE righe e, se ne restano, il pulsante «Mostra altre».
+  function _appendRows(filtered) {
+    listEl.querySelector('.pdf-hl-panel-more')?.remove();
+    const frag = document.createDocumentFragment();
+    for (const hl of filtered.slice(shown, shown + PAGE_SIZE)) frag.appendChild(_makeRow(hl));
+    shown = Math.min(filtered.length, shown + PAGE_SIZE);
+    listEl.appendChild(frag);
+    const rest = filtered.length - shown;
+    if (rest > 0) {
+      const more = document.createElement('button');
+      more.type      = 'button';
+      more.className = 'pdf-hl-panel-btn pdf-hl-panel-more';
+      more.textContent = t('app.pdf.hl.show_more', { n: Math.min(rest, PAGE_SIZE), total: rest });
+      more.addEventListener('click', () => _appendRows(filtered));
+      listEl.appendChild(more);
     }
   }
 
+  function _accept(hl) {
+    if (filterTypeId !== null && hl.hlt_id !== filterTypeId) return false;
+    if (filterOrigin !== null && (hl.hl_origin || 'manual') !== filterOrigin) return false;
+    if (searchQuery) {
+      const hay = [hl.hl_text, hl.hl_label, hl.hl_note, hl.hl_tags, hl.hl_ref]
+        .filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(searchQuery)) return false;
+    }
+    return true;
+  }
+
   function _filteredHighlights() {
-    return highlights.filter(hl => {
-      if (filterTypeId !== null && hl.hlt_id !== filterTypeId) return false;
-      if (searchQuery) {
-        const hay = [hl.hl_text, hl.hl_label, hl.hl_note, hl.hl_tags]
-          .filter(Boolean).join(' ').toLowerCase();
-        if (!hay.includes(searchQuery)) return false;
-      }
-      return true;
-    });
+    return highlights.filter(_accept);
   }
 
   function _makeRow(hl) {

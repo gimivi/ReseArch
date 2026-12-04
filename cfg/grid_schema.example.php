@@ -15,6 +15,12 @@
 //             alle installazioni con più database di progetto. L'utente MySQL deve avere
 //             i privilegi anche su quel database. Esempio: "db" => "altro_database",
 //
+// actions:  (facoltativo) azioni di scrittura ammesse, es. ["update"] (predefinito: tutte)
+// editable: (facoltativo) colonne modificabili; le altre in sola lettura (predefinito: columns)
+// stamp:    (facoltativo) colonne scritte dal server a ogni insert/update:
+//            "user" = id dell'utente, "now" = data e ora. Esempio:
+//            "stamp" => ["reviewed_by" => "user", "reviewed_at" => "now"],
+//
 // Il modello MYS indica la tabella in mod_spec.table.
 
 return [

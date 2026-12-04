@@ -97,7 +97,7 @@ function _makeLeaf(parent) {
         el,
         parent,
         rect:       null,
-        savedState: { objectId: null, modId: null, viewSpec: {}, selectedModelIds: null, embeddedFlow: null },
+        savedState: { objectId: null, modId: null, viewSpec: {}, selectedModelIds: null, embeddedFlow: null, sideDock: false },
     };
     el._wmLeaf = leaf;  // back-reference used in event delegation
     return leaf;
@@ -885,6 +885,7 @@ function _deserializeNode(node, parent, leaves) {
         if (objId != null) leaf.savedState.objectId = objId;
         leaf.savedState.selectedModelIds = selectedModelIds;
         leaf.savedState.embeddedFlow     = embeddedFlow;
+        leaf.savedState.sideDock         = node?.savedState?.sideDock === true;   // colonna laterale affiancata
         leaves.push({ leafEl: leaf.el, objectId: objId, selectedModelIds, embeddedFlow });
         return leaf;
     }

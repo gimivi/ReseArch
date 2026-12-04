@@ -16,6 +16,7 @@ import { TJS_checkModel } from './TJS-model-check.mjs';
 import { TJS_exportGlb } from './TJS-glb-export.mjs';
 import { registerTJSSetupNodes } from './TJS-flow-nodes-setup.mjs';
 import { registerTJSPanoramaNodes } from './TJS-flow-nodes-panorama.mjs';
+import { registerTJSSceneNodes } from './TJS-flow-nodes-scene.mjs';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
@@ -29,6 +30,8 @@ export function registerTJSFlowNodes() {
     registerTJSSetupNodes();
     // Misura sulle panoramiche con la mappa delle distanze (TJS/Panorama/*): file a parte
     registerTJSPanoramaNodes();
+    // Scena 3D da una descrizione JSON (TJS/Scene/From JSON, 2026-11-25): file a parte
+    registerTJSSceneNodes({ fitCamera: _fitCamera, disposeTree: _disposeTree, dirty: _ctxDirty });
 
     const ACTION = LG.ACTION ?? -1;
     const EVENT  = LG.EVENT  ?? -1;
