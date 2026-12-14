@@ -126,7 +126,9 @@ $ssoErrors = ['provider', 'state', 'denied', 'token', 'provider_error', 'not_ver
 
             if (data.success) {
                 showMessage('success', data.message || t('auth.login.success'));
-                setTimeout(() => { window.location.href = 'researches.php'; }, 1200);
+                // ritorno alla pagina da cui si è arrivati (telecomando, consenso di un assistente AI), deciso dal server
+                const to = /^(remote\.php\?k=[0-9a-f]{64}|oauth_consent\.php\?req=[0-9a-f]{24})$/.test(data.redirect || '') ? data.redirect : 'researches.php';
+                setTimeout(() => { window.location.href = to; }, 1200);
             } else {
                 showMessage('danger', data.message || t('auth.login.bad_credentials'));
                 document.getElementById('password').focus();

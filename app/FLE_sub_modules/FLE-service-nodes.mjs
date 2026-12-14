@@ -8,18 +8,19 @@
 //                              tenuta dal nodo (l'API di Ollama è senza stato)
 //   AI/Ollama/Status         — versione, modelli caricati in memoria, VRAM occupata
 //   AI/Ollama/Model Info     — capacità (vision…), contesto massimo, dimensione di un modello
+//   AI/Transform             — dato + istruzione → testo o oggetto (schema), senza memoria (2026-12-11)
 //
 // Uso da un altro nodo: widget "service" con il nome, poi
 //   const svc = await fleUseService(this, this.properties.service, 'ollama');
 //
 // Sicurezza: Service apre una connessione verso un indirizzo scelto nel flow → NODO CRITICO
 // (FV_CRITICAL_TYPES in api/flow_validation.php, property url). I nodi che lo usano no.
-// Modalità proxy (servizi in rete via api/service_proxy.php): passo 3 della specifica, non
-// ancora disponibile.
+// Modalità proxy (2026-12-11): server AI condiviso della piattaforma, coda di lavori
+// api/ai_jobs.php + streaming api/stream/ai_job.php (_doc/arch-server-ai-spark.md); solo Ollama.
 //
 // Regole dei nodi: _doc/guide-fle-regole-nodi.md
 
-import { createComfyClient } from "./FLE-comfyui-client.mjs";
+import { createComfyClient, createAiComfyClient } from "./FLE-comfyui-client.mjs";
 
 const SERVICE_TYPES = ['ollama', 'comfyui'];
 const SERVICE_MODES = ['direct', 'proxy'];
@@ -157,6 +158,133 @@ function createOllamaClient(baseUrl) {
     };
 }
 
+// ── Client del server AI della piattaforma (modalità proxy, 2026-12-11) ───────
+// _doc/arch-server-ai-spark.md. Stessa interfaccia del client Ollama (type 'ollama'), così i nodi
+// AI/Ollama/* non cambiano: la richiesta diventa un lavoro nella coda di ReseArch
+// (api/ai_jobs.php), un lavoratore (Spark, …) lo esegue con il suo Ollama e la risposta torna a
+// pezzi da api/stream/ai_job.php. Serve l'abilitazione «Server AI»; il browser non conosce
+// l'indirizzo dei lavoratori.
+const AI_API = 'api/ai_jobs.php', AI_STREAM = 'api/stream/ai_job.php';
+
+function createAiServerClient(jobClass = 'realtime') {
+    async function api(action, body) {
+        const init = body
+            ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+            : {};
+        let res;
+        try { res = await fetch(`${AI_API}?action=${action}`, { cache: 'no-store', credentials: 'same-origin', ...init }); }
+        catch { throw new Error('ReseArch AI server not reachable'); }
+        const j = await res.json().catch(() => null);
+        if (!j?.success) throw new Error(j?.error || `AI server: HTTP ${res.status}`);
+        return j.data;
+    }
+    // lavoratori attivi: richieste contemporanee unite, risultato tenuto per qualche secondo
+    const TTL = 5000;
+    let workers = [], workersAt = 0, inflight = null;
+    const cards = new Map();
+    function getWorkers() {
+        if (inflight) return inflight;
+        if (workersAt && Date.now() - workersAt < TTL) return Promise.resolve(workers);
+        inflight = api('workers')
+            .then(ws => {
+                workers = (ws || []).filter(w => w.classes?.includes(jobClass));
+                workersAt = Date.now();
+                cards.clear();
+                for (const w of workers) for (const m of w.models || []) {
+                    if (m?.name && !cards.has(m.name)) cards.set(m.name, {
+                        capabilities:   Array.isArray(m.capabilities) ? m.capabilities : [],
+                        family:         m.family ?? '',
+                        parameters:     m.parameters ?? '',
+                        quantization:   m.quantization ?? '',
+                        context_length: Number(m.context_length) || null,
+                        thinking:       Array.isArray(m.thinking?.values) ? m.thinking : null,
+                    });
+                }
+                return workers;
+            })
+            .finally(() => { inflight = null; });
+        return inflight;
+    }
+    const names = () => [...cards.keys()].sort();
+    return {
+        type: 'ollama',
+        url: 'ReseArch AI server',
+        proxy: true,
+        get cachedModels() { return names(); },
+        cachedShow(model) { return cards.get(String(model || '')) ?? null; },
+        async version() {
+            const ws = await getWorkers();
+            if (!ws.length) throw new Error(`no active AI server (class ${jobClass})`);
+            return ws.map(w => `${w.ollama_version || '?'} on ${w.worker}`).join(', ');
+        },
+        async running() {
+            return (await getWorkers()).flatMap(w => (w.running || []).map(m => ({ ...m, name: `${m.name} (${w.worker})` })));
+        },
+        async listModels() {
+            const ws = await getWorkers();
+            if (!ws.length) throw new Error(`no active AI server (class ${jobClass})`);
+            return names();
+        },
+        async show(model) {
+            await getWorkers();
+            const card = cards.get(String(model || ''));
+            if (!card) throw new Error(`model ${model} not offered by the AI server`);
+            return card;
+        },
+        /** Come il client Ollama: lavoro "chat" nella coda, risposta in streaming. */
+        async chat({ model, messages, temperature, numCtx, think, format, signal, onChunk, onThinking, onStats }) {
+            const params = { messages, options: {} };
+            if (think !== undefined) params.think = think;
+            if (format) params.format = format;
+            if (Number.isFinite(temperature)) params.options.temperature = temperature;
+            if (numCtx > 0) params.options.num_ctx = Math.round(numCtx);
+            if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+            const { job_id: id } = await api('submit', { class: jobClass, kind: 'chat', model, params });
+            const cancel = () => { api('cancel', { id }).catch(() => {}); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            let text = '', thought = '', o = 0, ot = 0;
+            try {
+                for (;;) {                                   // si riapre dopo un "reconnect"
+                    let res;
+                    try { res = await fetch(`${AI_STREAM}?id=${id}&o=${o}&ot=${ot}`, { cache: 'no-store', credentials: 'same-origin', signal }); }
+                    catch (err) { if (err?.name === 'AbortError') throw err; throw new Error('AI server: stream interrupted'); }
+                    if (!res.ok || !(res.headers.get('content-type') || '').includes('ndjson')) {
+                        const j = await res.json().catch(() => null);
+                        throw new Error(j?.error || `AI server stream: HTTP ${res.status}`);
+                    }
+                    const reader = res.body.getReader(), dec = new TextDecoder();
+                    let buf = '', again = false;
+                    for (;;) {
+                        const { value, done } = await reader.read();
+                        if (value) buf += dec.decode(value, { stream: true });
+                        let nl;
+                        while ((nl = buf.indexOf('\n')) !== -1) {
+                            const ev = JSON.parse(buf.slice(0, nl));
+                            buf = buf.slice(nl + 1);
+                            if (ev.t === 'think') { thought += ev.d; onThinking?.(thought); }
+                            else if (ev.t === 'text') { text += ev.d; onChunk?.(text, ev.d); }
+                            else if (ev.t === 'reconnect') { o = ev.o; ot = ev.ot; again = true; }
+                            else if (ev.t === 'end') {
+                                reader.cancel().catch(() => {});
+                                if (ev.status === 'done') {
+                                    if (ev.result?.stats) onStats?.(ev.result.stats);
+                                    return text;
+                                }
+                                if (ev.status === 'cancelled') throw new DOMException('Aborted', 'AbortError');
+                                throw new Error('AI server: ' + (ev.message || ev.status));
+                            }
+                        }
+                        if (done) break;
+                    }
+                    if (!again) throw new Error('AI server: stream interrupted');
+                }
+            } finally {
+                signal?.removeEventListener('abort', cancel);
+            }
+        },
+    };
+}
+
 /**
  * Client del servizio `name` nel grafo del nodo (Promise). Rifiuta con un messaggio chiaro se
  * nessun nodo Context/Service del grafo usa quel nome, o se il servizio è di un altro tipo.
@@ -251,7 +379,7 @@ export function registerServiceNodes(LG) {
         properties: {
             name: 'context name, e.g. ollama: the other nodes write it in their "service" widget',
             type: 'service type: ollama (language models) · comfyui (image workflows; requires the research_bridge package in ComfyUI)',
-            mode: 'direct: the browser calls the service (Ollama on your own PC, or on the network with HTTPS) · proxy: through the platform server (not available yet)',
+            mode: 'direct: the browser calls the service (Ollama on your own PC, or on the network with HTTPS) · proxy: the shared AI server of the platform (requests queued on ReseArch and run by its AI machines; requires the "AI server" permission; url not used). comfyui: only the flows of the ReseArch catalog (AI tools → ComfyUI flows)',
             url:  'direct only: service address, e.g. http://localhost:11434 (Ollama) or http://127.0.0.1:8188 (ComfyUI). The service must be started allowing the platform origin: OLLAMA_ORIGINS for Ollama, --enable-cors-header for ComfyUI',
         },
     };
@@ -270,15 +398,19 @@ export function registerServiceNodes(LG) {
         if (!name) { this._status = 'set name'; this.setDirtyCanvas(true, false); return; }
         if (!/^[A-Za-z_$][\w$]*$/.test(name)) { fail('invalid name (letters, digits, _)'); return; }
         if (!SERVICE_TYPES.includes(type)) { fail(`type "${type}" not available`); return; }
-        if (mode === 'proxy') { fail('proxy mode not available yet: use direct'); return; }
-        if (!/^https?:\/\//i.test(url || '')) { fail('url must start with http:// or https://'); return; }
+        const proxy = mode === 'proxy';
+        if (!SERVICE_MODES.includes(mode)) { fail(`mode "${mode}" not available`); return; }
+        if (!proxy && !/^https?:\/\//i.test(url || '')) { fail('url must start with http:// or https://'); return; }
 
-        // stesso tipo e stesso indirizzo: si tiene il client (e la sua connessione), si ripete solo la verifica
+        // stesso tipo, modalità e indirizzo: si tiene il client (e la sua connessione), si ripete solo la verifica
         let client = this._client;
-        const changed = !client || client.type !== type || client.url !== url.trim().replace(/\/+$/, '');
+        const changed = !client || client.type !== type || !!client.proxy !== proxy
+            || (!proxy && client.url !== url.trim().replace(/\/+$/, ''));
         if (changed) {
             this._client?.close?.();
-            client = type === 'comfyui' ? createComfyClient(url) : createOllamaClient(url);
+            // proxy comfyui: lavori batch (le macchine con ComfyUI sono di solito solo batch; i risultati sono file)
+            client = proxy ? (type === 'comfyui' ? createAiComfyClient('batch') : createAiServerClient('realtime'))
+                   : type === 'comfyui' ? createComfyClient(url) : createOllamaClient(url);
             this._client = client;
         }
         const entry = Promise.resolve(client);
@@ -294,7 +426,7 @@ export function registerServiceNodes(LG) {
         this.setDirtyCanvas(true, false);
         const check = type === 'comfyui'
             ? client.check().then(i => `connected — ComfyUI ${i.version}`)
-            : client.listModels().then(m => `connected — ${m.length} models`);
+            : client.listModels().then(m => `connected${proxy ? ' to the ReseArch AI server' : ''} — ${m.length} models`);
         check.then(text => {
             if (seq !== this._seq) return;
             this._status = text;
@@ -651,6 +783,150 @@ export function registerServiceNodes(LG) {
     OllamaChat.prototype.onRemoved = function () { this._abort?.abort(); this._seq++; };
     OllamaChat.prototype.onDrawForeground = function (ctx2d) { drawText(this, ctx2d, this._status); };
     LG.registerNodeType('AI/Ollama/Chat', OllamaChat);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // AI/Transform (2026-12-11) — un dato + un'istruzione → testo o oggetto strutturato
+    // Senza memoria: ogni trigger è una trasformazione a sé. Passa dal Context Service, quindi
+    // funziona sia con il server AI della piattaforma (proxy) sia con Ollama locale (direct).
+    // ─────────────────────────────────────────────────────────────────────────
+    const TRANSFORM_SYSTEM = 'You transform the input following the instruction. Reply ONLY with the result: no introduction, no explanation, no comments. Keep the language of the input unless the instruction says otherwise.';
+    function AiTransform() {
+        this.addProperty('service',     'ollama', 'string');
+        this.addProperty('model',       '',       'string');
+        this.addProperty('instruction', '',       'string');
+        this.addProperty('schema',      '',       'string');
+        this.addProperty('temperature', 0.2,      'number');
+        this.addProperty('num_ctx',     0,        'number');
+        this.addWidget('text',   'service',     'ollama', v => { this.properties.service = String(v ?? '').trim(); }, { property: 'service' });
+        this.addWidget('combo',  'model',       '',       v => { this.properties.model = v; }, { values: () => this._modelValues(), property: 'model' });
+        this.addWidget('text',   'instruction', '',       v => { this.properties.instruction = String(v ?? ''); }, { property: 'instruction' });
+        this.addWidget('text',   'schema',      '',       v => { this.properties.schema = String(v ?? '').trim(); this._schemaErr = ''; this.setDirtyCanvas(true, false); }, { property: 'schema' });
+        this.addWidget('number', 'temperature', 0.2,      v => { this.properties.temperature = v; }, { min: 0, max: 2, step: 0.1, precision: 2, property: 'temperature' });
+        this.addWidget('number', 'num_ctx',     0,        v => { this.properties.num_ctx = Math.max(0, Math.round(v)); }, { min: 0, max: 262144, step: 20480, precision: 0, property: 'num_ctx' });
+        this.addInput('trigger',     LG.ACTION);
+        this.addInput('text',        'string');
+        this.addInput('data',        'object');
+        this.addInput('instruction', 'string');
+        this.addOutput('done',   LG.EVENT);
+        this.addOutput('text',   'string');
+        this.addOutput('result', 'object');
+        this._models = [];
+        this._status = '';
+        this._seq = 0;
+        this._abort = null;
+        this.color   = '#1e3a5f';   // famiglia Calcolo
+        this.bgcolor = '#1e40af';
+        this.size    = [300, 216];
+    }
+    AiTransform.error_output = true;
+    AiTransform.title = 'AI Transform';
+    AiTransform.desc  = 'Applies an instruction in natural language to a text and/or a data object (summarize, translate, extract fields, normalize…) with a language model, and returns text or, with a schema, a structured object. No memory: every trigger is an independent transformation. Works with any Context Service of type ollama (proxy = platform AI server, direct = your Ollama)';
+    AiTransform.portHelp = {
+        inputs: {
+            trigger:     'event — runs the transformation (a new trigger cancels the one still running)',
+            text:        'string — text to transform (optional if data is connected)',
+            data:        'object — data to transform, given to the model as JSON (optional if text is connected; both can be used)',
+            instruction: 'string — instruction; if connected and not empty it replaces the widget',
+        },
+        outputs: {
+            done:   'event — result ready',
+            text:   'string — the answer as text (with a schema: the JSON text)',
+            result: 'object — the answer as an object, only with a schema (null otherwise)',
+            error:  'event — service not available, invalid schema, or answer not matching the schema. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            service:     'name of the Context Service (type ollama, mode proxy or direct)',
+            model:       'model; the menu lists those of the service',
+            instruction: 'what to do, e.g. "Summarize in two lines", "Translate into English", "Extract places and dates"',
+            schema:      'optional JSON schema of the result, e.g. {"type":"object","properties":{"places":{"type":"array","items":{"type":"string"}}},"required":["places"]}: the model is forced to answer in that form and the node checks the required fields',
+            temperature: '0 = always the same answer · higher = more varied (default 0.2, good for transformations)',
+            num_ctx:     'context in tokens (0 = service default); raise it for long texts',
+        },
+    };
+    // menu dei modelli: stesse funzioni di Ollama Chat
+    AiTransform.prototype._modelValues  = OllamaChat.prototype._modelValues;
+    AiTransform.prototype._refreshModels = OllamaChat.prototype._refreshModels;
+    AiTransform.prototype._thinkFor     = OllamaChat.prototype._thinkFor;
+    AiTransform.prototype.onAction = async function () {
+        const seq = ++this._seq;
+        this._abort?.abort();
+        const ac = this._abort = new AbortController();
+        this.clearError?.();
+        const fail = (err) => {
+            if (seq !== this._seq || err?.name === 'AbortError') return;
+            fleReportStatus(this, '', true);
+            this.triggerError?.(err instanceof Error ? err : new Error(String(err)));
+        };
+        const inp = (n) => { const i = this.findInputSlot(n); return i === -1 ? undefined : this.getInputData(i); };
+        const text = inp('text');
+        const data = inp('data');
+        const instruction = String(inp('instruction') ?? '').trim() || String(this.properties.instruction ?? '').trim();
+        if (!instruction) { fail(new Error('no instruction: write it in the widget or connect the input')); return; }
+        const hasText = typeof text === 'string' && text.trim() !== '';
+        const hasData = data != null && typeof data === 'object';
+        if (!hasText && !hasData) { fail(new Error('nothing to transform: connect text and/or data')); return; }
+
+        let schema = null;
+        if (this.properties.schema) {
+            try { schema = JSON.parse(this.properties.schema); }
+            catch { fail(new Error('the schema is not valid JSON')); return; }
+            if (!schema || typeof schema !== 'object' || Array.isArray(schema)) { fail(new Error('the schema must be a JSON object')); return; }
+        }
+
+        let svc;
+        try { svc = await fleUseService(this, this.properties.service, 'ollama'); }
+        catch (err) { fail(err); return; }
+        if (seq !== this._seq) return;
+        if (!this.properties.model) {
+            await this._refreshModels();
+            if (seq !== this._seq) return;
+            if (!this.properties.model) { fail(new Error('no model: choose it in the "model" widget')); return; }
+        }
+        const model = this.properties.model;
+        const think = await this._thinkFor(svc, model, 'off');   // trasformazioni: niente ragionamento
+        if (seq !== this._seq) return;
+
+        const parts = [`Instruction:\n${instruction}`];
+        if (hasText) parts.push(`Input text:\n${text}`);
+        if (hasData) {
+            let json;
+            try { json = JSON.stringify(data, null, 2); } catch { fail(new Error('data cannot be converted to JSON')); return; }
+            parts.push(`Input data (JSON):\n${json}`);
+        }
+        if (schema) parts.push('Answer with JSON matching the given schema.');
+        const messages = [{ role: 'system', content: TRANSFORM_SYSTEM }, { role: 'user', content: parts.join('\n\n') }];
+
+        fleReportStatus(this, `transforming with ${model}…`, true);
+        const out = (n, v) => { const i = this.findOutputSlot(n); if (i !== -1) this.setOutputData(i, v); };
+        let answer;
+        try {
+            answer = await svc.chat({
+                model, messages, think, format: schema || undefined, signal: ac.signal,
+                temperature: Number(this.properties.temperature),
+                numCtx: Math.max(0, Math.round(Number(this.properties.num_ctx) || 0)),
+            });
+        } catch (err) { fail(err); return; }
+        if (seq !== this._seq) return;
+        answer = String(answer ?? '').trim();
+
+        let result = null;
+        if (schema) {
+            try { result = JSON.parse(answer); }
+            catch { out('text', answer); fail(new Error('the answer is not valid JSON')); return; }
+            const missing = (Array.isArray(schema.required) ? schema.required : [])
+                .filter(k => !result || typeof result !== 'object' || !(k in result));
+            if (missing.length) { out('text', answer); fail(new Error(`the answer lacks required fields: ${missing.join(', ')}`)); return; }
+        }
+        out('text', answer);
+        out('result', result);
+        fleReportStatus(this, `done — ${answer.length} characters`, true);
+        this.triggerSlot(this.findOutputSlot('done'));
+    };
+    AiTransform.prototype.onRemoved = function () { this._abort?.abort(); this._seq++; };
+    AiTransform.prototype.onStop = function () { this._abort?.abort(); this._seq++; };
+    AiTransform.prototype.onDrawForeground = function (ctx2d) { drawText(this, ctx2d, this._status); };
+    LG.registerNodeType('AI/Transform', AiTransform);
 
 
     // ─────────────────────────────────────────────────────────────────────────

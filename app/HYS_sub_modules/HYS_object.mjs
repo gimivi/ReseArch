@@ -15,6 +15,7 @@ import { THREE } from "../TJS_sub_modules/TJS-loaders.mjs";
 import { t } from "../shared/i18n.mjs";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const SPOT_GLB = new URL("./HYS_Spot.glb", import.meta.url).href;
 const TASTO_UP_GLB = new URL("./HYS_Tasto_UP.glb", import.meta.url).href;
@@ -125,11 +126,15 @@ export const HYS_FIXTURE_STYLE = {
 
 /** Pedana (BOX.wrl) e tasti scala/ruota (AM_*.wrl) — per il modello sulla pedana. */
 export const HYS_PEDESTAL_STYLE = {
-  box: {                      // myMaterial di BOX.wrl (texture basic001/woodbump non pervenute)
-    color: 0x9c9600,          // diffuse .61 .59 0
-    emissive: 0x171400,       // emissive .09 .08 0
-    roughness: 0.75,
-    metalness: 0.1,
+  // Plinto bianco laccato opaco con spigoli smussati (2026-12-06, proposta di Claude Desktop per
+  // la luce cotta: gli spigoli arrotondati catturano un filo di luce). Prima: myMaterial di BOX.wrl,
+  // color 0x9c9600, emissive 0x171400, roughness 0.75, metalness 0.1 (texture del VRML perdute).
+  box: {
+    color: 0xf2f2ef,
+    emissive: 0x000000,
+    roughness: 0.5,
+    metalness: 0,
+    radius: 0.005,            // raggio degli spigoli in metri (0 = spigoli vivi)
   },
   controls: {
     scale: 0.2,               // Tasto_ILScale/ILRot: scale .2 .1 .2
@@ -154,46 +159,190 @@ export const HYS_PEDESTAL_STYLE = {
  * e separatore spazio/underscore indifferenti). Colori in sRGB come nel VRML,
  * interpolazione lineare fra le chiavi come il ColorInterpolator.
  */
+// saturation = moltiplicatore della saturazione (HSL) dei colori del VRML: 1 = come nel
+// VRML; 1.2 = 20% più saturi (2026-12-06, richiesta dell'utente). La luminosità resta uguale.
 export const HYS_COLOR_CYCLES = [
   { // FasciaLuceNeonVariabile: 40 s, toni pastello
+    name: "fasce",
     match: /^fascia[ _]luminosa/i,
     period: 40,
     keys:   [0, 0.33, 0.66, 1],
     values: [[.7, .7, .8], [.8, .7, .7], [.7, .8, .7], [.7, .7, .8]],
+    saturation: 0.5,
+    brightness: 1,
   },
 ];
+
+// [r,g,b] sRGB → stesso tono e stesso valore massimo (V dell'HSV), saturazione portata da
+// quella del VRML (t = 0) alla tinta pura (t = 1), come una striscia LED RGB (2026-12-06).
+// Prima era un moltiplicatore HSL a luminosità fissa: con i pastelli del VRML non arrivava mai
+// a colori puri.
+function hsSaturate(rgb, t) {
+  if (!(t > 0)) return rgb;
+  const mx = Math.max(...rgb), mn = Math.min(...rgb);
+  if (mx <= 0 || mx === mn) return rgb;          // nero o grigio: nessun tono da saturare
+  const s = (mx - mn) / mx;
+  const s2 = s + (1 - s) * Math.min(1, t);
+  return rgb.map((c) => mx - (mx - c) * (s2 / s));
+}
 
 /**
  * Registro dei materiali animati. register(root) li cerca in un modello di stanza
  * (i cloni condividono i materiali: ogni materiale è registrato una volta sola);
  * update(timeSec) aggiorna le emissioni, in fase per tutte le stanze.
+ * current(name) = colore attuale (THREE.Color, spazio di lavoro lineare) del ciclo con quel
+ * nome, calcolato anche senza materiali registrati: es. per far seguire alla luce cotta delle
+ * fasce (HYS/Material/Baked GI, canale B) il colore delle fasce.
  */
+// Le fasce sono PURA EMISSIONE, come una striscia LED (2026-12-06): il materiale del GLB è
+// sostituito da un MeshBasicMaterial (stesso nome) senza luce riflessa (torcia, spot, environment
+// e luce cotta non lo sbiancano) e fuori dal tone mapping (AgX non lo desatura): si vede
+// esattamente il colore del ciclo × brightness. Il bake in Blender non cambia (lì restano emissive).
 export function HYS_createColorCycles(cycles = HYS_COLOR_CYCLES) {
-  const entries = new Map(); // material -> cycle
-  const add = (m, c) => { if (m?.emissive && !entries.has(m)) entries.set(m, c); };
+  cycles = cycles.map((c) => ({ ...c, base: c.values, values: c.values.map((v) => hsSaturate(v, c.saturation ?? 0)), brightness: c.brightness ?? 1, styleBrightness: c.brightness ?? 1, now: new THREE.Color(1, 1, 1) }));
+  const entries = new Map(); // MeshBasicMaterial -> cycle
+  const swaps = new Map();   // materiale del GLB -> MeshBasicMaterial (i cloni condividono i materiali)
+
+  function emissionOf(m, c) {
+    if (!swaps.has(m)) {
+      const b = new THREE.MeshBasicMaterial({ name: m.name, toneMapped: false, side: m.side, fog: false });
+      swaps.set(m, b);
+      entries.set(b, c);
+    }
+    return swaps.get(m);
+  }
 
   function register(root) {
     root?.traverse((o) => {
       if (!o.isMesh) return;
-      for (const m of [].concat(o.material)) {
-        const c = cycles.find((cy) => cy.match.test(m?.name ?? ""));
-        if (c) add(m, c);
-      }
+      const mats = [].concat(o.material);
+      let changed = false;
+      const out = mats.map((m) => {
+        if (!m || entries.has(m)) return m;
+        const c = cycles.find((cy) => cy.match.test(m.name ?? ""));
+        if (!c) return m;
+        changed = true;
+        return emissionOf(m, c);
+      });
+      if (changed) o.material = Array.isArray(o.material) ? out : out[0];
     });
   }
 
   function update(time) {
-    for (const [m, c] of entries) {
+    for (const c of cycles) {
       const f = (time % c.period) / c.period;
       let i = 0;
       while (i < c.keys.length - 2 && f > c.keys[i + 1]) i++;
       const k = (f - c.keys[i]) / ((c.keys[i + 1] - c.keys[i]) || 1);
       const a = c.values[i], b = c.values[i + 1];
-      m.emissive.setRGB(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, THREE.SRGBColorSpace);
+      c.now.setRGB(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, THREE.SRGBColorSpace);
     }
+    for (const [m, c] of entries) m.color.copy(c.now).multiplyScalar(c.brightness);
   }
 
-  return { register, update, clear: () => entries.clear(), get count() { return entries.size; } };
+  const current = (name) => cycles.find((c) => c.name === name)?.now ?? null;
+  const valid = (k) => k !== null && k !== undefined && k !== "" && Number.isFinite(Number(k)) && Number(k) >= 0;
+
+  /** Saturazione del ciclo `name`: 0 = colori del VRML … 1 = tinte pure; null = quella di stile. */
+  function setSaturation(name, k) {
+    const c = cycles.find((cy) => cy.name === name);
+    if (!c) return;
+    c.values = c.base.map((v) => hsSaturate(v, valid(k) ? Number(k) : (c.saturation ?? 0)));
+  }
+
+  /** Luminosità delle fasce (solo come appaiono, non la luce che proiettano); null = di stile. */
+  function setBrightness(name, k) {
+    const c = cycles.find((cy) => cy.name === name);
+    if (c) c.brightness = valid(k) ? Number(k) : (c.styleBrightness ?? 1);
+  }
+
+  function clear() {
+    for (const b of swaps.values()) b.dispose();
+    swaps.clear();
+    entries.clear();
+  }
+
+  return { register, update, current, setSaturation, setBrightness, clear, get count() { return entries.size; } };
+}
+
+/**
+ * Aloni delle fasce luminose (2026-12-06, CD-004 §8.3): mesh preparate in Blender nel gruppo
+ * "Fascia_Alone" del GLB della stanza, materiale "Alone_Fascia", UV con il gradiente
+ * (v = 0 sulla fascia = intensità piena → v = 1 = zero). Qui il materiale diventa additivo
+ * (somma luce, non scrive la profondità), con il colore attuale del ciclo delle fasce × intensità
+ * (nodo HYS/Settings/Bands). Funziona anche in VR (nessun post-processing). Un solo materiale
+ * condiviso per pannello; le mesh non fanno ombra e non intercettano i clic.
+ */
+export const HYS_HALO_MATCH = /^alone[ _]?fascia/i;
+export function HYS_createBandHalos() {
+  // Gradiente lungo v (riga 0 = v 0 = sulla fascia). width = parte della mesh occupata dall'alone
+  // (oltre: zero, così la fine non si vede anche se la v del GLB non arriva a 1); falloff = esponente
+  // del calo, (1 − v/width)^falloff (2.4 = curva di HYS_Alone_Gradiente.png di CD). Half float con
+  // filtro lineare anche da lontano: niente gradini nelle code scure (2026-12-07).
+  const ROWS = 256;
+  const grad = new Uint16Array(ROWS * 4);
+  const tex = new THREE.DataTexture(grad, 1, ROWS, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  let width = 0.5, falloff = 2.4;
+  function buildGradient() {
+    const one = THREE.DataUtils.toHalfFloat(1);
+    for (let i = 0; i < ROWS; i++) {
+      const s = (i / (ROWS - 1)) / width;
+      const g = s >= 1 ? 0 : Math.pow(1 - s, falloff);
+      const h = THREE.DataUtils.toHalfFloat(g);
+      grad.set([h, h, h, one], i * 4);
+    }
+    tex.needsUpdate = true;
+  }
+  buildGradient();
+  const material = new THREE.MeshBasicMaterial({
+    map: tex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide,
+  });
+  material.name = "HYS_Alone_Fascia";
+  let intensity = 1;
+  const noRaycast = () => {};
+
+  function register(root) {
+    root?.traverse((o) => {
+      if (!o.isMesh) return;
+      const inGroup = (() => { for (let p = o; p; p = p.parent) if (p.name === "Fascia_Alone") return true; return false; })();
+      const mats = [].concat(o.material);
+      if (!inGroup && !mats.some((m) => HYS_HALO_MATCH.test(m?.name ?? ""))) return;
+      o.material = material;                   // il materiale del GLB resta nella cache, non si usa
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.renderOrder = 5;
+      o.raycast = noRaycast;
+    });
+  }
+
+  /** A ogni frame: colore attuale del ciclo delle fasce. */
+  function update(color) {
+    if (color) material.color.copy(color).multiplyScalar(intensity);
+  }
+
+  function setIntensity(k) {
+    const n = Number(k);
+    intensity = Number.isFinite(n) && n >= 0 ? n : 1;
+  }
+
+  /** Forma del gradiente: width 0…1 della mesh (null = 0.5), falloff esponente (null = 2.4). */
+  function setShape(w, f) {
+    const nw = Number(w), nf = Number(f);
+    const W = w !== null && w !== undefined && w !== "" && Number.isFinite(nw) && nw > 0 ? Math.min(1, nw) : 0.5;
+    const F = f !== null && f !== undefined && f !== "" && Number.isFinite(nf) && nf > 0 ? nf : 2.4;
+    if (W === width && F === falloff) return;
+    width = W; falloff = F;
+    buildGradient();
+  }
+
+  function dispose() { material.dispose(); tex.dispose(); }
+
+  return { register, update, setIntensity, setShape, dispose, material };
 }
 
 /**
@@ -421,6 +570,7 @@ export function HYS_createDoors({ parent, renderer = null, style = HYS_DOOR_STYL
       tex.anisotropy = 8;
       const label = new THREE.Mesh(labelGeo, new THREE.MeshBasicMaterial({
         map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        toneMapped: false,     // scritta: colori esatti anche con il tone mapping (HYS/Settings/Render)
       }));
       label.name = `HYS_DoorLabel_${dir}_${side}`;
       label.renderOrder = 2;
@@ -761,10 +911,13 @@ export async function HYS_createRoomFixtures({ parent, onStairUp, onStairDown, s
   /** Ombre dello spot ON/OFF (voce di menu, come "Depth Shadow Shader" del VRML). */
   function setShadows(on) { light.castShadow = !!on; }
 
-  /** Livello della luce 0…1 rispetto all'intensità di stile (dissolvenza all'ingresso). */
-  function setLightLevel(k) { light.intensity = sp.intensity * k; }
+  /** Livello della luce 0…1 rispetto all'intensità di base (dissolvenza all'ingresso). */
+  let base = sp.intensity, level = 1;
+  function setLightLevel(k) { level = k; light.intensity = base * k; }
+  /** Intensità di base dello spot (null = quella di stile): nodo HYS/Settings/Render. */
+  function setSpotIntensity(v) { base = Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : sp.intensity; setLightLevel(level); }
 
-  return { root, interactive, setStairs, setShadows, setLightLevel, get shadowsOn() { return light.castShadow; }, dispose };
+  return { root, interactive, setStairs, setShadows, setLightLevel, setSpotIntensity, get shadowsOn() { return light.castShadow; }, dispose };
 }
 
 
@@ -772,7 +925,11 @@ export async function HYS_createRoomFixtures({ parent, onStairUp, onStairDown, s
 // MODELLO SULLA PEDANA: box, esposto, tasti scala/ruota
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** Box-pedana (BOX.wrl): cubo unitario, scalato da HYS_createExhibit. */
+/**
+ * Box-pedana (BOX.wrl). Dimensioni con box.userData.setSize(lato, altezza): la geometria
+ * si ricostruisce alla misura vera (scala 1), perché scalare un RoundedBoxGeometry in modo
+ * non uniforme deformerebbe gli spigoli smussati. Si ricostruisce solo se la misura cambia.
+ */
 export function HYS_createPedestalBox(style = HYS_PEDESTAL_STYLE.box) {
   const box = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
@@ -780,6 +937,15 @@ export function HYS_createPedestalBox(style = HYS_PEDESTAL_STYLE.box) {
   );
   box.name = "HYS_PedestalBox";
   box.visible = false;
+  let size = "";
+  box.userData.setSize = (l, h) => {
+    const key = `${l.toFixed(4)}|${h.toFixed(4)}`;
+    if (key === size) return;
+    size = key;
+    const r = Math.min(Number(style.radius) || 0, l / 2, h / 2);
+    box.geometry.dispose();
+    box.geometry = r > 0 ? new RoundedBoxGeometry(l, h, l, 2, r) : new THREE.BoxGeometry(l, h, l);
+  };
   return box;
 }
 
@@ -836,7 +1002,7 @@ export function HYS_createExhibit({ model, mount = [0, 0.4, 0], anim = 0, style 
     if (x < 1 && y < 1 && z < 1) {
       const lbox = Math.hypot(x, z) + 0.1;
       const hbox = 1 - y / 2;
-      box.scale.set(lbox, hbox, lbox);
+      box.userData.setSize(lbox, hbox);
       box.position.set(0, hbox / 2, 0);
       box.visible = true;
       holder.position.y = hbox;

@@ -1,0 +1,165 @@
+<meta charset="utf-8">
+<!--
+  Pulsanti con data-help="<chiave>": vedi help-nodes-OLY.html (flow-help-caller.clipboard.json).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Panorami, le impostazioni" }
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-braces" aria-hidden="true"></i> Panorami sferici (PSG): impostazioni del modello</h2>
+  <p class="rh-lead">Il file del modello è il panorama; nel mod_spec, blocco <code>psg</code>, le impostazioni. Viste, punti, annotazioni, pianta e stazione li scrive l'App con «Salva nel modello».</p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-file"><i class="bi bi-file-earmark-image" aria-hidden="true"></i>Il file del modello</a></li>
+      <li><a href="#rh-sec-spec"><i class="bi bi-sliders" aria-hidden="true"></i>Campi del blocco psg</a></li>
+      <li><a href="#rh-sec-written"><i class="bi bi-cloud-upload" aria-hidden="true"></i>Scritti dall'App</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-file" aria-labelledby="rh-sec-file-t">
+    <h3 id="rh-sec-file-t"><i class="bi bi-file-earmark-image" aria-hidden="true"></i>Il file del modello</h3>
+    <ul>
+      <li>Immagine equirettangolare 2:1 (.jpg, .png) entro il limite della scheda grafica, oppure</li>
+      <li>descrittore <strong>.dzi</strong> con la cartella <code>&lt;nome&gt;_files</code> accanto, per i gigapixel: si genera con <em>ReseArchTools\PSB2Pyramid</em>, modalità <em>panorama</em>.</li>
+      <li>Più modelli nello stesso oggetto = più panorami della <strong>visita</strong> (tutti .dzi o tutti immagini).</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-spec" aria-labelledby="rh-sec-spec-t">
+    <h3 id="rh-sec-spec-t"><i class="bi bi-sliders" aria-hidden="true"></i>Campi del blocco psg</h3>
+    <pre class="rh-json">{
+  "psg": {
+    "start": { "az": 0, "ze": 90, "fov": 60 },
+    "resolution": 256,
+    "minFov": 5,
+    "filters": { "contrast": 120 },
+    "description": "&lt;p&gt;Testo del pulsante Informazioni&lt;/p&gt;",
+    "nadir": { "image": "logo.png", "size": 30 },
+    "hoverScale": true
+  },
+  "css": ["annotazioni.css"]
+}</pre>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Significato</th></tr></thead>
+        <tbody>
+          <tr><td><code>start</code></td><td>Vista iniziale: az, ze, fov in gradi (anche yaw, pitch, zoom).</td></tr>
+          <tr><td><code>resolution</code></td><td>Spicchi della sfera: 128 per guardare, 256 predefinito, 512 per misurare.</td></tr>
+          <tr><td><code>minFov</code></td><td>Zoom massimo (campo visivo minimo, gradi).</td></tr>
+          <tr><td><code>filters</code></td><td>brightness, contrast, saturation (0–200), hue (−180…180), grayscale, sepia, invert (0–100).</td></tr>
+          <tr><td><code>description</code></td><td>HTML semplice del pulsante Informazioni.</td></tr>
+          <tr><td><code>nadir</code></td><td>Immagine al posto del treppiede: file, diametro in gradi.</td></tr>
+          <tr><td><code>panoData</code></td><td>Solo per panorami ritagliati (non .dzi).</td></tr>
+          <tr><td><code>depth</code></td><td>Mappa delle distanze: <code>{"file": "pano_depth.exr", "scale": 1}</code>, EXR di MoGe/DA2 nella cartella del modello. Ogni punto collimato riceve distanza e coordinate; la scala si calibra nella finestra Punti.</td></tr>
+          <tr><td><code>hoverScale</code></td><td>true o un fattore: i segnaposto si ingrandiscono al passaggio.</td></tr>
+          <tr><td><code>css</code>, <code>cssText</code></td><td>Stile delle annotazioni (fuori dal blocco psg): classi .psg-anno, .psg-anno-point…, .psg-layer-&lt;layer&gt;, .psg-tag-&lt;tag&gt;, .psg-anno-tip, .psg-tip-card, .psg-tip-gallery, .psg-point, .psg-link, .psg-hud.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-written" aria-labelledby="rh-sec-written-t">
+    <h3 id="rh-sec-written-t"><i class="bi bi-cloud-upload" aria-hidden="true"></i>Scritti dall'App</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Dati scritti dall'App</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Da dove</th></tr></thead>
+        <tbody>
+          <tr><td><code>views</code>, <code>points</code></td><td>Finestre Viste e Punti.</td></tr>
+          <tr><td><code>annotations</code>, <code>layerStyles</code>, <code>hiddenLayers</code>, <code>annotationsHidden</code></td><td>Finestra Annotazioni (W3C Web Annotation, coordinate in pixel dell'immagine).</td></tr>
+          <tr><td><code>tour.links</code>, <code>tour.plan</code></td><td>Finestra Visita ed editor della pianta (nel primo modello).</td></tr>
+          <tr><td><code>plan</code> / <code>geo</code></td><td>Editor della pianta: posizione e orientamento del panorama.</td></tr>
+          <tr><td><code>station</code></td><td>Nodo PSG/Station/Save (teodoliti virtuali).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-ui-PSG" data-help="help-ui-PSG">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello Panorami
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-app-PSG" data-help="help-app-PSG">
+        <i class="bi bi-braces" aria-hidden="true"></i> Impostazioni del modello (spec)
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-nodes-PSG" data-help="help-nodes-PSG">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> I nodi dei flow
+      </button>
+    </div>
+  </section>
+</div>

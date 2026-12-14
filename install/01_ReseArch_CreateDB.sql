@@ -140,6 +140,9 @@ CREATE TABLE `cap_profiles` (
   `profile_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `profile_desc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `is_default` tinyint(1) NOT NULL DEFAULT '0',
+  `ai_batch_parallel` smallint DEFAULT NULL,   -- limiti del server AI (NULL = cfg_ai_workers.php)
+  `ai_max_active` smallint DEFAULT NULL,
+  `ai_max_batch` int DEFAULT NULL,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -418,6 +421,281 @@ CREATE TABLE `password_reset_tokens` (
   `used_at` datetime DEFAULT NULL,
   `request_ip` varchar(45) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Struttura della tabella `remote_pairings` (abbinamento cellulare ↔ pannello con QR code,
+-- righe di pochi minuti: _doc/arch-iot-dispositivi.md §13)
+--
+
+CREATE TABLE `remote_pairings` (
+  `rp_id` int NOT NULL AUTO_INCREMENT,
+  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_key` varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `label` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'model',
+  `offer` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `answer` mediumtext COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `taken_at` datetime DEFAULT NULL,
+  `expires_at` datetime NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`rp_id`),
+  UNIQUE KEY `uq_remote_pairings_token` (`token_hash`),
+  KEY `idx_remote_pairings_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Server AI condiviso: coda di lavori, lavoratori, registro dell'onere computazionale
+-- (install/upgrade/2026-12-11_ai_server.sql, _doc/arch-server-ai-spark.md)
+--
+
+CREATE TABLE `ai_jobs` (
+  `job_id`        int NOT NULL AUTO_INCREMENT,
+  `user_id`       int NOT NULL,
+  `job_class`     varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'realtime',  -- realtime | batch
+  `kind`          varchar(32)  COLLATE utf8mb4_unicode_ci NOT NULL,                     -- chat, generate, embed, …
+  `model`         varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `params`        mediumtext   COLLATE utf8mb4_unicode_ci NOT NULL,                     -- JSON
+  `status`        varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',    -- queued|running|done|error|cancelled
+  `progress`      tinyint unsigned NOT NULL DEFAULT 0,                                  -- 0-100 (lavori lunghi)
+  `partial`       mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,                 -- testo della risposta finora (cresce soltanto)
+  `partial_think` mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,                 -- ragionamento finora (modelli con thinking)
+  `result`        mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,                 -- JSON finale
+  `message`       varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',         -- stato leggibile o errore
+  `worker`        varchar(64)  COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `attempts`      tinyint unsigned NOT NULL DEFAULT 0,                                  -- prese in carico (ripresa dopo un lavoratore caduto)
+  `created_at`    datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `started_at`    datetime(3) DEFAULT NULL,
+  `heartbeat_at`  datetime(3) DEFAULT NULL,
+  `finished_at`   datetime(3) DEFAULT NULL,
+  PRIMARY KEY (`job_id`),
+  KEY `idx_ai_jobs_queue` (`status`, `job_class`, `job_id`),
+  KEY `idx_ai_jobs_user` (`user_id`, `job_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `ai_workers` (
+  `worker`        varchar(64)  COLLATE utf8mb4_unicode_ci NOT NULL,
+  `classes`       varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',   -- es. "realtime,batch"
+  `kinds`         varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',   -- es. "chat,generate"
+  `models`        text         COLLATE utf8mb4_unicode_ci,                      -- JSON: [ {name, size, …} ]
+  `info`          text         COLLATE utf8mb4_unicode_ci,                      -- JSON: versione, macchina…
+  `last_seen_at`  datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`worker`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `ai_calls` (
+  `call_id`            int NOT NULL AUTO_INCREMENT,
+  `job_id`             int NOT NULL,
+  `user_id`            int NOT NULL,
+  `worker`             varchar(64)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `job_class`          varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `kind`               varchar(32)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `model`              varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `outcome`            varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL,          -- done | error | cancelled
+  `prompt_tokens`      int DEFAULT NULL,
+  `prompt_cached`      int DEFAULT NULL,
+  `output_tokens`      int DEFAULT NULL,
+  `queue_ms`           int DEFAULT NULL,      -- dalla creazione alla presa in carico
+  `load_ms`            int DEFAULT NULL,      -- caricamento del modello in memoria
+  `prompt_ms`          int DEFAULT NULL,      -- lettura del prompt
+  `gen_ms`             int DEFAULT NULL,      -- generazione
+  `total_ms`           int DEFAULT NULL,      -- sul lavoratore, dalla presa in carico alla fine
+  `detail`             text COLLATE utf8mb4_unicode_ci,   -- JSON con altre misure del lavoratore
+  `created_at`         datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`call_id`),
+  KEY `idx_ai_calls_user` (`user_id`, `created_at`),
+  KEY `idx_ai_calls_model` (`model`, `created_at`),
+  KEY `idx_ai_calls_job` (`job_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Aiuto sulla piattaforma: indice delle guide per il server AI (install/upgrade/2026-12-11_ai_help.sql)
+--
+
+CREATE TABLE `ai_help_builds` (
+  `build_id`     int NOT NULL AUTO_INCREMENT,
+  `embed_model`  varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `dims`         int DEFAULT NULL,
+  `status`       varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'building',   -- building | ready | replaced
+  `pages`        int NOT NULL DEFAULT 0,
+  `chunks`       int NOT NULL DEFAULT 0,
+  `created_by`   int NOT NULL,
+  `created_at`   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `finished_at`  datetime DEFAULT NULL,
+  PRIMARY KEY (`build_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `ai_help_chunks` (
+  `chunk_id`   int NOT NULL AUTO_INCREMENT,
+  `build_id`   int NOT NULL,
+  `mod_id`     int NOT NULL,
+  `file`       varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,      -- help-ui-TJS.html
+  `page_key`   varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,      -- help-ui-TJS (senza lingua)
+  `lang`       varchar(8)   COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'it',
+  `page_title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `section`    varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `anchor`     varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `url`        varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `body`       text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `embedding`  mediumblob DEFAULT NULL,
+  PRIMARY KEY (`chunk_id`),
+  KEY `idx_ai_help_chunks_build` (`build_id`, `chunk_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Token personali per i programmi che usano il server AI (solo impronta SHA-256)
+CREATE TABLE `ai_user_tokens` (
+  `token_id`     int NOT NULL AUTO_INCREMENT,
+  `user_id`      int NOT NULL,
+  `grant_id`     int DEFAULT NULL,                                    -- concessione OAuth (NULL = token personale)
+  `name`         varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `token_sha256` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `hint`         varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `scopes`       varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ai',   -- ai | read | write (arch-mcp.md §5.2)
+  `created_at`   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `last_used_at` datetime DEFAULT NULL,
+  `expires_at`   datetime DEFAULT NULL,
+  `revoked_at`   datetime DEFAULT NULL,
+  PRIMARY KEY (`token_id`),
+  UNIQUE KEY `uq_ai_user_tokens_sha` (`token_sha256`),
+  KEY `idx_ai_user_tokens_user` (`user_id`),
+  KEY `idx_ai_user_tokens_grant` (`grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Server MCP: l'assistente nella dashboard dell'utente (_doc/arch-mcp.md §9)
+CREATE TABLE `mcp_live_sessions` (
+  `live_id`    int NOT NULL AUTO_INCREMENT,
+  `user_id`    int NOT NULL,
+  `wp_id`      int NOT NULL,
+  `page_key`   char(32) COLLATE utf8mb4_unicode_ci NOT NULL,      -- segreto della pagina (non del token)
+  `panels`     text COLLATE utf8mb4_unicode_ci DEFAULT NULL,      -- ultimo elenco dei pannelli mandato dalla pagina
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `last_seen`  datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `closed_at`  datetime DEFAULT NULL,
+  PRIMARY KEY (`live_id`),
+  KEY `idx_mcp_live_user` (`user_id`, `closed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `mcp_live_commands` (
+  `cmd_id`     int NOT NULL AUTO_INCREMENT,
+  `live_id`    int NOT NULL,
+  `user_id`    int NOT NULL,
+  `command`    varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,   -- open_dashboard | open_object | test_flow | report
+  `payload`    text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status`     varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',   -- pending | taken | done | error | expired
+  `result`     mediumtext COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `taken_at`   datetime DEFAULT NULL,
+  `done_at`    datetime DEFAULT NULL,
+  PRIMARY KEY (`cmd_id`),
+  KEY `idx_mcp_live_cmd` (`live_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- OAuth per i client MCP (claude.ai, ChatGPT, Gemini…): _doc/arch-mcp.md §5.3
+CREATE TABLE `oauth_clients` (
+  `client_id`          varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `client_secret_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `client_name`        varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `redirect_uris`      text COLLATE utf8mb4_unicode_ci NOT NULL,          -- JSON
+  `auth_method`        varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
+  `kind`               varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'dcr',   -- dcr | cimd
+  `created_at`         datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `last_used_at`       datetime DEFAULT NULL,
+  PRIMARY KEY (`client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `oauth_grants` (
+  `grant_id`     int NOT NULL AUTO_INCREMENT,
+  `user_id`      int NOT NULL,
+  `client_id`    varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `client_name`  varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `provider`     varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',   -- a chi vanno i dati letti
+  `scopes`       varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ai read',
+  `redirect_uri` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `created_at`   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at`   datetime NOT NULL,
+  `last_used_at` datetime DEFAULT NULL,
+  `revoked_at`   datetime DEFAULT NULL,
+  PRIMARY KEY (`grant_id`),
+  KEY `idx_oauth_grants_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `oauth_codes` (
+  `code_hash`      char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `grant_id`       int NOT NULL,
+  `client_id`      varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `redirect_uri`   varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code_challenge` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `resource`       varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `expires_at`     datetime NOT NULL,
+  `used_at`        datetime DEFAULT NULL,
+  PRIMARY KEY (`code_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `oauth_refresh` (
+  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `grant_id`   int NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `used_at`    datetime DEFAULT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `idx_oauth_refresh_grant` (`grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Schede dei nodi dei flow per il server MCP (scritte da AI/Help/Rebuild; _doc/arch-mcp.md §6.3)
+CREATE TABLE `fle_node_catalog` (
+  `node_type`   varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title`       varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `family`      varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `descr`       text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `card`        mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `updated_at`  datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`node_type`),
+  KEY `idx_fle_node_catalog_family` (`family`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Flussi ComfyUI forniti da ReseArch e file dei lavori della coda AI (_doc/arch-server-ai-spark.md §15)
+CREATE TABLE `ai_flows` (
+  `flow_id`     int NOT NULL AUTO_INCREMENT,
+  `name`        varchar(80)  COLLATE utf8mb4_unicode_ci NOT NULL,          -- nome di ReseArch Publish
+  `description` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `prompt`      mediumtext   COLLATE utf8mb4_unicode_ci NOT NULL,          -- formato API, senza Publish
+  `inputs`      text         COLLATE utf8mb4_unicode_ci NOT NULL,          -- JSON [{key, kind, node}]
+  `outputs`     text         COLLATE utf8mb4_unicode_ci NOT NULL,          -- JSON [{key, kind, node}]
+  `requires`    text         COLLATE utf8mb4_unicode_ci NOT NULL,          -- JSON {nodes:[…], files:[…]}
+  `env`         mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,      -- JSON da ReseArch Publish: {comfyui, core, packs, files}
+  `workflow`    mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,      -- workflow da aprire in ComfyUI (formato UI)
+  `sources`     text         COLLATE utf8mb4_unicode_ci DEFAULT NULL,      -- JSON {file: URL di download} dall'amministratore
+  `version`     int          NOT NULL DEFAULT 1,                           -- +1 a ogni nuovo caricamento
+  `enabled`     tinyint(1)   NOT NULL DEFAULT 1,
+  `updated_by`  int          DEFAULT NULL,
+  `updated_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`flow_id`),
+  UNIQUE KEY `uq_ai_flows_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `ai_files` (
+  `file_id`    int NOT NULL AUTO_INCREMENT,
+  `token`      char(32)     COLLATE utf8mb4_unicode_ci NOT NULL,           -- nell'URL di download
+  `user_id`    int          NOT NULL,
+  `job_id`     int          DEFAULT NULL,
+  `role`       varchar(8)   COLLATE utf8mb4_unicode_ci NOT NULL,           -- input | output
+  `out_key`    varchar(80)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '', -- key del flusso
+  `kind`       varchar(16)  COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '', -- image, model, depth
+  `name`       varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,           -- nome con estensione
+  `path`       varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,           -- relativo a files_dir
+  `size`       bigint       NOT NULL DEFAULT 0,
+  `complete`   tinyint(1)   NOT NULL DEFAULT 0,                            -- caricato per intero
+  `created_at` datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` datetime     NOT NULL,
+  `warned_at`  datetime     DEFAULT NULL,                                  -- e-mail di scadenza mandata
+  PRIMARY KEY (`file_id`),
+  UNIQUE KEY `uq_ai_files_token` (`token`),
+  KEY `idx_ai_files_job` (`job_id`),
+  KEY `idx_ai_files_user` (`user_id`),
+  KEY `idx_ai_files_expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------

@@ -22,6 +22,7 @@ import { t, te } from "../app/shared/i18n.mjs";
     grantApps: $("capGrantApps"), grantTplAdvanced: $("capGrantTplAdvanced"), grantPerms: $("capGrantPerms"),
     membersBox: $("capMembersBox"), members: $("capMembers"), membersCount: $("capMembersCount"),
     membersSearch: $("capMembersSearch"), membersOnlySel: $("capMembersOnlySel"),
+    aiLimits: document.querySelectorAll("#capAiLimits [data-ai-limit]"),
     btnSaveProfile: $("btnCapSaveProfile"), btnDeleteProfile: $("btnCapDeleteProfile"),
     appsBody: $("capAppsBody"), btnSaveApps: $("btnCapSaveApps"),
     cspTab: $("capTabCspBtn"), cspBody: $("capCspBody"),
@@ -155,6 +156,11 @@ import { t, te } from "../app/shared/i18n.mjs";
     el.name.value = p.profile_name;
     el.desc.value = p.profile_desc;
     el.isDefault.checked = !!p.is_default;
+    el.aiLimits.forEach(i => {   // vuoto = predefinito del server (segnaposto)
+      const k = i.dataset.aiLimit;
+      i.value = p.ai_limits?.[k] ?? "";
+      i.placeholder = data.ai_defaults ? String(data.ai_defaults[k]) : "";
+    });
     selMembers = new Set(p.members);
     el.membersSearch.value = "";
     el.membersOnlySel.checked = false;
@@ -190,7 +196,10 @@ import { t, te } from "../app/shared/i18n.mjs";
       is_default: el.isDefault.checked ? 1 : 0,
       grants: collectGrants(),
       members: [...selMembers],
+      ai_limits: Object.fromEntries([...el.aiLimits].map(i => [i.dataset.aiLimit, i.value.trim() === "" ? null : Number(i.value)])),
     };
+    const bad = [...el.aiLimits].find(i => !i.checkValidity());
+    if (bad) { bad.reportValidity(); return; }
     if (!profile.profile_name) { setStatus(t("modal.capabilities.name_required")); el.name.focus(); return; }
     try {
       el.btnSaveProfile.disabled = true;
@@ -339,7 +348,7 @@ import { t, te } from "../app/shared/i18n.mjs";
   el.btnSaveProfile.addEventListener("click", saveProfile);
   el.btnDeleteProfile.addEventListener("click", deleteProfile);
   el.isDefault.addEventListener("change", () => { profileDirty = true; applyDefaultState(); });
-  for (const i of [el.name, el.desc, el.grantTplAdvanced]) {
+  for (const i of [el.name, el.desc, el.grantTplAdvanced, ...el.aiLimits]) {
     i.addEventListener("input", () => { profileDirty = true; });
     i.addEventListener("change", () => { profileDirty = true; });
   }

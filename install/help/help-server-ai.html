@@ -1,0 +1,228 @@
+<meta charset="utf-8">
+<!--
+  Guida: il server AI condiviso della piattaforma (chi lo usa, Assistente, nodi AI, AI tools, token per
+  programmi, ReseArch Tools, prestare una macchina, privacy).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Server AI" }
+  Fonti: _doc/arch-server-ai-spark.md, _doc/guida-aggiungere-macchina-ai.md, tools/packages/ReseArchTools/LEGGIMI.md.
+  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-access, #rh-sec-assistant, #rh-sec-nodes, #rh-sec-tools,
+  #rh-sec-tokens, #rh-sec-manager, #rh-sec-lend, #rh-sec-privacy, #rh-sec-tips
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso</h2>
+  <p class="rh-lead">
+    La piattaforma ha un suo server di intelligenza artificiale: una coda di lavori eseguita dalle macchine del progetto (la DGX Spark)
+    e da quelle che alcuni utenti prestano. Modelli linguistici (Ollama) e flussi per immagini e modelli 3D (ComfyUI) girano lì,
+    senza servizi esterni: i contenuti non escono dalle macchine del progetto.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-what"><i class="bi bi-diagram-2" aria-hidden="true"></i>Come funziona</a></li>
+      <li><a href="#rh-sec-access"><i class="bi bi-person-check" aria-hidden="true"></i>Chi lo usa</a></li>
+      <li><a href="#rh-sec-assistant"><i class="bi bi-question-circle" aria-hidden="true"></i>Assistente</a></li>
+      <li><a href="#rh-sec-nodes"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nodi nei flow</a></li>
+      <li><a href="#rh-sec-tools"><i class="bi bi-tools" aria-hidden="true"></i>AI tools</a></li>
+      <li><a href="#rh-sec-tokens"><i class="bi bi-key" aria-hidden="true"></i>Token per programmi</a></li>
+      <li><a href="#rh-sec-manager"><i class="bi bi-window" aria-hidden="true"></i>ReseArch Tools</a></li>
+      <li><a href="#rh-sec-lend"><i class="bi bi-pc-display" aria-hidden="true"></i>Prestare una macchina</a></li>
+      <li><a href="#rh-sec-privacy"><i class="bi bi-shield-lock" aria-hidden="true"></i>Privacy</a></li>
+      <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-what" aria-labelledby="rh-sec-what-t">
+    <h3 id="rh-sec-what-t"><i class="bi bi-diagram-2" aria-hidden="true"></i>Come funziona</h3>
+    <ul>
+      <li>Ogni richiesta diventa un <strong>lavoro</strong> nella coda della piattaforma. Le macchine (i <em>worker</em>) vanno a prendere i lavori che sanno eseguire
+          e rimandano il risultato: nessuna macchina è raggiungibile da Internet.</li>
+      <li>Due <strong>classi</strong> di lavoro: <strong>realtime</strong> (chat, Assistente: risposta subito, pochi lavori insieme) e <strong>batch</strong>
+          (lavori lunghi, anche molti in coda: lettura delle fonti, flussi ComfyUI).</li>
+      <li>Tre <strong>tipi</strong>: <code>chat</code> e <code>embed</code> per i modelli linguistici di Ollama, <code>comfy</code> per i flussi ComfyUI forniti da ReseArch.</li>
+      <li>Ogni macchina dichiara i modelli e i flussi che sa eseguire: un lavoro aspetta finché una macchina adatta è libera.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-access" aria-labelledby="rh-sec-access-t">
+    <h3 id="rh-sec-access-t"><i class="bi bi-person-check" aria-hidden="true"></i>Chi lo usa e con quali limiti</h3>
+    <p>Serve il permesso <strong>Server AI</strong>. Lo assegna l'amministratore: <span class="rh-ui">Abilitazioni</span> → <span class="rh-ui">Profili</span>,
+       in un profilo si spunta il permesso e si aggiungono le persone. Gli ospiti non lo hanno mai.</p>
+    <p>Nello stesso profilo, il riquadro <strong>Limiti del server AI</strong> stabilisce quanto ognuno può chiedere insieme:</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Limiti per persona del server AI</caption>
+        <thead><tr><th scope="col">Limite</th><th scope="col">Cosa conta</th></tr></thead>
+        <tbody>
+          <tr><td>Batch insieme</td><td>lavori batch in esecuzione nello stesso momento, su tutte le macchine (per esempio pagine lette in parallelo)</td></tr>
+          <tr><td>Realtime in coda</td><td>lavori realtime in coda o in esecuzione</td></tr>
+          <tr><td>Batch in coda</td><td>lavori batch in coda o in esecuzione</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Un campo vuoto usa il valore predefinito della piattaforma. Chi è in più profili ha il valore più alto.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-assistant" aria-labelledby="rh-sec-assistant-t">
+    <h3 id="rh-sec-assistant-t"><i class="bi bi-question-circle" aria-hidden="true"></i>L'Assistente</h3>
+    <p><span class="rh-ui">?</span> a sinistra nella barra in fondo apre l'<strong>Assistente</strong>: si fanno domande sulla piattaforma e la risposta è costruita
+       con i passi più pertinenti di queste guide, indicati come fonti. Risponde sull'uso della piattaforma, non sui contenuti delle ricerche.</p>
+    <p>La conversazione non viene conservata: domanda e risposta sono cancellate dal server pochi minuti dopo la fine.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-nodes" aria-labelledby="rh-sec-nodes-t">
+    <h3 id="rh-sec-nodes-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nodi nei flow</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi del Flow Editor per il server AI</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">A cosa serve</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/Transform</code></td><td>Trasforma un testo con un modello linguistico (riassumere, tradurre, estrarre dati in JSON…): realtime.</td></tr>
+          <tr><td><code>AI/Job/Submit</code></td><td>Mette in coda un lavoro (<code>kind</code>: chat, embed, comfy) e restituisce il suo numero: il lavoro continua anche chiudendo la pagina.</td></tr>
+          <tr><td><code>AI/Job/Status</code></td><td>Stato e risultato di un lavoro dal suo numero.</td></tr>
+          <tr><td><code>AI/Job/Cancel</code></td><td>Annulla un lavoro in coda o in esecuzione.</td></tr>
+          <tr><td><code>AI/Job/Servers</code></td><td>Macchine accese, con classi, modelli e flussi offerti.</td></tr>
+          <tr><td><code>AI/Help/Ask</code></td><td>Una domanda all'Assistente da un flow.</td></tr>
+          <tr><td><code>AI/ComfyUI/Run</code></td><td>Esegue un flusso ComfyUI; con <code>ReseArch/Context/Service</code> in <code>mode</code> = proxy usa il server AI (guida <em>ComfyUI</em>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Per un flusso ComfyUI con <code>AI/Job/Submit</code>: <code>kind</code> = comfy, <code>params</code> = <code>{"flow": "nome", "values": {"key": valore}}</code>;
+       le immagini vengono caricate prima. Il risultato, in <code>AI/Job/Status</code>, ha <code>result.outputs.&lt;key&gt;</code> con <code>value</code> (testi, numeri) o <code>url</code> (file).</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tools" aria-labelledby="rh-sec-tools-t">
+    <h3 id="rh-sec-tools-t"><i class="bi bi-tools" aria-hidden="true"></i>AI tools</h3>
+    <p class="rh-where">Menu principale <span class="rh-ui">☰</span> → <span class="rh-ui">AI tools</span></p>
+    <ul>
+      <li><strong>Programmi da scaricare</strong>, con versione e impronta SHA-256: ReseArch Tools (il gestore per Windows), il lettore delle fonti, il worker.</li>
+      <li><strong>Flussi ComfyUI</strong>: i flussi forniti da ReseArch, con ingressi, uscite e le macchine che li sanno eseguire.</li>
+      <li>Per l'amministratore, sotto i flussi: <strong>Carica un flusso</strong>, i <strong>Requisiti</strong> di ognuno (versione di ComfyUI, nodi, modelli con l'indirizzo
+          da cui scaricarli, workflow da aprire in ComfyUI), lo stato di ogni macchina e la <strong>Pausa della coda</strong>, per aggiornare i file del server
+          senza lavori in corso.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tokens" aria-labelledby="rh-sec-tokens-t">
+    <h3 id="rh-sec-tokens-t"><i class="bi bi-key" aria-hidden="true"></i>Token per programmi</h3>
+    <p class="rh-where">Profilo utente → <span class="rh-ui">Token per programmi</span></p>
+    <p>I programmi sul tuo computer (lettore delle fonti, ReseArch Tools) si presentano alla piattaforma con un <strong>token personale</strong>, che vale come te.</p>
+    <ul>
+      <li>Il token si vede <strong>una volta sola</strong>, appena creato: copialo subito nel programma. La piattaforma ne conserva solo un'impronta.</li>
+      <li>Si può revocare in ogni momento; un token revocato smette subito di funzionare.</li>
+      <li>Un token per programma o per computer: se ne perdi uno, revochi solo quello.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-manager" aria-labelledby="rh-sec-manager-t">
+    <h3 id="rh-sec-manager-t"><i class="bi bi-window" aria-hidden="true"></i>ReseArch Tools (Windows)</h3>
+    <p>Il gestore dei programmi della piattaforma: un'icona vicino all'orologio e una finestra nel browser. È <em>portable</em>: tutto in una cartella, con un Python suo.</p>
+    <ol>
+      <li>Scaricalo da <span class="rh-ui">AI tools</span>, estrai lo zip in una cartella tua e avvia <code>ReseArchTools.cmd</code>: la prima volta prepara Python e crea i collegamenti.</li>
+      <li>In <strong>Impostazioni</strong> scrivi l'indirizzo della piattaforma e il tuo token personale.</li>
+      <li>In <strong>Pacchetti</strong> installa e aggiorna i programmi; il pulsante Terminale apre una finestra pronta per usarli (per esempio il lettore).</li>
+      <li>Nella sezione <strong>ComfyUI</strong>, dopo aver indicato la cartella di ComfyUI, installa il <strong>ReseArch bridge</strong> e i <strong>nodi per i flussi</strong>.</li>
+    </ol>
+    <p>I token sono cifrati sul disco con la protezione di Windows del tuo utente. Il gestore si aggiorna scaricandolo di nuovo ed estraendolo sopra la sua cartella.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-lend" aria-labelledby="rh-sec-lend-t">
+    <h3 id="rh-sec-lend-t"><i class="bi bi-pc-display" aria-hidden="true"></i>Prestare una macchina</h3>
+    <p>Una macchina con una buona scheda video può lavorare per la piattaforma quando è accesa: il <strong>worker</strong> prende i lavori dalla coda e li esegue
+       con l'Ollama e il ComfyUI della macchina.</p>
+    <ol>
+      <li>L'amministratore assegna alla macchina un <strong>nome</strong> e un <strong>token della macchina</strong> (diverso dal token personale).</li>
+      <li>In ReseArch Tools: Impostazioni → <em>Macchina</em>, nome e token; si scelgono i programmi offerti (Ollama, ComfyUI), le classi di lavoro e quanti lavori insieme.</li>
+      <li>Nella sezione <strong>Worker</strong>, <span class="rh-ui">Accendi</span>. Spento, la macchina non prende lavori.</li>
+    </ol>
+    <p class="rh-note">Ollama e ComfyUI restano raggiungibili solo dalla macchina stessa (<code>127.0.0.1</code>): non vanno mai aperti alla rete.
+       Su Linux il worker è un servizio di sistema: le istruzioni sono nel pacchetto del worker.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-privacy" aria-labelledby="rh-sec-privacy-t">
+    <h3 id="rh-sec-privacy-t"><i class="bi bi-shield-lock" aria-hidden="true"></i>Privacy e conservazione</h3>
+    <ul>
+      <li>La coda <strong>trasporta</strong> i contenuti, non li conserva: domande e risposte realtime sono cancellate pochi minuti dopo la fine;
+          i lavori batch restano al più 7 giorni.</li>
+      <li>Dei lavori la piattaforma tiene solo le <strong>misure di impegno</strong>: modello, macchina, token elaborati, durate.</li>
+      <li>I <strong>file dei flussi ComfyUI</strong> (immagini e modelli 3D prodotti) restano <strong>7 giorni</strong>, scaricabili solo da chi ha chiesto il lavoro;
+          due giorni prima della scadenza arriva un'e-mail. Le immagini inviate sono cancellate a lavoro finito.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
+    <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
+    <ul>
+      <li><strong>Non vedo AI tools né l'Assistente.</strong> Manca il permesso Server AI: chiedilo all'amministratore.</li>
+      <li><strong>«Nessuna macchina disponibile».</strong> Nessuna macchina accesa offre quel modello o quel flusso. <code>AI/Job/Servers</code> mostra cosa c'è.</li>
+      <li><strong>«Troppi lavori».</strong> Hai raggiunto un limite del tuo profilo: aspetta che i lavori finiscano o annulla quelli che non servono.</li>
+      <li><strong>Il programma risponde 401.</strong> Token personale errato o revocato: creane uno nuovo nel profilo.</li>
+      <li><strong>Worker: CERTIFICATE_VERIFY_FAILED.</strong> Windows non riconosce il certificato del sito: aggiorna i certificati di Windows o usa ReseArch Tools, che porta i suoi.</li>
+      <li><strong>Una macchina risulta spenta mentre lavora.</strong> Le macchine si annunciano ogni pochi secondi: se resta spenta, controlla il registro del worker in ReseArch Tools.</li>
+    </ul>
+  </section>
+</div>

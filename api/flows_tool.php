@@ -45,7 +45,14 @@
 //    predefinita del WP sostituisce il "flow attivo" — _doc/arch-flow-dashboard.md)
 //
 // Permessi:
-//   Lettura  → chiunque abbia accesso al WP di sessione (dashboard) o all'oggetto (object)
+//   Lettura  (2026-12-13, scala unica di api/visibility.php):
+//     list → solo i flow visibili secondo flow_show;
+//     list_for_object → l'oggetto deve essere visibile; list_for_dashboard → la configurazione;
+//     load → flow visibile secondo flow_show, oppure collegato a un oggetto o a una
+//            configurazione del WP che l'utente vede E con flow_edit = 1 (l'autore consente il sorgente).
+//   Limite tecnico: per l'ESECUZIONE (list_for_object, list_for_dashboard) il grafo arriva
+//   comunque al browser di chi vede la pagina: flow_show e flow_edit non rendono segreto un
+//   flow. Dati riservati (chiavi, indirizzi interni) stanno sul server (servizi via proxy).
 //   Scrittura → W (WPL), P (PI), X (admin) — stesso criterio di wp_flows_tool.php/mod_spec_tool.php
 //   Modifica di un flow esistente (contenuto, nome, descrizione, show, share, ruolo, eliminazione):
 //     SOLO l'autore (author_id) o l'admin — regola unica, _doc/arch-permessi.md §8ter.
@@ -73,6 +80,8 @@
 declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 
+// token personale (Bearer rat_…, scope read): sessione solo per questa richiesta — _doc/arch-mcp.md §5.2
+require_once __DIR__ . '/auth.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -141,6 +150,36 @@ $isAdmin   = ($user['user_type'] ?? '') === 'X';
 $isPI      = ($research['res_perm']    ?? '') === 'P';
 $isWPL     = ($workpackage['wp_perm'] ?? '') === 'W';
 $CAN_WRITE = ($isAdmin || $isPI || $isWPL);
+$resPerm   = $research['res_perm'] ?? null;
+$wpPerm    = $workpackage['wp_perm'] ?? null;
+
+// --- Visibilità (2026-12-13, scala unica di api/visibility.php) ----------------
+// - catalogo (list) e sorgente (load): il flow si vede secondo flow_show;
+// - esecuzione: chi vede l'OGGETTO (o la configurazione) a cui il flow è collegato riceve i
+//   suoi flow anche se flow_show è più basso (es. flow show 1 sull'oggetto degli ospiti, show 5):
+//   per eseguirlo il grafo arriva comunque al browser. Per lo stesso motivo load lo consegna
+//   anche a chi vede un oggetto o una configurazione del WP collegati al flow.
+// Valgono per il browser e per i token (api/auth.php, api/mcp.php): un solo canale.
+
+/** Il flow è collegato a un oggetto o a una configurazione del WP che l'utente vede? */
+function ft_flow_reachable(PDO $pdo, int $flowId, int $wpId): bool {
+    global $user, $resPerm, $wpPerm;
+    $st = $pdo->prepare("SELECT o.obj_id FROM object_flows_connections ofc
+                         JOIN objects o ON o.obj_id = ofc.target_id
+                         WHERE ofc.flow_id = ? AND ofc.flow_type = 'object' AND o.wp_id = ?");
+    $st->execute([$flowId, $wpId]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $objId) {
+        if (ra_can_see_object($pdo, $user, (int)$objId, $resPerm, $wpPerm)) return true;
+    }
+    $st = $pdo->prepare("SELECT c.dshp_show, c.dshp_usr FROM object_flows_connections ofc
+                         JOIN wp_dashboard_configs c ON c.dshp_id = ofc.target_id
+                         WHERE ofc.flow_id = ? AND ofc.flow_type = 'dashboard' AND c.dshp_wp = ?");
+    $st->execute([$flowId, $wpId]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) {
+        if (ra_can_see_dashboard_cfg($user, $c, $resPerm, $wpPerm)) return true;
+    }
+    return false;
+}
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     ft_err('Connessione DB non disponibile.', 500);
@@ -296,7 +335,8 @@ try {
                     ORDER  BY f.updated_at DESC
                 ");
                 $st->execute([$wpId]);
-                ft_ok(ft_decorate_rows($st->fetchAll(PDO::FETCH_ASSOC), $userId, $isAdmin));
+                ft_ok(array_values(array_filter(ft_decorate_rows($st->fetchAll(PDO::FETCH_ASSOC), $userId, $isAdmin),
+                    fn(array $r): bool => ra_can_see_flow($user, $r, $resPerm, $wpPerm))));
             }
 
             // (2026-10-04) Un flow dashboard può essere collegato a più Dashboard
@@ -313,7 +353,8 @@ try {
                 ORDER  BY f.updated_at DESC
             ");
             $st->execute([$wpId]);
-            ft_ok(ft_decorate_rows($st->fetchAll(PDO::FETCH_ASSOC), $userId, $isAdmin));
+            ft_ok(array_values(array_filter(ft_decorate_rows($st->fetchAll(PDO::FETCH_ASSOC), $userId, $isAdmin),
+                    fn(array $r): bool => ra_can_see_flow($user, $r, $resPerm, $wpPerm))));
         }
 
         // ---- list_authors (solo admin) -------------------------------------
@@ -342,6 +383,14 @@ try {
             if (!$flowId || $flowId <= 0) ft_err('flow_id mancante o non valido.', 400);
 
             $row = ft_assert_flow_in_wp($pdo, $flowId, $wpId);
+            // visibilità: flow_show, oppure collegato a un oggetto/configurazione che l'utente vede;
+            // in questo secondo caso il sorgente si dà solo se l'autore lo consente (flow_edit = 1)
+            if (!ra_can_see_flow($user, $row, $resPerm, $wpPerm)) {
+                if (!ft_flow_reachable($pdo, $flowId, $wpId)) ft_err('Flow non trovato.', 404);
+                if ((int)($row['flow_edit'] ?? 1) !== 1 && !ft_can_edit($row, $userId, $isAdmin)) {
+                    ft_err('Il flow gira con una pagina che vedi, ma l\'autore non consente di leggerne il sorgente (flow #' . $flowId . ').', 403);
+                }
+            }
             // for=edit: apertura nell'editor → rispetta flow_edit. Senza: esecuzione (runtime).
             if (($_GET['for'] ?? '') === 'edit') ft_assert_source_open($row, $userId, $isAdmin);
             // Bozza all'autore, versione pubblicata (e validata) a tutti gli altri
@@ -370,6 +419,8 @@ try {
             $objId = filter_input(INPUT_GET, 'obj_id', FILTER_VALIDATE_INT);
             if (!$objId || $objId <= 0) ft_err('obj_id mancante o non valido.', 400);
             ft_assert_object_in_wp($pdo, $objId, $wpId);
+            // come ui/modal_tree_obj_tools.php models_by_obj: l'oggetto deve essere visibile
+            if (!ra_can_see_object($pdo, $user, $objId, $resPerm, $wpPerm)) ft_err('Oggetto non visibile.', 403);
 
             // Flow di configurazione per primi: impostano l'oggetto prima che quelli
             // di comportamento reagiscano (vedi FLE-api.mjs::filterSelectedFlows).
@@ -408,6 +459,12 @@ try {
             $dshpId = filter_input(INPUT_GET, 'dshp_id', FILTER_VALIDATE_INT);
             if (!$dshpId || $dshpId <= 0) ft_err('dshp_id mancante o non valido.', 400);
             ft_assert_dshp_in_wp($pdo, $dshpId, $wpId);
+            // come wp_dashboard_cfg_tool.php load: la configurazione deve essere visibile
+            $st = $pdo->prepare("SELECT dshp_show, dshp_usr FROM wp_dashboard_configs WHERE dshp_id = ?");
+            $st->execute([$dshpId]);
+            if (!ra_can_see_dashboard_cfg($user, (array)$st->fetch(PDO::FETCH_ASSOC), $resPerm, $wpPerm)) {
+                ft_err('Configurazione dashboard non trovata.', 404);
+            }
 
             $st = $pdo->prepare("
                 SELECT f.flow_id, f.flow_wp, f.flow_name, f.flow_description, f.flow_fle, f.flow_fle_published,

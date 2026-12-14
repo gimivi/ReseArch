@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { Rhino3dmLoader } from 'three/addons/loaders/3DMLoader.js';
@@ -9,6 +11,7 @@ import { VRMLLoader } from 'three/addons/loaders/VRMLLoader.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { tjsSetPanoramaDepth } from './TJS-pano-depth.mjs';
 import { tjsMarkNoMaterial } from './TJS-clay.mjs';
+import { TJS_materialLibrarySetup, TJS_applyMaterialLibrary } from './TJS-material-library.mjs';
 
 // Mesh senza materiale nel file (2026-10-21): segnate qui con tjsMarkNoMaterial, ricevono il
 // materiale clay del pannello quando entrano sotto TJS_MODELS_ROOT (TJS-clay.mjs). Le mesh con
@@ -22,6 +25,31 @@ const _hasColors = (o) => !!o.geometry?.getAttribute?.('color');
 // l'intenzione esplicita: DEFAULT_DRACO_DECODER_PATH è quello che
 // loadAnyModel() passa sempre come dracoDecoderPath ai loader.
 const DEFAULT_DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/draco/';
+
+// Texture compresse KTX2 / Basis Universal nei glTF (KHR_texture_basisu, 2026-12-06): restano
+// compresse anche nella memoria video. Il KTX2Loader deve sapere quali formati compressi la
+// scheda supporta (detectSupport) e per questo vuole un renderer: ogni App che crea un
+// WebGLRenderer lo registra con TJS_registerRendererForKTX2 (la scheda è la stessa per tutti i
+// pannelli, basta il primo). Un solo loader per la pagina, con i suoi worker: non si libera a
+// ogni modello come il DRACOLoader. Senza renderer registrato i glTF con texture KTX2 non si
+// caricano (errore di GLTFLoader), tutti gli altri sì.
+// Meshopt (EXT_meshopt_compression, la compressione predefinita di "gltf-transform optimize"):
+// il decoder è un modulo JS/WASM senza stato, sempre collegato.
+const DEFAULT_BASIS_TRANSCODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/basis/';
+let _ktx2Loader = null;
+
+/** Da chiamare dopo aver creato un WebGLRenderer: abilita le texture KTX2 nei glTF. */
+export function TJS_registerRendererForKTX2(renderer) {
+  if (!renderer) return;
+  if (_ktx2Loader) { TJS_materialLibrarySetup({ renderer }); return; }
+  try {
+    _ktx2Loader = new KTX2Loader().setTranscoderPath(DEFAULT_BASIS_TRANSCODER_PATH).detectSupport(renderer);
+  } catch (e) {
+    _ktx2Loader = null;
+    console.warn('[TJS] KTX2Loader non disponibile:', e);
+  }
+  TJS_materialLibrarySetup({ ktx2Loader: _ktx2Loader, renderer });   // libreria materiali (mod_spec.materialLibrary)
+}
 
 
 function getExt(url) {
@@ -57,6 +85,8 @@ export async function loadGLTF({ url, modelRow, dracoDecoderPath, onProgress }) 
     draco.setDecoderPath(dracoDecoderPath);
     loader.setDRACOLoader(draco);
   }
+  if (_ktx2Loader) loader.setKTX2Loader(_ktx2Loader);
+  loader.setMeshoptDecoder(MeshoptDecoder);
 
   const gltf = await loader.loadAsync(url, wrapProgress(onProgress));
   draco?.dispose(); // rilascia WebAssembly decoder dopo il caricamento
@@ -69,6 +99,8 @@ export async function loadGLTF({ url, modelRow, dracoDecoderPath, onProgress }) 
     const prim = (a && a.primitives !== undefined) ? json?.meshes?.[a.meshes]?.primitives?.[a.primitives] : null;
     if (prim && prim.material === undefined) tjsMarkNoMaterial(o);
   });
+  // libreria di materiali condivisi dichiarata nel mod_spec (TJS-material-library.mjs)
+  await TJS_applyMaterialLibrary(root, modelRow, url);
   return root;
 }
 
@@ -374,10 +406,22 @@ export function loadPSH({ url, modelRow, onProgress }) {
         const meridiani = raw?.meridiani || 60;
         const paralleli = raw?.paralleli || 40;
 
-        const textureLoader = new THREE.TextureLoader();
+        // (2026-12-07) Anche .ktx2 (Basis Universal): resta compressa nella memoria video (UASTC ≈ 1/4,
+        // ETC1S ≈ 1/8 di un JPG decodificato). Va preparata con le mipmap e con il lato entro
+        // maxTextureSize: three non ridimensiona le texture compresse.
+        const isKtx2 = getExt(url) === 'ktx2';
+        if (isKtx2 && !_ktx2Loader) {
+            reject(new Error(`Panorama KTX2 non apribile: KTX2Loader non disponibile (${url})`));
+            return;
+        }
+        const textureLoader = isKtx2 ? _ktx2Loader : new THREE.TextureLoader();
         textureLoader.load(
             url,
             (texture) => {
+                // Le texture compresse non si capovolgono al caricamento (flipY ignorato): si capovolge
+                // la lettura con la trasformazione della mappa, non le UV della sfera, così mappa delle
+                // distanze e allineamenti restano quelli dei JPG.
+                if (isKtx2) { texture.repeat.set(1, -1); texture.offset.set(0, 1); }
                 const geometry = new THREE.SphereGeometry(raggio, meridiani, paralleli);
                 // (2026-10-17) Specchio sul solo asse X: facce e immagine rivolte verso l'interno, la
                 // panoramica vista dal centro non è rovesciata (come l'esempio Three.js e model_PSG.mjs).
@@ -386,7 +430,8 @@ export function loadPSH({ url, modelRow, onProgress }) {
                 // spazio ricostruito dalla stessa foto (es. MoGe). Gli allineamenti calcolati prima con
                 // TJS/Align/SphereToCloud vanno rifatti.
                 geometry.scale(-1, 1, 1);
-                texture.colorSpace = THREE.SRGBColorSpace;
+                // KTX2: lo spazio colore lo dichiara il file (--assign_oetf srgb); altrimenti sRGB
+                if (!isKtx2 || texture.colorSpace === THREE.NoColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
 
                 const panoMat = new THREE.MeshBasicMaterial({
                     name: 'panoMat',
@@ -432,7 +477,7 @@ export async function loadAnyModel(modelRow, hooks = {}) {
   if (ext === 'wrl' || ext === 'vrml' || ext === 'wrz') return loadVRML({ url, baseUrl, modelRow, onProgress, signal: hooks.signal });
   if (ext === 'drc') return loadDRC({ url, modelRow, dracoDecoderPath: DEFAULT_DRACO_DECODER_PATH, onProgress });
   if (ext === 'ply') return loadPLY({ url, modelRow, onProgress });
-  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg') return loadPSH({ url, modelRow, onProgress }); //Pano Spher HyRes
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'ktx2') return loadPSH({ url, modelRow, onProgress }); //Pano Spher HyRes
   throw new Error(`Formato non supportato: .${ext} (${url})`);
 }
 

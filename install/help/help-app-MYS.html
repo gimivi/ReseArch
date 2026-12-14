@@ -96,10 +96,15 @@
   <section class="rh-sec" id="rh-sec-pre" aria-labelledby="rh-sec-pre-t">
     <h3 id="rh-sec-pre-t"><i class="bi bi-shield-lock" aria-hidden="true"></i>Prima di iniziare</h3>
     <p>Per sicurezza MYS legge solo le tabelle che l'<strong>amministratore</strong> ha registrato nel server
-       (file <code>api/grid_schema.php</code>). Per ogni tabella l'amministratore decide:</p>
+       (file <code>cfg/grid_schema.php</code>). Per ogni tabella l'amministratore decide:</p>
     <ul>
       <li>quali colonne si possono <strong>leggere</strong>, <strong>filtrare</strong> e <strong>ordinare</strong>;</li>
-      <li>se la tabella si può <strong>modificare</strong> (aggiungere, cambiare, eliminare righe);</li>
+      <li>se la tabella si può <strong>modificare</strong> e quali azioni sono ammesse (<code>actions</code>: aggiungere,
+          cambiare, eliminare righe, anche solo alcune);</li>
+      <li>quali colonne si possono cambiare (<code>editable</code>): le altre restano in sola lettura;</li>
+      <li>quali colonne scrive il server da solo a ogni salvataggio (<code>stamp</code>): chi ha salvato e quando.
+          Queste non si modificano a mano;</li>
+      <li>in quale database sta la tabella (<code>db</code>, facoltativo);</li>
       <li>quante righe al massimo si possono chiedere in una volta.</li>
     </ul>
     <p class="rh-note">Se la tua tabella non è registrata, chiedi all'amministratore. La spec da sola non basta ad aprire una tabella.</p>
@@ -148,7 +153,8 @@
       <li><code>"date"</code>, <code>"datetime"</code>: data (e ora) all'italiana.</li>
       <li><code>"money"</code>: due decimali.</li>
       <li><code>"boolean"</code>: ✔ / ✗.</li>
-      <li><code>"badge"</code>: etichetta colorata; serve anche <code>"colors": { "Sì": "#2e7d32", "No": "#c62828" }</code>.</li>
+      <li><code>"badge"</code>: etichetta colorata; serve anche <code>"colors": { "Sì": "#2e7d32", "No": "#c62828" }</code>.
+          Con <code>"labels": { "accepted": "accettata" }</code> la pastiglia mostra un testo al posto del valore salvato.</li>
     </ul>
     <p>Più tabelle per lo stesso oggetto: un modello per tabella; il menu a sinistra del pannello passa dall'una all'altra.</p>
     <div class="rh-actions">
@@ -160,7 +166,9 @@
 
   <section class="rh-sec" id="rh-sec-edit" aria-labelledby="rh-sec-edit-t">
     <h3 id="rh-sec-edit-t"><i class="bi bi-pencil-square" aria-hidden="true"></i>Modificare i dati</h3>
-    <p>Se la tabella è modificabile e tu hai almeno il livello di autore, compaiono la colonna delle azioni e il pulsante per aggiungere righe.</p>
+    <p>Se la tabella è modificabile e tu hai almeno il livello di autore, compaiono la colonna delle azioni e il pulsante per aggiungere righe.
+       Compaiono solo i comandi delle azioni ammesse dal server: per esempio senza «elimina» non c'è il cestino, senza «aggiungi» non c'è il pulsante.
+       Si possono modificare solo le colonne che il server dichiara modificabili.</p>
     <ul>
       <li><strong>Doppio clic</strong> su una cella per modificarla, poi ✓ per salvare la riga o ✗ per annullare.</li>
       <li>Il cestino elimina la riga, dopo una conferma.</li>

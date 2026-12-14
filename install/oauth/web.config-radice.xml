@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ReseArch — metadati OAuth per i client MCP (claude.ai, ChatGPT, Gemini, Claude Code, Gemini CLI)
+  _doc/arch-mcp.md §5.3
+
+  Va nella RADICE DEL DOMINIO (www.rappresentazione.net), non nella cartella /ReseArch.
+  Se nella radice c'è già un web.config: copiare le sole <rule> qui sotto dentro <system.webServer><rewrite><rules>.
+  Richiede il modulo URL Rewrite di IIS (presente sugli hosting Windows di Aruba).
+
+  Le regole servono tutte le posizioni in cui i client cercano i metadati:
+    /.well-known/oauth-protected-resource/ReseArch/api/mcp.php   (RFC 9728, percorso inserito — la principale)
+    /.well-known/oauth-protected-resource                        (radice)
+    /.well-known/oauth-authorization-server/ReseArch             (RFC 8414, percorso inserito)
+    /.well-known/oauth-authorization-server, /.well-known/openid-configuration[/ReseArch]
+    /ReseArch/.well-known/…                                      (percorso aggiunto, alcuni client)
+  Se la cartella dell'applicazione non si chiama ReseArch, sostituire «/ReseArch/» nelle action.
+-->
+<configuration>
+  <system.webServer>
+    <rewrite>
+      <rules>
+        <rule name="ReseArch OAuth resource metadata" stopProcessing="true">
+          <match url="^(ReseArch/)?\.well-known/oauth-protected-resource(/.*)?$" />
+          <action type="Rewrite" url="/ReseArch/api/oauth.php?action=meta_resource" appendQueryString="false" />
+        </rule>
+        <rule name="ReseArch OAuth server metadata" stopProcessing="true">
+          <match url="^(ReseArch/)?\.well-known/(oauth-authorization-server|openid-configuration)(/.*)?$" />
+          <action type="Rewrite" url="/ReseArch/api/oauth.php?action=meta_as" appendQueryString="false" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+</configuration>

@@ -9,13 +9,13 @@
 // - collegarsi a cmdUI (footer del panel) tramite ctx.cmdUI
 // - cleanup robusto su AbortSignal (per istanza/pannello)
 
-import { THREE, loadAnyModel, applyPointShape } from "./TJS_sub_modules/TJS-loaders.mjs";
+import { THREE, loadAnyModel, applyPointShape, TJS_registerRendererForKTX2 } from "./TJS_sub_modules/TJS-loaders.mjs";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ControlsManager } from "./TJS_sub_modules/TJS-controls-manager.mjs";
 import { EyeLockControls } from "./TJS_sub_modules/TJS-eyelock-controls.mjs";
 
 import { tjsToggleProjection } from "./TJS_sub_modules/TJS-projection.mjs";
-import { tjsSetMainView, tjsViewAlongDirection } from "./TJS_sub_modules/TJS-mainviews.mjs";
+import { tjsSetMainView, tjsViewAlongDirection, tjsFitAll } from "./TJS_sub_modules/TJS-mainviews.mjs";
 
 import { tjsCreateTransformTool } from "./TJS_sub_modules/TJS-transform.mjs";
 import { tjsCreateCutTool } from "./TJS_sub_modules/TJS-cut-core.mjs";
@@ -47,6 +47,7 @@ import { GTAOPass }       from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass }     from "three/addons/postprocessing/OutputPass.js";
 import { t } from "./shared/i18n.mjs";
 import { sideDockRegister } from "./shared/side-dock.mjs";
+import { tjsCreateRemoteOrient } from "./TJS_sub_modules/TJS-remote-orient.mjs";
 
 // -------------------------------
 // CONFIG / STATE
@@ -122,6 +123,7 @@ export default {
       stencil: true,               // required for stencil-based clipping caps
       powerPreference: "high-performance",
     });
+    TJS_registerRendererForKTX2(renderer);   // texture KTX2 nei glTF
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(bodyEl.clientWidth || 1, bodyEl.clientHeight || 1, false);
@@ -470,6 +472,15 @@ export default {
     // markDirty: segnala che il prossimo frame deve essere renderizzato.
     // Chiamato da orbit 'change', resize, sub-moduli con slider real-time.
     state.markDirty = () => { state._renderDirty = 2; };
+    // Fotogramma per le schermate (assistente collegato, app/shared/mcp-live.mjs): il canvas WebGL non
+    // conserva il disegno (preserveDrawingBuffer false), quindi si ridisegna ORA e si legge subito,
+    // nello stesso turno. Aggancio generico: qualunque canvas con _raCapture() viene copiato nella schermata.
+    renderer.domElement._raCapture = (type = "image/jpeg", quality = 0.8) => {
+      if (state.stopped) return null;
+      if (state.aoPass && !renderer.xr?.isPresenting) state.composer.render(0);
+      else renderer.render(scene, state.camera);
+      return renderer.domElement.toDataURL(type, quality);
+    };
 
     // Estensioni (walkthrough, audio, zone… installate dai nodi FLE di capacità):
     // si agganciano al ciclo, ai controlli e ai menu di questo pannello — vedi
@@ -487,6 +498,15 @@ export default {
     // console shortcut: window.__tjs = bodyEl.__TJS_RENDER_STATE__
     // → window.__tjs.cutTool.setStencilDebug(1)
     window.__tjs = state;
+
+    // Cellulare come telecomando (movimento, pad, puntatore): il QR code e i menu li gestisce
+    // app/shared/remote-hub.mjs per tutte le App (voce del menu di destra da template_XXX.mjs);
+    // qui solo il controller del pannello — _doc/arch-iot-dispositivi.md §13
+    state.remoteOrient = tjsCreateRemoteOrient(state, {
+      setView:  (name) => tjsSetMainView(bodyEl, name),
+      fitAll:   () => tjsFitAll(state),
+    });
+    if (panel) panel._raRemoteController = state.remoteOrient;
 
     // cleanup per istanza legato al signal del template
     attachAbortCleanup(signal, bodyEl);
@@ -559,10 +579,16 @@ export default {
             onProgress: (loaded, total) => {
               // best-effort: non spammare troppo, ma aggiorna
               if (total > 0) {
+                // Con la compressione del server (gzip) «total» è la dimensione COMPRESSA mentre «loaded»
+                // conta i byte già decompressi: il rapporto supera 1. In quel caso il totale non è
+                // attendibile e si mostrano i KB caricati; altrimenti percentuale al massimo 100.
+                const compressed = loaded > total;
                 cmdUI?.update({
-                  status: t("app.tjs.load.file", {
+                  status: compressed
+                    ? t("app.tjs.load.file_kb", { name: label, kb: Math.round(loaded / 1024), n: loadedCount, total: arr.length })
+                    : t("app.tjs.load.file", {
                     name: label,
-                    pct: Math.round((loaded / total) * 100),
+                    pct: Math.min(100, Math.round((loaded / total) * 100)),
                     n: loadedCount,
                     total: arr.length,
                   }),
@@ -891,6 +917,8 @@ export default {
 
       // Estensioni: lavoro per frame (movimento in prima persona, zone, …)
       if (state.ext?.frame(dt, timer.getElapsed())) state.markDirty?.();
+      // Cellulare collegato: la rotazione mostrata raggiunge quella ricevuta
+      if (state.remoteOrient?.frame(dt)) state.markDirty?.();
       // In WebXR si disegna ogni frame (il visore non tiene l'immagine precedente)
       if (state._xrLoop) state._renderDirty = Math.max(state._renderDirty, 1);
 
@@ -1406,6 +1434,12 @@ function destroyBodyInstance(bodyEl) {
   // estensioni: per prime, mentre scena/controlli/renderer esistono ancora
   try { st.ext?.dispose?.(); } catch {}
 
+  // cellulare collegato: chiude il collegamento diretto
+  try {
+    if (st.panel?._raRemoteController === st.remoteOrient) delete st.panel._raRemoteController;
+    st.remoteOrient?.dispose?.();   // il cellulare resta collegato alla pagina (remote-hub.mjs)
+  } catch {}
+
   try {
     if (st.resizeRAF) cancelAnimationFrame(st.resizeRAF);
   } catch {}
@@ -1886,11 +1920,15 @@ function fitCameraFallback(camera, controls, object3d, opts = {}) {
   box.getSize(size);
   box.getCenter(center);
 
-  const maxSize = Math.max(size.x, size.y, size.z);
   const fitOffset = opts.fitOffset ?? 1.25;
 
-  const fov = camera.fov * (Math.PI / 180);
-  const distance = (maxSize / (2 * Math.tan(fov / 2))) * fitOffset;
+  // Distanza sulla SFERA che contiene il modello (2026-12-14): con la sola dimensione massima la
+  // camera finiva quasi addosso ai modelli piccoli (tavolino 80 cm: ~1 m dal centro, dentro il volume
+  // visto in diagonale). La sfera entra tutta nel campo, verticale e orizzontale (pannelli stretti).
+  const radius = size.length() / 2;
+  const vFov = camera.fov * (Math.PI / 180);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (camera.aspect || 1));
+  const distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * fitOffset;
 
   const dir = new THREE.Vector3().subVectors(camera.position, controls?.target ?? center).normalize();
   camera.position.copy(center).addScaledVector(dir, distance);

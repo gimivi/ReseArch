@@ -149,6 +149,14 @@
           <tr><td><code>expo.panelMargin</code></td><td>Cornice attorno a ogni immagine (predefinito 0,20 m).</td></tr>
           <tr><td><code>hys.start</code></td><td>Questa è la stanza d'ingresso. Senza, vale quella chiamata Room_01.</td></tr>
           <tr><td><code>hys.door</code></td><td>Misure della porta chiusa (larghezza, altezza, distanza dal centro).</td></tr>
+          <tr><td><code>hys.envMap</code></td><td>Facoltativo: mappa d'ambiente HDR equirettangolare cotta in Blender dal centro della stanza
+              (per esempio <code>"Room_01_env.hdr"</code>, percorso relativo al file 3D). Quando la stanza di quel tipo è quella in cui sei,
+              dà luce diffusa e riflessi coerenti con la luce cotta agli oggetti che si muovono (plinto, opere esposte, tasti, porte).
+              Senza, nessuna mappa d'ambiente.</td></tr>
+          <tr><td><code>hys.envMapIntensity</code></td><td>Intensità della mappa d'ambiente (predefinito 1). Si regola anche al volo con il nodo
+              <code>HYS/Settings/Render</code>.</td></tr>
+          <tr><td><code>hys.envMapBox</code></td><td>Facoltativo: scatola della stanza per correggere la parallasse dei riflessi,
+              <code>{ "min": [-5,0,-5], "max": [5,4,5], "center": [0,1.6,0] }</code> (metri, coordinate della stanza).</td></tr>
         </tbody>
       </table>
     </div>

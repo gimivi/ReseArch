@@ -23,7 +23,7 @@ export function TJS_createTooltip({ parent, style = TJS_TOOLTIP_STYLE }) {
   canvas.height = 256;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
   sprite.renderOrder = 10;
   sprite.scale.set(style.width, style.width / 4, 1);
   sprite.visible = false;

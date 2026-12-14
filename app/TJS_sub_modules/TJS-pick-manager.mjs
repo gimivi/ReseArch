@@ -416,7 +416,7 @@ export function tjsCreatePickManager({
     }
 
     /**
-     * Nuova scala della mappa delle distanze di una sfera (TJS/Panorama/Depth Scale con apply):
+     * Nuova scala della mappa delle distanze di una sfera (Tools/Survey/Depth Scale con apply):
      * i punti misurati su quella sfera si allontanano/avvicinano al centro di conseguenza.
      */
     function rescaleDepthPoints(sphere, newScale) {

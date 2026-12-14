@@ -1,0 +1,212 @@
+<meta charset="utf-8">
+<!--
+  Pulsanti con data-help="<chiave>": vedi help-nodes-OLY.html (flow-help-caller.clipboard.json).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Panorami, i nodi" }
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-diagram-3" aria-hidden="true"></i> Panorami sferici (PSG): i nodi dei flow</h2>
+  <p class="rh-lead">Una riga per nodo. Ingressi, uscite e formati sono nell'editor dei flow: seleziona il nodo e premi <span class='rh-ui'><i class='bi bi-question-circle'></i> Help nodo selezionato</span>.</p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-events"><i class="bi bi-lightning" aria-hidden="true"></i>Eventi</a></li>
+      <li><a href="#rh-sec-view"><i class="bi bi-camera-video" aria-hidden="true"></i>Vista</a></li>
+      <li><a href="#rh-sec-pts"><i class="bi bi-crosshair" aria-hidden="true"></i>Punti e annotazioni</a></li>
+      <li><a href="#rh-sec-tour"><i class="bi bi-signpost-split" aria-hidden="true"></i>Visita</a></li>
+      <li><a href="#rh-sec-plan"><i class="bi bi-map" aria-hidden="true"></i>Pianta, mappa, posizione</a></li>
+      <li><a href="#rh-sec-survey"><i class="bi bi-triangle" aria-hidden="true"></i>Teodoliti virtuali</a></li>
+      <li><a href="#rh-sec-bus"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Esempi</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-events" aria-labelledby="rh-sec-events-t">
+    <h3 id="rh-sec-events-t"><i class="bi bi-lightning" aria-hidden="true"></i>Eventi</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Eventi</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Events/OnViewChange</code></td><td>La vista si è fermata: az, ze, zoom, fov.</td></tr>
+          <tr><td><code>Events/OnPick</code></td><td>Un punto collimato (nome, az, ze, pixel).</td></tr>
+          <tr><td><code>Events/OnAnnotationClick</code></td><td>Clic su un'annotazione: testo, tag, Layer, oggetto collegato.</td></tr>
+          <tr><td><code>Events/OnNodeChange</code></td><td>La visita è passata a un altro panorama.</td></tr>
+          <tr><td><code>Events/OnPlanHotspot</code></td><td>Clic su un panorama della pianta o della mappa.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-view" aria-labelledby="rh-sec-view-t">
+    <h3 id="rh-sec-view-t"><i class="bi bi-camera-video" aria-hidden="true"></i>Vista</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Vista</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>View/Get</code></td><td>Vista attuale (az, ze, zoom, fov, hfov).</td></tr>
+          <tr><td><code>View/Set</code></td><td>Gira la vista (az, ze, zoom).</td></tr>
+          <tr><td><code>View/Go To View</code></td><td>Va a una vista salvata.</td></tr>
+          <tr><td><code>View/List</code></td><td>Le viste salvate.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-pts" aria-labelledby="rh-sec-pts-t">
+    <h3 id="rh-sec-pts-t"><i class="bi bi-crosshair" aria-hidden="true"></i>Punti e annotazioni</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Punti e annotazioni</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Point/List</code></td><td>I punti collimati: sono le osservazioni dei teodoliti.</td></tr>
+          <tr><td><code>Annotation/List · Add · Remove · Show · Focus</code></td><td>Legge, aggiunge (W3C), toglie, accende/spegne per Layer, inquadra le annotazioni.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tour" aria-labelledby="rh-sec-tour-t">
+    <h3 id="rh-sec-tour-t"><i class="bi bi-signpost-split" aria-hidden="true"></i>Visita</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Visita</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Tour/Go · Current · Nodes · Arrows</code></td><td>Va a un panorama, panorama corrente, elenco, frecce accese/spente.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-plan" aria-labelledby="rh-sec-plan-t">
+    <h3 id="rh-sec-plan-t"><i class="bi bi-map" aria-hidden="true"></i>Pianta, mappa, posizione</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Pianta, mappa, posizione</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Plan/Image</code></td><td>Pianta (immagine/SVG) nell'angolo, con cono, punti, annotazioni, immagine sovrapposta.</td></tr>
+          <tr><td><code>Plan/Geo</code></td><td>Mappa geografica (Leaflet, fondi del catalogo di OLY), con immagine georiferita.</td></tr>
+          <tr><td><code>Plan/Hide</code></td><td>Nasconde pianta o mappa.</td></tr>
+          <tr><td><code>Tour/Geo</code></td><td>Panorami come GeoJSON (OLY) e marker (Google Maps).</td></tr>
+          <tr><td><code>Geo/View Cone</code></td><td>Cono di vista in GeoJSON, per OLY.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-survey" aria-labelledby="rh-sec-survey-t">
+    <h3 id="rh-sec-survey-t"><i class="bi bi-triangle" aria-hidden="true"></i>Teodoliti virtuali</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Teodoliti virtuali</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Station/Get · Save</code></td><td>Stazione (posizione e orientamento) del panorama.</td></tr>
+          <tr><td><code>Tools/Survey/Known Points</code></td><td>Punti noti scritti o da CSV/JSON (X Est, Y Nord, Z alto).</td></tr>
+          <tr><td><code>Tools/Survey/Resection 3D</code></td><td>Stazione da almeno 3 punti noti, con gli scarti.</td></tr>
+          <tr><td><code>Tools/Survey/Intersection</code></td><td>Punti 3D da due o più stazioni, con scarto e angolo fra i raggi.</td></tr>
+          <tr><td><code>Tools/Survey/Depth Point</code></td><td>Punto 3D e distanza di un punto dalla mappa delle distanze (EXR di MoGe/DA2). Uguale per PSG e TJS.</td></tr>
+          <tr><td><code>Tools/Survey/Depth Scale</code></td><td>Calibra la scala della mappa da due punti di distanza nota (anche dalla finestra Punti).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-bus" aria-labelledby="rh-sec-bus-t">
+    <h3 id="rh-sec-bus-t"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Esempi</h3>
+    <ul>
+      <li><strong>Panorama + mappa OLY</strong>: OnViewChange → Geo/View Cone → App Bus → OLY Layer Add GeoJSON.</li>
+      <li><strong>Teodoliti</strong>: flow di esempio <code>psg-teodoliti-flow.clipboard.json</code> (Known Points + Point List → Resection 3D → Station Save; Station Get + Point List dei due panorami → Intersection).</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-ui-PSG" data-help="help-ui-PSG">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello Panorami
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-app-PSG" data-help="help-app-PSG">
+        <i class="bi bi-braces" aria-hidden="true"></i> Impostazioni del modello (spec)
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-help-nodes-PSG" data-help="help-nodes-PSG">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> I nodi dei flow
+      </button>
+    </div>
+  </section>
+</div>

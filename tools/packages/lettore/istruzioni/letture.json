@@ -1,0 +1,32 @@
+{
+ "spazi": {
+  "domanda": "Cerca solo EDIFICI E SPAZI: teatri, sala, palcoscenico, palchi e ordini, platea, proscenio, sottopalco, soffitta, retropalco, ingressi, e le loro parti e posizioni reciproche. Anche costruzione, modifica, demolizione dell'edificio.",
+  "classi": ["TheatreBuilding","ArchitecturalSpace","Auditorium","BackstageArea","Box","BoxTier","CirculationRoute","Entrance","Gallery","OrchestraPit","Stage","Stalls","TechnicalSpace","Overstage","Understage","ArchitecturalComponent","Gridiron","Proscenium","StructuralBackdrop","TechnicalGallery","Trapdoor","ArchitecturalWings","FixedArchitecturalWings","MobileArchitecturalWings","PhysicalProduction","Modification","Installation","Removal","Destruction"],
+  "relazioni": ["hasSpace","hasSpatialPart","containsComponent","hasPhysicalPart","isAbove","producedPhysicalEntity","modifiedEntity","installedPart","installationTarget","removedPart","removalTarget","destroyedEntity","ESISTE","MISURA","ALTRO"]
+ },
+ "macchine": {
+  "domanda": "Cerca solo MACCHINE, APPARATI, TECNICHE ED EFFETTI SCENICI: telari, quinte, fondali, argani, ruote, nuvole, carri volanti, botole, luci, suoni, cambi di scena; di che cosa sono fatti, dove sono fissati, come funzionano, che effetto producono.",
+  "classi": ["ScenicApparatus","ScenicMachine","FlightMechanism","MovingDevice","Backdrop","FixedBackdrop","MobileBackdrop","LightingDevice","SoundEffectDevice","ScenicObject","ArchitecturalWings","FixedArchitecturalWings","MobileArchitecturalWings","ArchitecturalComponent","Gridiron","Trapdoor","ScenicTechnique","ScenicEffect","TheatreBuilding","Stage","TheatricalPerformance","TheatricalProduction","Installation"],
+  "relazioni": ["hasPhysicalPart","isAnchoredTo","usesScenicApparatus","usesTechnique","realizesEffect","installedPart","installationTarget","ESISTE","MISURA","ALTRO"]
+ },
+ "persone": {
+  "domanda": "Cerca solo PERSONE E ORGANIZZAZIONI e ciò che fecero: proprietari, impresari, architetti, scenografi, macchinisti, librettisti, compositori, cantanti, committenti, accademie, compagnie.",
+  "classi": ["Person","Organization","TheatreBuilding","TheatricalWork","TheatricalProduction","TheatricalPerformance","CreationActivity","PhysicalProduction","Modification","Installation","Activity"],
+  "relazioni": ["PARTECIPA","createdContent","ALTRO"]
+ },
+ "eventi": {
+  "domanda": "Cerca solo OPERE, RAPPRESENTAZIONI ED EVENTI con la loro data e il loro luogo: inaugurazioni, prime, allestimenti, costruzioni, incendi, chiusure, trasferimenti.",
+  "classi": ["TheatricalWork","TheatricalProduction","TheatricalPerformance","PublicCelebration","Rehearsal","PerformativeEvent","PhysicalProduction","Modification","Destruction","Activity","TheatreBuilding","Stage","ArchitecturalSpace"],
+  "relazioni": ["stagesWork","performanceOf","takesPlaceAt","producedPhysicalEntity","modifiedEntity","destroyedEntity","ESISTE","ALTRO"]
+ },
+ "misure": {
+  "domanda": "Cerca solo MISURE, NUMERI E QUANTITÀ riferiti a edifici, spazi, componenti, apparati, macchine (altezze, larghezze, numero di palchi, di telari, di cambi di scena, di uomini alle macchine).",
+  "classi": ["TheatreBuilding","ArchitecturalSpace","Stage","Auditorium","Box","BoxTier","ArchitecturalComponent","ScenicApparatus","ScenicMachine","Backdrop","ArchitecturalWings","ScenicTechnique","TheatricalPerformance"],
+  "relazioni": ["MISURA"]
+ },
+ "documenti": {
+  "domanda": "Cerca solo DOCUMENTI CITATI: libretti, incisioni, disegni, rilievi, trattati, cronache, studi, e che cosa documentano.",
+  "classi": ["DocumentaryResource","TextualSource","IconographicSource","TechnicalDocument","TheatreBuilding","TheatricalWork","TheatricalProduction","TheatricalPerformance","ScenicApparatus","ScenicEffect","Person"],
+  "relazioni": ["documents","ALTRO"]
+ }
+}

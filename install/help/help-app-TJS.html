@@ -151,7 +151,17 @@
         <li><code>type</code>: solo un promemoria. Cambiarlo non cambia nulla.</li>
         <li><code>transform</code>: posizione, rotazione e scala del modello nella scena; vedi
             <a href="#rh-sec-transform">Posizione e rotazione</a>. Se manca, il modello resta com'è nel file.</li>
+        <li><code>materialLibrary</code> (facoltativo): percorso di una <strong>libreria di materiali</strong> condivisa, un file JSON
+            (relativo al file del modello o un indirizzo completo), per esempio <code>"../materiali/materiali.json"</code>.
+            Dopo il caricamento, ogni materiale del modello che ha lo <strong>stesso nome</strong> di una voce della libreria viene
+            sostituito da quella voce (colore, texture, ruvidità, metallo…). Del materiale originale restano solo le parti del modello,
+            come la luce cotta. Vale anche per HySpace e i panorami (PSG).</li>
+        <li><code>materialMap</code> (facoltativo, con <code>materialLibrary</code>): riassegnazioni quando i nomi non coincidono,
+            <code>{ "Pedana": "Pedana_Microcemento" }</code> = il materiale «Pedana» del modello prende la voce «Pedana_Microcemento».</li>
       </ul>
+      <p class="rh-where">Il file della libreria: <code>{ "version": 1, "materials": { "Nome": { "color": "#rrggbb", "map": "legno.jpg",
+         "roughness": 0.8, "tileMeters": 2 } } }</code>. Le texture hanno percorsi relativi al JSON; <code>tileMeters</code> = ogni quanti metri
+         si ripete la texture.</p>
     </article>
 
     <article class="rh-tpl" id="rh-tpl-obj" aria-labelledby="rh-tpl-obj-t">

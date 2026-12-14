@@ -87,7 +87,7 @@ export function registerComfyNodes(LG) {
             error: 'event — ComfyUI not reachable, invalid workflow (the message gives the node), error during the run, image that cannot be loaded. Port hidden by default: right click → Show error',
         },
         properties: {
-            service:  'name of a ReseArch/Context/Service node of type comfyui',
+            service:  'name of a ReseArch/Context/Service node of type comfyui. Mode direct: your own ComfyUI; mode proxy: the ReseArch AI server (flows of the platform catalog, run by its machines with ComfyUI; results are platform files kept 7 days)',
             workflow: 'workflow published in ComfyUI with the ReseArch Publish node. The other inputs and outputs of the node are the keys of its ReseArch Input/Output nodes (text, number, image); if the workflow changes in ComfyUI: right click → Update ports. An unconnected input keeps the test value written in ComfyUI. With the workflow input connected it is the reference for the ports',
             maxImageSide: 'pixels — images sent to ComfyUI are scaled down so that the longer side is at most this value (proportions kept); 0 = original size. Large images are slow to send and may exceed the ComfyUI upload limit (--max-upload-size, 100 MB by default)',
         },
@@ -214,6 +214,7 @@ export function registerComfyNodes(LG) {
         options.push({ content: 'Check workflows compatibility', callback: () => this._checkCompatibility() });
     };
     ComfyRun.prototype._stopCurrent = function () {
+        this._abort?.abort(); this._abort = null;     // modalità ReseArch AI server: annulla il lavoro in coda
         clearInterval(this._ticker); this._ticker = null;
         this._off?.(); this._off = null;
         if (this._promptId) { const c = this._client(); c?.cancel?.(this._promptId).catch(() => {}); this._promptId = null; }
@@ -251,6 +252,46 @@ export function registerComfyNodes(LG) {
             }
         } catch (err) { fail(err); return; }
         if (seq !== this._seq) return;
+
+        // ── ReseArch AI server (Context Service mode proxy, 2026-12-13): il flusso del catalogo va nella
+        // coda della piattaforma e lo esegue una macchina con ComfyUI; i risultati tornano come file della
+        // piattaforma (immagini già caricate, URL per modelli 3D e profondità)
+        if (svc.proxy) {
+            const values = {};
+            try {
+                for (const inp of def.inputs) {
+                    const slot = this.findInputSlot(inp.key);
+                    if (slot === -1 || this.inputs[slot].type !== (PORT_TYPE[inp.kind] || 0)) {
+                        throw new Error(`the flow has changed (key "${inp.key}"): right click → Update ports`);
+                    }
+                    values[inp.key] = this.getInputData(slot);
+                }
+            } catch (err) { fail(err); return; }
+            const ac = new AbortController();
+            this._abort = ac;
+            let r;
+            try {
+                r = await svc.runFlow(workflow, values, {
+                    maxSide: Number(this.properties.maxImageSide) || 0, signal: ac.signal,
+                    onStatus: (st) => report(st.phase, st.text, false, { wait_s: st.wait_s != null ? secs(st.wait_s * 1000) : null,
+                                                                         exec_s: st.exec_s != null ? secs(st.exec_s * 1000) : null }),
+                });
+            } catch (err) {
+                if (err?.name === 'AbortError') { if (seq === this._seq) report('cancelled', 'cancelled', true); return; }
+                fail(err); return;
+            }
+            if (seq !== this._seq) return;
+            this._abort = null;
+            for (const o of def.outputs) {
+                const slot = this.findOutputSlot(o.key);
+                if (slot !== -1) this.setOutputData(slot, r.outputs[o.key] ?? null);
+            }
+            const waitS = r.wait_s != null ? secs(r.wait_s * 1000) : null, execS = r.exec_s != null ? secs(r.exec_s * 1000) : null;
+            report('completed', `completed on ${r.worker}${execS != null ? ` in ${execS} s` : ''}${waitS ? ` (queued ${waitS} s)` : ''}`, true,
+                   { percent: 100, wait_s: waitS, exec_s: execS });
+            this.triggerSlot(this.findOutputSlot('done'));
+            return;
+        }
 
         // il workflow con i valori degli ingressi; senza il nodo Publish (non deve risalvarsi)
         const prompt = structuredClone(def.prompt || {});

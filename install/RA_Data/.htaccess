@@ -51,8 +51,14 @@
     # (2026-11-04) OLY: KML e GPX (XML) come octet-stream, così non si aprono mai come documento
     AddType application/geo+json    .geojson
     AddType application/octet-stream .kml .gpx
+    # (2026-12-08) PSG: descrittore DeepZoom (XML) servito come dati, mai aperto come documento
+    AddType application/octet-stream .dzi
     AddType image/tiff              .tif .tiff
     AddType image/webp              .webp
+    # (2026-12-06) HySpace: environment map delle stanze (mod_spec.hys.envMap) e texture KTX2 dei glTF
+    AddType image/vnd.radiance      .hdr
+    AddType image/x-exr             .exr
+    AddType image/ktx2              .ktx2
 </IfModule>
 
 <IfModule mod_headers.c>

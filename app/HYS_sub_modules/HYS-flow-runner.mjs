@@ -10,6 +10,7 @@
 
 import { registerHYSFlowNodes }   from "./HYS-flow-nodes.mjs";
 import { registerAppBusFlowNodes } from "../AppBus-flow-nodes.mjs";
+import { registerTJSFlowNodes }   from "../TJS_sub_modules/TJS-flow-nodes.mjs";
 import { fleListForObject, extractGraphData, filterSelectedFlows } from "../FLE_sub_modules/FLE-api.mjs";
 import { repairKnownMigrations } from "../FLE_sub_modules/FLE-node-repair.mjs";
 import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
@@ -39,12 +40,35 @@ export function buildHYSAppContext(api, object, flowId = null) {
         resolveMedia:  (paths) => api.resolveMedia(paths, { flowId, objId: object?.obj_id ?? null }),
         // fn(root) su ogni modello di stanza, presente e futuro → funzione per staccarsi
         onRoomModel:   (fn) => api.onRoomModel(fn),
+        // intensità della torcia (PointLight) con la luce cotta, per owner (Baked GI); null = rinuncia
+        setTorchWithGI: (owner, v) => api.setTorchWithGI(owner, v),
+        // tone mapping / esposizione / spot / torcia senza luce cotta:
+        // { toneMapping, exposure, spotIntensity, torchIntensity } o null (HYS/Settings/Render)
+        setRender:     (opts) => api.setRender(opts),
+        // fasce luminose: { saturation 0–1, haloIntensity, brightness } o null (HYS/Settings/Bands)
+        setBands:      (opts) => api.setBands(opts),
+        // voce sintetizzata: { captions, roomTitle, distance, dwell, rate, voice, musicDuck } o null (HYS/Settings/Voice)
+        setVoice:      (opts) => api.setVoice(opts),
+        // fn(box|null) subito e a ogni cambio di stanza centrale: correzione di parallasse (Baked GI)
+        onEnvBox:      (fn) => api.onEnvBox(fn),
+        // fn(THREE.Color) a ogni frame con il colore attuale delle fasce → funzione per staccarsi
+        onBandColor:   (fn) => api.onBandColor(fn),
         // navigazione touch: { mode: "stick"|"tap", lookScale } (nodo HYS/Settings/Touch)
         setTouch:      (opts) => api.setTouch(opts),
         // musei generati: m = null (curato) | mus_id | { mus_id, start_id_ese, … }
         setMuseum:     (m) => api.setMuseum(m),
         goTo:          (id) => api.goTo(id),
         getMuseum:     () => api.getMuseum(),
+        // nodi TJS riusabili (come in IFC): adatti quelli che leggono o modificano materiali e
+        // oggetti già presenti (Material Get By Name → Set Standard + Texture Map…). Le stanze
+        // arrivano dopo l'avvio: farli ripartire con HYS/Events/Room Enter. Non supportati quelli
+        // che aggiungono/tolgono oggetti o muovono la camera (gestite da HySpace).
+        scene:         api.scene ?? null,
+        camera:        api.camera ?? null,
+        renderer:      api.renderer ?? null,
+        modelsRoot:    api.scene ?? null,
+        models:        [],
+        markDirty:     () => {},   // HySpace ridisegna a ogni fotogramma
     };
 }
 
@@ -75,6 +99,7 @@ export async function hysLoadFlows(api, object, signal, bodyEl = null) {
     if (signal?.aborted || flows.length === 0) return 0;
 
     registerHYSFlowNodes();
+    registerTJSFlowNodes();
     registerAppBusFlowNodes();
 
     let loaded = 0;

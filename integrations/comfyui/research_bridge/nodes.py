@@ -373,25 +373,31 @@ class ReseArchPublish:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"name": ("STRING", {"default": "workflow"})},
-                "hidden": {"prompt": "PROMPT"}}
+                "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"}}
 
     RETURN_TYPES = ()
     OUTPUT_NODE = True
     FUNCTION = "run"
     CATEGORY = CATEGORY
     DESCRIPTION = ("Esegui il workflow una volta (Queue) per pubblicarlo con questo nome: diventa disponibile "
-                   "nel nodo AI/ComfyUI/Run di ReseArch. Quando lo esegue ReseArch, questo nodo viene tolto.")
+                   "nel nodo AI/ComfyUI/Run di ReseArch. Quando lo esegue ReseArch, questo nodo viene tolto. "
+                   "Insieme al workflow salva i requisiti (versione di ComfyUI, pacchetti dei nodi, cartelle "
+                   "dei modelli) e il workflow da aprire in ComfyUI, scaricabili da AI tools.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return _always_changed()
 
-    def run(self, name, prompt=None):
-        data = store.save(name, prompt or {})
+    def run(self, name, prompt=None, extra_pnginfo=None):
+        prompt = prompt or {}
+        workflow = (extra_pnginfo or {}).get("workflow") if isinstance(extra_pnginfo, dict) else None
+        data = store.save(name, prompt, env=store.environment(prompt), workflow=workflow)
         inputs, outputs = store.describe(data["prompt"])
-        text = "Pubblicato \"{}\": {} ingressi ({}), {} uscite ({})".format(
+        env = data.get("env") or {}
+        text = "Pubblicato \"{}\": {} ingressi ({}), {} uscite ({}); ComfyUI {}, pacchetti: {}, modelli: {}".format(
             data["name"], len(inputs), ", ".join(i["key"] for i in inputs) or "-",
-            len(outputs), ", ".join(o["key"] for o in outputs) or "-")
+            len(outputs), ", ".join(o["key"] for o in outputs) or "-",
+            env.get("comfyui") or "?", ", ".join(env.get("packs") or {}) or "-", len(env.get("files") or {}))
         return {"ui": {"text": [text]}}
 
 

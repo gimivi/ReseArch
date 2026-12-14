@@ -19,6 +19,7 @@ import { t } from "./shared/i18n.mjs";
 import { objectLevel } from "./shared/ui_level.mjs";
 import { registerPanelHost, flowMenuItems } from "./shared/panel-flow.mjs";
 import { sideDockReset, sideDockHas, sideDockIsOn, sideDockSet } from "./shared/side-dock.mjs";
+import { remoteOpenDialog, remotePanelReady } from "./shared/remote-hub.mjs";
 
 const PANEL_STATE = new WeakMap();
 
@@ -189,6 +190,17 @@ export async function render(container, object, models) {
   applyDropdown(leftDropdownEl,  leftMenuFinal);
   applyDropdown(rightDropdownEl, rightMenuFinal);
 
+  // 9c) Cellulare come telecomando (app/shared/remote-hub.mjs): i menu del pannello per il
+  //     cellulare, uguali per tutte le App (toolbar letta dal DOM, menu dalle stesse funzioni)
+  panel._raRemoteMenus = {
+    left:  () => buildHeaderMenuLeft(ctx, spec),
+    right: () => buildHeaderMenuRight(ctx, spec),
+    toolbarEl,
+    leftEl:  leftDropdownEl,
+    rightEl: rightDropdownEl,
+  };
+  panel.dataset.raRemote = "1";
+
   // 10) Register cleanup for future reuse of the same panel
   PANEL_STATE.set(panel, {
     destroy() {
@@ -200,6 +212,7 @@ export async function render(container, object, models) {
 
   // Store object metadata on the panel element for external access (e.g. Flow Editor scan)
   try {
+    queueMicrotask(() => remotePanelReady(panel));   // dopo i dataset qui sotto (nome, App)
     panel.dataset.currentObjectName = getObjectDisplayName(object);
     panel.dataset.currentApp        = object?.obj_app ?? '';
     if (panel._wmLeaf?.savedState) {
@@ -383,9 +396,16 @@ function buildHeaderMenuRight(ctx, spec) {
       },
     });
   }
+  // Cellulare come telecomando (2026-12-05): per tutte le App (menu, e in TJS movimento e puntatore)
+  const remoteItem = {
+    id: "remote-phone",
+    label: t("remote.menu"),
+    onClick: () => remoteOpenDialog(ctx.panel),
+  };
   const items = [
     reloadItem,
     ...dockItems,
+    remoteItem,
     ...(menu.items.length ? [{ type: "divider" }, ...menu.items] : []),
     ...(flowRight.length ? [{ type: "divider" }, ...flowRight] : []),
   ];

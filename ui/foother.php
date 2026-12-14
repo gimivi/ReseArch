@@ -24,6 +24,19 @@ switch ($page_ref) {
     <i class="bi bi-boxes" aria-hidden="true"></i>
   </a>
   <?php endif; ?>
+  <?php if (!empty($showAiAssistant)): // pulsante della finestra Assistente (ui/header.php) ?>
+  <button type="button" id="btnAiAssistant" class="app-footer-home ms-2"
+          data-bs-toggle="modal" data-bs-target="#modalAiAssistant"
+          title="<?= te('modal.ai_assistant.open') ?>" aria-label="<?= te('modal.ai_assistant.open') ?>">
+    <i class="bi bi-question-circle" aria-hidden="true"></i>
+  </button>
+  <?php endif; ?>
+  <?php if ($page_ref === 'dashboard' && !empty($showMcpLive)): // dashboard collegata all'assistente esterno (MCP, permesso mcp) — app/shared/mcp-live.mjs ?>
+  <button type="button" id="btnMcpLive" class="app-footer-home ms-2" aria-pressed="false"
+          title="<?= te('mcp_live.off') ?>" aria-label="<?= te('mcp_live.off') ?>">
+    <i class="bi bi-robot" aria-hidden="true"></i>
+  </button>
+  <?php endif; ?>
 </nav>
 
 <div class="app-footer-center">

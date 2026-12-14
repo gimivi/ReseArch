@@ -15,11 +15,13 @@ import { TJS_collectVisibleMeshesByName } from "../TJS_sub_modules/TJS-walk.mjs"
  */
 export function HYS_rebuildColliders(hs, HS_NAMES, slotsToUse = ["C", "U", "D"]) {
   const names = [
-    HS_NAMES.Pedane, HS_NAMES.Pareti,
+    HS_NAMES.Pedane, HS_NAMES.Muro, HS_NAMES.Pareti,
     HS_NAMES.Pav_Chiuso, HS_NAMES.Pav_Aperto,
     HS_NAMES.Sof_Chiuso, HS_NAMES.Sof_Aperto,
     HS_NAMES.Scale,
+    HS_NAMES.Varco_Su, HS_NAMES.Varco_Giu,
   ];
+
   const out = [];
   for (const k of slotsToUse) {
     TJS_collectVisibleMeshesByName(hs.roomSlots.get(k)?.group, names, out);

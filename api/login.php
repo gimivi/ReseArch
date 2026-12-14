@@ -115,7 +115,13 @@ try {
     session_heartbeat('login');
     log_activity('auth:login');
 
+    // pagina da cui si è arrivati al login (telecomando, consenso OAuth): si torna lì, solo se è una di queste
+    $afterLogin = (string)($_SESSION['ra_after_login'] ?? '');
+    unset($_SESSION['ra_after_login']);
+    $afterLogin = preg_match('/^(remote\.php\?k=[0-9a-f]{64}|oauth_consent\.php\?req=[0-9a-f]{24})$/', $afterLogin) ? $afterLogin : '';
+
     send_json(200, true, t('auth.login.success'), [
+        'redirect' => $afterLogin !== '' ? $afterLogin : 'researches.php',
         'username' => $displayName
     ]);
 

@@ -1,0 +1,101 @@
+{
+  "_info": "Pacchetti scaricabili dal menu AI tools (api/ai_tools.php). files: nome nello zip → percorso nel repository (solo sotto tools/packages/ o integrations/); un percorso che finisce con / include la cartella intera. Cambiando i file, alzare version. target \"comfyui\": il gestore lo installa in ComfyUI/custom_nodes/<id>/ (role bridge = ponte, nodes = nodi per i flussi elencati in flows); le cartelle published/ e __pycache__/ restano fuori dallo zip.",
+  "packages": [
+    {
+      "id": "ReseArchTools",
+      "name": "ReseArch Tools (Windows)",
+      "version": "2026-12-14",
+      "description": {
+        "it": "Gestore dei programmi della piattaforma: icona vicino all'orologio, installa e aggiorna i pacchetti di questo elenco, accende e spegne il worker. Portable: tutto in una cartella, con un Python suo. Si scarica e si aggiorna da qui; istruzioni in LEGGIMI.md.",
+        "en": "Manager of the platform programs: icon next to the clock, installs and updates the packages of this list, turns the worker on and off. Portable: everything in one folder, with its own Python. Download and update it from here; instructions in LEGGIMI.md (Italian)."
+      },
+      "files": {
+        "ReseArchTools.cmd": "tools/packages/ReseArchTools/ReseArchTools.cmd",
+        "prepara_python.ps1": "tools/packages/ReseArchTools/prepara_python.ps1",
+        "requirements-gestore.txt": "tools/packages/ReseArchTools/requirements-gestore.txt",
+        "gestore.py": "tools/packages/ReseArchTools/gestore.py",
+        "finestra.html": "tools/packages/ReseArchTools/finestra.html",
+        "LEGGIMI.md": "tools/packages/ReseArchTools/LEGGIMI.md",
+        "logo.png": "tools/packages/ReseArchTools/logo.png"
+      }
+    },
+    {
+      "id": "lettore",
+      "name": "Lettore",
+      "version": "2026-12-12c",
+      "description": {
+        "it": "Legge i PDF delle fonti con il server AI e propone voci di glossario (persone, spazi, macchine, eventi…), con verifica e trascrizione. Richiede Python 3.10+ e un token personale (Profilo utente → Token per programmi). Istruzioni in LEGGIMI.md.",
+        "en": "Reads the PDF sources through the AI server and proposes glossary entries (people, spaces, machines, events…), with verification and transcription. Needs Python 3.10+ and a personal token (User profile → Tokens for programs). Instructions in LEGGIMI.md (Italian)."
+      },
+      "files": {
+        "lettore.py": "tools/packages/lettore/lettore.py",
+        "esporta_proposte.py": "tools/packages/lettore/esporta_proposte.py",
+        "unisci_termini.py": "tools/packages/lettore/unisci_termini.py",
+        "LEGGIMI.md": "tools/packages/lettore/LEGGIMI.md",
+        "fonti.example.json": "tools/packages/lettore/fonti.example.json",
+        "requirements.txt": "tools/packages/lettore/requirements.txt",
+        "istruzioni/": "tools/packages/lettore/istruzioni/",
+        "schema/": "tools/packages/lettore/schema/"
+      }
+    },
+    {
+      "id": "worker",
+      "name": "AI worker",
+      "version": "2026-12-14",
+      "description": {
+        "it": "Presta una macchina con Ollama al server AI della piattaforma: prende i lavori dalla coda e li esegue. Serve un nome e un token della macchina, dati dall'amministratore. Solo libreria standard di Python.",
+        "en": "Lends a machine running Ollama to the platform AI server: takes jobs from the queue and runs them. Needs a machine name and token from the administrator. Python standard library only."
+      },
+      "files": {
+        "worker.py": "integrations/ai-worker/worker.py",
+        "worker.example.json": "integrations/ai-worker/worker.example.json",
+        "ai-worker.service": "integrations/ai-worker/ai-worker.service",
+        "README.md": "integrations/ai-worker/README.md"
+      }
+    },
+    {
+      "id": "research_bridge",
+      "name": "ReseArch bridge",
+      "version": "2026-12-14",
+      "target": "comfyui",
+      "role": "bridge",
+      "description": {
+        "it": "Ponte fra ComfyUI e la piattaforma: nodi ReseArch Input, Output e Publish. Necessario su ogni macchina che presta ComfyUI.",
+        "en": "Bridge between ComfyUI and the platform: ReseArch Input, Output and Publish nodes. Needed on every machine that lends ComfyUI."
+      },
+      "files": {
+        "__init__.py": "integrations/comfyui/research_bridge/__init__.py",
+        "nodes.py": "integrations/comfyui/research_bridge/nodes.py",
+        "store.py": "integrations/comfyui/research_bridge/store.py",
+        "routes.py": "integrations/comfyui/research_bridge/routes.py",
+        "exr.py": "integrations/comfyui/research_bridge/exr.py",
+        "README.md": "integrations/comfyui/research_bridge/README.md",
+        "example_workflows/": "integrations/comfyui/research_bridge/example_workflows/"
+      }
+    },
+    {
+      "id": "ComfyUI-DA2",
+      "name": "ComfyUI-DA2",
+      "version": "2026-12-14",
+      "target": "comfyui",
+      "role": "nodes",
+      "flows": [
+        "RA_Pano_DA2"
+      ],
+      "description": {
+        "it": "Distanze da una panoramica 360° con DA² (Depth Anything in Any Direction). I pesi (1,38 GB) si scaricano al primo uso in models/da2.",
+        "en": "Distances from a 360° panorama with DA² (Depth Anything in Any Direction). The weights (1.38 GB) are downloaded on first use into models/da2."
+      },
+      "files": {
+        "__init__.py": "integrations/comfyui/ComfyUI-DA2/__init__.py",
+        "nodes.py": "integrations/comfyui/ComfyUI-DA2/nodes.py",
+        "geometry.py": "integrations/comfyui/ComfyUI-DA2/geometry.py",
+        "infer.json": "integrations/comfyui/ComfyUI-DA2/infer.json",
+        "LICENSE-DA2": "integrations/comfyui/ComfyUI-DA2/LICENSE-DA2",
+        "README.md": "integrations/comfyui/ComfyUI-DA2/README.md",
+        "da2_model/": "integrations/comfyui/ComfyUI-DA2/da2_model/",
+        "example_workflows/": "integrations/comfyui/ComfyUI-DA2/example_workflows/"
+      }
+    }
+  ]
+}

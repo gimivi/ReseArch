@@ -88,12 +88,23 @@ export function filterSelectedFlows(flows, object) {
     const ids = object?.__loadFlowIds;
     if (!Array.isArray(ids)) return ordered;
     const set = new Set(ids);
-    return ordered.filter(f => isConfig(f) || set.has(f.flow_id));
+    return ordered.filter(f => isConfig(f) || f._trial || set.has(f.flow_id));
 }
 
 // ── Flow embedded (flow_type='object', Contesto 3) ──────────────────────────
 /** Elenco flow embedded collegati a un oggetto (con flow_fle completo) — usata dai flow-runner TJS/OSD/MPS. */
-export const fleListForObject   = (objId)         => _get({ action: 'list_for_object', obj_id: objId });
+export async function fleListForObject(objId) {
+    const res = await _get({ action: 'list_for_object', obj_id: objId });
+    // Flow in prova dall'assistente (app/shared/mcp-live.mjs, _doc/arch-mcp.md §9): aggiunto SOLO alla
+    // prossima apertura di questo oggetto, poi tolto. Il grafo l'ha letto la pagina con fleLoad, cioè
+    // con le regole di flows_tool.php load: solo flow che l'utente può leggere.
+    const trial = globalThis.__raTrialFlows?.get?.(Number(objId));
+    if (trial && res?.ok) {
+        globalThis.__raTrialFlows.delete(Number(objId));
+        res.data = [...(res.data ?? []).filter(f => Number(f.flow_id) !== Number(trial.flow_id)), { ...trial, _trial: true }];
+    }
+    return res;
+}
 /** Flow dashboard collegati a una Dashboard Config (con flow_fle; null se non eseguibile per l'utente) — runtime e selettore editor. */
 export const fleListForDashboard = (dshpId)       => _get({ action: 'list_for_dashboard', dshp_id: dshpId });
 /** Crea un nuovo flow embedded collegato a un oggetto — usata da model_FLE.mjs al primo salvataggio. */

@@ -18,11 +18,12 @@
 // Ingresso in una stanza → evento HYS_EVT_ROOM_ENTER sull'app-bus (broadcast),
 // letto dalla finestra della piattaforma che mostra l'esercitazione.
 
-import { THREE, loadAnyModel } from './TJS_sub_modules/TJS-loaders.mjs';
+import { THREE, loadAnyModel, TJS_registerRendererForKTX2 } from './TJS_sub_modules/TJS-loaders.mjs';
 import { appBusEmit } from "./app-bus.mjs";
 import { TJS_createGamepadInput, TJS_PAD } from "./TJS_sub_modules/TJS-gamepad.mjs";
 import { TJS_createXR, TJS_isXRSupported, TJS_XR_BUTTON } from "./TJS_sub_modules/TJS-webxr.mjs";
 import { TJS_createAudio } from "./TJS_sub_modules/TJS-audio.mjs";
+import { HYS_createVoice } from "./HYS_sub_modules/HYS_voice.mjs";
 import { TJS_createLookControls } from "./TJS_sub_modules/TJS-look-controls.mjs";
 import { TJS_createTooltip } from "./TJS_sub_modules/TJS-tooltip.mjs";
 import {
@@ -48,6 +49,8 @@ import {
 } from "./HYS_sub_modules/HYS_navigation.mjs";
 
 import { HYS_buildExpoPanelsForSlot, HYS_disposeExpoPanels } from "./HYS_sub_modules/HYS_panel.mjs";
+import { HYS_createProfiler } from "./HYS_sub_modules/HYS_profile.mjs";
+import { HYS_createRoomEnvironment } from "./HYS_sub_modules/HYS_environment.mjs";
 
 import {
   HYS_createDoors,
@@ -65,6 +68,7 @@ import {
   HYS_createTransformControls,
   HYS_PEDESTAL_STYLE,
   HYS_createColorCycles,
+  HYS_createBandHalos,
   HYS_createScreenVideo,
   HYS_applySharedGlass,
 } from "./HYS_sub_modules/HYS_object.mjs";
@@ -152,6 +156,8 @@ const __hs = {
   pickRay: null,
   // modelli delle esercitazioni sulla pedana: url -> Promise<Object3D base clonabile>
   exhibitCache: new Map(),
+  exhibitQueue: [],          // URL dei modelli sulla pedana da precaricare (stanze a due passi)
+  exhibitQueueBusy: false,
   // tasti scala/ruota del modello nella stanza centrale
   exhibitControls: null,
   // cicli di colore delle fasce luminose (materiale "Fascia luminosa" dei modelli di stanza)
@@ -184,12 +190,25 @@ const __hs = {
   // flow FLE dell'oggetto (HYS-flow-runner.mjs): eventi per i nodi, musica, oggetto
   localEvents: null,       // EventTarget: "roomEnter" per HYS/Events/Room Enter
   audio: null,             // TJS_createAudio(): musica di sottofondo (nodi HYS/Audio/*)
+  voice: null,             // HYS_createVoice(): didascalie e titoli letti (nodo HYS/Settings/Voice)
   roomModelHooks: new Set(), // fn(root) chiamate su ogni modello di stanza (nodi HYS/Material/*)
+  bandColorHooks: new Set(), // fn(THREE.Color) a ogni frame: colore attuale delle fasce (Baked GI)
+  prof: HYS_createProfiler(), // misure dei tempi all'ingresso in una stanza (__hysProf da console)
   object: null,
 
   // luci della stanza centrale: dissolvenza in entrata all'ingresso in una stanza
+  // PointLight "torcia": senza luce cotta vale roomLightIntensity (nodo HYS/Settings/Render,
+  // predefinita 2); con la luce cotta vale quanto chiede il nodo Baked GI che ha preso almeno un
+  // materiale (torchGI), di solito meno, perché la torcia è già cotta nel canale G.
   roomLight: null,
   roomLightIntensity: 2,
+  torchGI: new Map(),      // nodo HYS/Material/Baked GI → intensità della torcia con la luce cotta
+  lightLevel: 1,           // livello attuale della dissolvenza (0…1)
+  render: null,            // { toneMapping, exposure, spotIntensity } dal nodo HYS/Settings/Render
+  roomEnv: null,           // environment map della stanza centrale (HYS_environment.mjs)
+  envBox: null,            // box della correzione di parallasse della stanza centrale (mod_spec.hys.envMapBox)
+  envBoxHooks: new Set(),  // fn(box|null): nodi Baked GI
+  halos: null,             // aloni delle fasce (HYS_createBandHalos)
   lightFade: { duration: 0.5, t: Infinity },
   container: null,
 
@@ -307,6 +326,13 @@ async function hsRenderBody({ panel, bodyEl, object, models, signal }) {
     __hs.localEvents = new EventTarget();
     __hs.audio?.dispose();          // mai due motori audio per lo stesso pannello
     __hs.audio = TJS_createAudio();
+    __hs.voice?.dispose();
+    __hs.voice = HYS_createVoice({
+      getCamera: () => __hs.camera,          // in VR three vi copia la posa della testa
+      getPictures: () => hsCenterPictures(),
+      getCaption: (url) => hsCaptionOf(url),
+      audio: __hs.audio,
+    });
 
     // flow FLE collegati all'oggetto: prima della prima stanza, così la configurazione
     // (HYS/Settings/Start, HYS/Audio/*) e HYS/Events/Room Enter sono già attivi
@@ -317,6 +343,8 @@ async function hsRenderBody({ panel, bodyEl, object, models, signal }) {
     hsGoToNode(__hs.startEseId).catch((e) => console.error("[HYS] nodo di avvio:", e));
     // da console: __hysDiag() — diagnostica della vista dell'ultimo pannello HySpace aperto
     window.__hysDiag = () => hsDebugView("da console", { show: true });
+    // da console: __hysProf(true) — misure dei tempi all'ingresso nelle stanze (HYS_profile.mjs)
+    window.__hysProf = (arg) => __hs.prof.consoleFn(arg);
 
     // Visore: pulsante "Entra in VR" solo se il browser supporta WebXR immersivo
     const vrBtn = bodyEl.querySelector('[data-hys="hsVR"]');
@@ -415,6 +443,11 @@ function hsGetRightMenu() {
           id: "toggle-music",
           label: t("app.hys.menu.music"),
           onClick: () => hsToggleMusic(),
+        },
+        {
+          id: "toggle-voice",
+          label: t("app.hys.menu.voice"),
+          onClick: () => hsToggleVoice(),
         },
         {
           id: "toggle-shadows",
@@ -555,9 +588,35 @@ async function hsGetModelInstance(modelRow) {
   const root = loaded?.scene ?? loaded?.root ?? loaded;
   if (!root) throw new Error(`Impossibile caricare modello: ${url}`);
   hsCheckModel(root, { modId: modelRow?.mod_id ?? null, modName: modelRow?.mod_name ?? "", url });
+  hsSetAnisotropy(root);
 
   __hs.modelCache.set(url, root);
   return root.clone(true);
+}
+
+// Filtro anisotropo al massimo della scheda sulle texture di un modello (2026-12-06, CD-003):
+// pareti e pavimenti visti di sbieco altrimenti usano mipmap troppo basse e il dettaglio fine
+// (normal map del "circuito", bordo della pedana, venature) diventa sfocato.
+const HS_TEX_KEYS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "bumpMap", "alphaMap", "lightMap"];
+function hsSetAnisotropy(root) {
+  const max = __hs.renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
+  if (!(max > 1) || !root) return;
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      for (const k of HS_TEX_KEYS) {
+        const tex = m?.[k];
+        if (!tex?.isTexture || seen.has(tex)) continue;
+        seen.add(tex);
+        if (tex.anisotropy >= max) continue;
+        tex.anisotropy = max;
+        // needsUpdate solo se l'immagine c'è già: le texture ancora in caricamento (VRML) o mai
+        // arrivate (file mancante) con needsUpdate e image null fanno avvisare three a ogni fotogramma
+        if (tex.image) tex.needsUpdate = true;
+      }
+    }
+  });
 }
 
 // Svuota un gruppo-slot. I cloni del modello condividono geometrie/materiali
@@ -589,16 +648,21 @@ async function hsAssignModelToSlot(slotKey, modelRow) {
   if (!slot) return;
 
   hsClearGroup(slot.group);
+  const cached = __hs.modelCache.has(modelRow?.mod_abs_url || modelRow?.url || "");
   const instance = await hsGetModelInstance(modelRow);
+  __hs.prof.mark(`slot ${slotKey}: modello ${cached ? "(cache)" : "(scaricato)"} ${String(modelRow?.mod_name ?? "")}`);
   instance.position.set(0, 0, 0);
   instance.rotation.set(0, 0, 0);
   instance.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   __hs.colorCycles.register(instance);
+  __hs.halos?.register(instance);   // aloni delle fasce (gruppo Fascia_Alone del GLB)
+  __hs.roomEnv?.prepare(modelRow);  // environment map della tipologia, in anticipo
   __hs.screenVideo?.apply(instance);
   HYS_applySharedGlass(instance); // materiale "CristalloGrigio" (es. scale) = vetro delle porte
   hsRunRoomModelHooks(instance);  // modifiche ai materiali chieste dai flow (es. HYS/Material/Baked GI)
   slot.group.add(instance);
   hsMarkShadows();
+  __hs.prof.mark(`slot ${slotKey}: materiali e hook`);
 
   slot.modelRow = modelRow;
   slot.url = modelRow?.mod_abs_url ?? modelRow?.url ?? null;
@@ -706,11 +770,41 @@ function hsFetchNode(id) {
   return __hs.nodeCache.get(key);
 }
 
+// Nodi dei vicini dal server e, appena arrivano, i modelli sulla pedana delle LORO stanze
+// vicine (a due passi da qui: le stanze che compariranno al prossimo ingresso), in coda.
 function hsPrefetchNeighbors(data) {
   for (const k of HS_NEIGHBOR_DIRS) {
     const id = data?.neighbors?.[k]?.id_ese;
-    if (id) hsFetchNode(id).catch(() => {});
+    if (!id) continue;
+    hsFetchNode(id)
+      .then((nd) => { for (const kk of HS_NEIGHBOR_DIRS) hsQueueExhibitPrefetch(nd?.neighbors?.[kk]?.model_url); })
+      .catch(() => {});
   }
+}
+
+// Precaricamento dei modelli sulla pedana (2026-12-06, misure con __hysProf: erano scaricati
+// e letti all'ingresso, 200–450 ms di blocco ciascuno). Uno alla volta, quando il browser è
+// libero (requestIdleCallback) e mai durante una transizione; finiscono nella cache per URL
+// di hsLoadExhibitBase, così all'ingresso basta clonarli. Un VRML grande blocca comunque
+// mentre viene letto, ma a stanza ferma; i GLB costano poco.
+function hsQueueExhibitPrefetch(url) {
+  if (!url || __hs.exhibitCache.has(url) || __hs.exhibitQueue.includes(url)) return;
+  __hs.exhibitQueue.push(url);
+  hsPumpExhibitQueue();
+}
+
+function hsPumpExhibitQueue() {
+  if (__hs.exhibitQueueBusy || !__hs.exhibitQueue.length || !__hs.renderer) return;
+  __hs.exhibitQueueBusy = true;
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 300));
+  idle(() => {
+    const next = () => { __hs.exhibitQueueBusy = false; hsPumpExhibitQueue(); };
+    if (!__hs.renderer) { __hs.exhibitQueueBusy = false; return; }   // pannello chiuso
+    if (__hs.__transitioning) { setTimeout(next, 500); return; }    // dopo l'ingresso
+    const url = __hs.exhibitQueue.shift();
+    if (!url || __hs.exhibitCache.has(url)) { next(); return; }
+    hsLoadExhibitBase(url).catch(() => {}).finally(next);
+  }, { timeout: 3000 });
 }
 
 // Mette l'esercitazione `exe` nello slot (null = stanza vuota). Se lo slot la
@@ -744,7 +838,8 @@ function hsSetSlotContent(slotKey, exe, force = false) {
       roomSpec: spec,
       imageUrls: exe.images,
       isStillValid,
-    }).catch((e) => console.error(`[HYS] pannelli slot ${slotKey}:`, e));
+    }).then(() => __hs.prof.mark(`slot ${slotKey}: ${Math.min(exe.images.length, 16)} foto nei pannelli`))
+      .catch((e) => console.error(`[HYS] pannelli slot ${slotKey}:`, e));
   }
 
   // modello dell'esercitazione sulla pedana (mount: mod_spec.hys.pedestal della forma)
@@ -759,6 +854,11 @@ function hsSetSlotContent(slotKey, exe, force = false) {
 // Caricato una volta per URL e clonato (i vicini lo prefetchano già con il nodo:
 // viene richiesto appena il nodo arriva, in background)
 function hsLoadExhibitModel(url) {
+  return hsLoadExhibitBase(url).then((base) => base.clone(true));
+}
+
+// Il modello originale in cache (Promise), da non mettere in scena: si clona
+function hsLoadExhibitBase(url) {
   if (!__hs.exhibitCache.has(url)) {
     const p = loadAnyModel({ mod_abs_url: url })
       .then((loaded) => {
@@ -770,12 +870,13 @@ function hsLoadExhibitModel(url) {
           obj = g;
         }
         hsCheckModel(obj, { url });
+        hsSetAnisotropy(obj);
         return obj;
       })
       .catch((e) => { __hs.exhibitCache.delete(url); throw e; });
     __hs.exhibitCache.set(url, p);
   }
-  return __hs.exhibitCache.get(url).then((base) => base.clone(true));
+  return __hs.exhibitCache.get(url);
 }
 
 function hsBuildExhibit(root, exe, spec, isStillValid) {
@@ -790,6 +891,7 @@ function hsBuildExhibit(root, exe, spec, isStillValid) {
       const ex = HYS_createExhibit({ model, mount, anim: exe.anim });
       ex.applyScale(0);
       root.add(ex.root);
+      __hs.prof.mark(`modello sulla pedana (id_ese ${exe.id_ese})`);
       if (root.parent === __hs.roomSlots.get("C")?.group) ex.play(); // arrivato a stanza già visitata
       hsUpdateExhibitControls();
       hsMarkShadows();
@@ -935,15 +1037,19 @@ function hsApplyNode(data, dir, force = false) {
   if (!data?.node) return;
   __hs.node = data;
 
+  __hs.roomEnv?.apply(__hs.roomSlots.get("C")?.modelRow);
   hsSetSlotContent("C", data.node, force);
   for (const k of HS_NEIGHBOR_DIRS) hsSetSlotContent(k, data.neighbors?.[k] ?? null, force);
+  __hs.prof.mark("contenuti delle 7 stanze avviati");
 
   hsUpdateDoors();
   hsUpdateExhibitControls();
   hsUpdateExhibitAnimations();
   hsRebuildAllColliders();
   hsMarkShadows();
+  __hs.prof.mark("porte e collider");
   hsEmitRoomEnter(data, dir);
+  __hs.prof.mark("evento roomEnter (bus e flow)");
   hsPrefetchNeighbors(data);
 }
 
@@ -970,6 +1076,7 @@ function hsEmitRoomEnter(data, dir) {
   appBusEmit(HYS_EVT_ROOM_ENTER, payload, { broadcast: true, sourceApp: "HYS", sourcePanelId: __hs.busCtx.panelId });
   // stesso evento per i grafi FLE dell'oggetto (HYS/Events/Room Enter)
   __hs.localEvents?.dispatchEvent(new CustomEvent("roomEnter", { detail: payload }));
+  __hs.voice?.roomEnter(n.title, n.author);   // titolo e autore letti (nodo HYS/Settings/Voice)
 }
 
 // ====================================================================
@@ -985,10 +1092,24 @@ function hsFlowApi() {
     notice: (text) => hsNotice(text),
     resolveMedia: (paths, ref) => hsResolveMedia(paths, ref),
     onRoomModel: (fn) => hsOnRoomModel(fn),
+    setTorchWithGI: (owner, v) => hsSetTorchWithGI(owner, v),
+    setRender: (opts) => hsSetRender(opts),
+    setBands: (opts) => hsSetBands(opts),
+    setVoice: (opts) => __hs.voice?.configure(opts ?? null),
+    onEnvBox: (fn) => {
+      __hs.envBoxHooks.add(fn);
+      try { fn(__hs.envBox); } catch (e) { console.error("[HYS] onEnvBox:", e); }
+      return () => __hs.envBoxHooks.delete(fn);
+    },
+    onBandColor: (fn) => { __hs.bandColorHooks.add(fn); return () => __hs.bandColorHooks.delete(fn); },
     setTouch: (opts) => hsSetTouch(opts),
     setMuseum: (m) => hsSetMuseum(m),
     goTo: (id) => hsGoTo(id),
     getMuseum: () => __hs.museum,
+    // per i nodi TJS riusabili (2026-12-06): scena/camera/renderer vivono per tutta la vita del pannello
+    scene: __hs.scene,
+    camera: __hs.camera,
+    renderer: __hs.renderer,
   };
 }
 
@@ -1051,6 +1172,56 @@ function hsOnRoomModel(fn) {
   return () => __hs.roomModelHooks.delete(fn);
 }
 
+// Torcia con la luce cotta: v = intensità chiesta da un nodo Baked GI con materiali presi;
+// null = il nodo rinuncia (fermato). Con più nodi vale l'ultimo che ha scritto.
+function hsSetTorchWithGI(owner, v) {
+  const n = Number(v);
+  __hs.torchGI.delete(owner);
+  if (v !== null && v !== undefined && v !== "" && Number.isFinite(n)) __hs.torchGI.set(owner, Math.max(0, n));
+  hsApplyLightLevel(__hs.lightLevel);
+}
+
+function hsTorchIntensity() {
+  if (!__hs.torchGI.size) return __hs.roomLightIntensity;
+  return [...__hs.torchGI.values()].at(-1);
+}
+
+// Tone mapping, esposizione e spot (nodo HYS/Settings/Render). null/undefined = valori di
+// partenza: nessun tone mapping, esposizione 1, spot di HYS_FIXTURE_STYLE. Cambiare il tone
+// mapping ricompila gli shader al prossimo disegno (three lo fa da sé).
+const HS_TONE_MAPPINGS = {
+  none: THREE.NoToneMapping, agx: THREE.AgXToneMapping,
+  neutral: THREE.NeutralToneMapping, aces: THREE.ACESFilmicToneMapping,
+};
+function hsSetRender(opts = null) {
+  const o = opts ?? {};
+  const tm = HS_TONE_MAPPINGS[String(o.toneMapping ?? "none").toLowerCase()] ?? THREE.NoToneMapping;
+  const ex = Number(o.exposure);
+  __hs.render = { toneMapping: tm, exposure: Number.isFinite(ex) && ex > 0 ? ex : 1, spotIntensity: o.spotIntensity ?? null, envIntensity: o.envIntensity ?? 1 };
+  const ti = Number(o.torchIntensity);   // torcia senza luce cotta (predefinita 2)
+  __hs.roomLightIntensity = o.torchIntensity !== null && o.torchIntensity !== undefined && o.torchIntensity !== "" && Number.isFinite(ti) ? Math.max(0, ti) : 2;
+  hsApplyRender();
+  hsApplyLightLevel(__hs.lightLevel);
+}
+function hsApplyRender() {
+  const r = __hs.renderer, cfg = __hs.render;
+  if (!r || !cfg) return;
+  r.toneMapping = cfg.toneMapping;
+  r.toneMappingExposure = cfg.exposure;
+  __hs.fixtures?.setSpotIntensity?.(cfg.spotIntensity);
+  __hs.roomEnv?.setMultiplier(cfg.envIntensity);
+}
+
+// Fasce luminose (nodo HYS/Settings/Bands): saturazione del ciclo di colore (vale anche per la
+// luce B del Baked GI che lo segue e per gli aloni) e intensità degli aloni. null = valori di stile.
+function hsSetBands(opts = null) {
+  const o = opts ?? {};
+  __hs.colorCycles.setSaturation("fasce", o.saturation ?? null);
+  __hs.colorCycles.setBrightness("fasce", o.brightness ?? null);
+  __hs.halos?.setIntensity(o.haloIntensity ?? 1);
+  __hs.halos?.setShape(o.haloWidth ?? null, o.haloFalloff ?? null);
+}
+
 function hsRunRoomModelHooks(root) {
   for (const fn of __hs.roomModelHooks) {
     try { fn(root); } catch (e) { console.error("[HYS] onRoomModel:", e); }
@@ -1078,6 +1249,31 @@ async function hsResolveMedia(paths, { flowId = null, objId = null } = {}) {
     }
   }
   return out;
+}
+
+// Immagini dei pannelli della stanza centrale (per la voce)
+function hsCenterPictures() {
+  const out = [];
+  __hs.roomSlots.get("C")?.group?.traverse((o) => { if (o.isMesh && o.userData.hysImageUrl) out.push(o); });
+  return out;
+}
+
+// Didascalia di un'immagine della stanza centrale, ritrovata per URL fra i paragrafi
+// Testi letti per un'immagine della stanza centrale: { title, body } del suo paragrafo
+// (ritrovato per URL), senza formattazione HTML (la voce li ripulisce, HYS_voice.mjs)
+function hsCaptionOf(url) {
+  if (!url) return {};
+  const p = (__hs.node?.node?.paragraphs ?? []).find((x) => x.immagine === url);
+  return { title: String(p?.titolo ?? ""), body: String(p?.corpo ?? "") };
+}
+
+function hsToggleVoice() {
+  const v = __hs.voice;
+  if (!v) return;
+  if (!v.supported) { hsNotice(t("app.hys.notice.voice_unsupported")); return; }
+  if (!v.configured) { hsNotice(t("app.hys.notice.no_voice.@")); return; }
+  v.setEnabled(!v.on);
+  hsNotice(t(v.on ? "app.hys.notice.voice_on" : "app.hys.notice.voice_off"), 2000, { info: true });
 }
 
 function hsToggleMusic() {
@@ -1124,6 +1320,7 @@ function hsInitFixtures() {
   }).then((f) => {
     if (__hs.worldRoot !== worldRoot) { f.dispose(); return; } // pannello chiuso nel frattempo
     __hs.fixtures = f;
+    hsApplyRender();            // intensità dello spot chiesta dal nodo HYS/Settings/Render
     const lf = __hs.lightFade;
     if (lf.t < lf.duration) { const x = lf.t / lf.duration; f.setLightLevel(x * x * (3 - 2 * x)); }
     hsUpdateStairButtons();
@@ -1671,6 +1868,15 @@ async function hsInitThree(container) {
 
   __hs.renderer = new THREE.WebGLRenderer({ antialias: true });
   __hs.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  TJS_registerRendererForKTX2(__hs.renderer);   // texture KTX2 nei GLB delle stanze
+  __hs.roomEnv = HYS_createRoomEnvironment({
+    renderer: __hs.renderer, scene: __hs.scene,
+    onBox: (box) => {
+      __hs.envBox = box;
+      for (const fn of __hs.envBoxHooks) { try { fn(box); } catch (e) { console.error("[HYS] onEnvBox:", e); } }
+    },
+  });
+  __hs.halos = HYS_createBandHalos();
   HYS_acquireObjectResources();
   __hs._resAcquired = true;
   // ombre dello spot: la scena è statica, la shadow map si ricalcola solo quando
@@ -1813,8 +2019,16 @@ function hsLoop() {
   hsUpdateLightFade(dt);
   if (hsCenterExhibit()?.update(dt)) hsMarkShadows();
   __hs.colorCycles.update(__hs.clock.getElapsed());
+  if (__hs.bandColorHooks.size) {
+    const band = __hs.colorCycles.current("fasce");
+    if (band) for (const fn of __hs.bandColorHooks) { try { fn(band); } catch (e) { console.error("[HYS] onBandColor:", e); } }
+  }
+  __hs.halos?.update(__hs.colorCycles.current("fasce"));
 
+  const pf = __hs.prof.frameStart(__hs.renderer);
+  const shadowsDirty = !!pf && __hs.renderer.shadowMap.needsUpdate;
   __hs.renderer.render(__hs.scene, __hs.camera);
+  __hs.prof.frameEnd(pf, __hs.renderer, shadowsDirty);
 }
 
 function hsUpdateMovement(dt, player = hsBody()) {
@@ -1851,7 +2065,8 @@ function hsStartLightFade() {
 }
 
 function hsApplyLightLevel(k) {
-  if (__hs.roomLight) __hs.roomLight.intensity = __hs.roomLightIntensity * k;
+  __hs.lightLevel = k;
+  if (__hs.roomLight) __hs.roomLight.intensity = hsTorchIntensity() * k;
   __hs.fixtures?.setLightLevel(k);
 }
 
@@ -1907,6 +2122,7 @@ async function hsEnterDirection(dir) {
   if (!slotC?.modelRow || !slotDir?.modelRow) return; // stanza davanti non ancora pronta
 
   __hs.__transitioning = true;
+  __hs.prof.begin(dir, __hs.renderer);
 
   try {
     // 1) TRASLAZIONE — sincrona, nello stesso frame del riposizionamento del
@@ -1939,6 +2155,8 @@ async function hsEnterDirection(dir) {
     // la porta attraversata è ora alle spalle: ne conserva l'apertura
     HYS_shiftDoors(__hs.doors, dir);
     hsStartLightFade();
+    __hs.roomEnv?.apply(__hs.roomSlots.get("C")?.modelRow);   // la nuova centrale: subito
+    __hs.prof.mark("traslazione e scarto stanze");
 
     // nodo della stanza in cui entro (di norma già in cache grazie al prefetch);
     // finché non arriva, porte bloccate tranne quella da cui vengo (la stanza
@@ -1952,20 +2170,24 @@ async function hsEnterDirection(dir) {
     // del prossimo frame) + visibilità e colliders coerenti
     await hsSyncUpDownToCenter();
     await hsApplyVerticalState();
+    __hs.prof.mark("U/D clonate e stato verticale");
 
     // 2) COSTRUZIONE delle stanze nuove davanti/ai lati, in parallelo al nodo
     const buildP = hsBuildRandomRooms(toRebuild, ["C", oppSlot]);
 
     const data = await nodeP.catch((e) => { console.error("[HYS] nodo:", e); return null; });
+    __hs.prof.mark("nodo dal server");
     if (data) { __hs.node = data; hsUpdateDoors(); hsRebuildAllColliders(); }
 
     await buildP;
+    __hs.prof.mark("stanze nuove costruite");
     await hsApplyVerticalState();
     hsApplyNode(data, dir);
   } catch (e) {
     console.error("[HYS] transizione orizzontale:", e);
   } finally {
     __hs.__transitioning = false;
+    __hs.prof.end();
   }
 }
 
@@ -2049,14 +2271,30 @@ function hsDestroyThree() {
   for (const c of Object.values(__hs.exhibitControls ?? {})) c.dispose();
   __hs.exhibitControls = null;
   __hs.exhibitCache.clear();
+  __hs.exhibitQueue.length = 0;
+  __hs.exhibitQueueBusy = false;
   __hs.colorCycles.clear();
   __hs.roomModelHooks.clear();
+  __hs.bandColorHooks.clear();
+  __hs.envBoxHooks.clear();
+  __hs.envBox = null;
+  __hs.halos?.dispose();
+  __hs.halos = null;
+  __hs.colorCycles.setSaturation("fasce", null);
+  __hs.prof.dispose();
+  __hs.torchGI.clear();
+  __hs.roomLightIntensity = 2;
+  __hs.render = null;
+  __hs.roomEnv?.dispose();
+  __hs.roomEnv = null;
   __hs.screenVideo?.dispose();
   __hs.screenVideo = null;
   __hs.tooltip?.dispose();
   __hs.tooltip = null;
   __hs.audio?.dispose();
   __hs.audio = null;
+  __hs.voice?.dispose();
+  __hs.voice = null;
   __hs.localEvents = null;
   __hs.pad?.dispose();
   __hs.pad = null;
@@ -2108,8 +2346,11 @@ const HS_NAMES = {
   Sof_Chiuso: "Sof_Chiuso",
   Sof_Aperto: "Sof_Aperto",
   Scale: "Scale",
-  Pareti: "Pareti",
+  Muro: "Muro",
+  Pareti: "Pareti",        // nome storico, per i modelli non ancora riesportati
   Pedane: "Pedane",
+  Varco_Su: "Varco_Su",    // parete d'ingresso alla scala (si apre con openUp)
+  Varco_Giu: "Varco_Giu",  // parete d'uscita della scala dal piano sotto (si apre con openDown)
 };
 
 function hsTraverseSlot(slot, fn) {
@@ -2132,6 +2373,10 @@ function hsSetClosedDefault(slot) {
   hsSetVisibleByName(slot, HS_NAMES.Pav_Aperto, false);
   hsSetVisibleByName(slot, HS_NAMES.Sof_Aperto, false);
   hsSetVisibleByName(slot, HS_NAMES.Scale, false);
+
+  hsSetVisibleByName(slot, HS_NAMES.Varco_Su, true);
+  hsSetVisibleByName(slot, HS_NAMES.Varco_Giu, true);
+
 }
 
 // Applica lo stato openUp/openDown “interno” di una stanza qualsiasi (C/L/R/F/B)
@@ -2147,12 +2392,14 @@ function hsApplyRoomLocalOpenState(slot) {
     hsSetVisibleByName(slot, HS_NAMES.Sof_Chiuso, false);
     hsSetVisibleByName(slot, HS_NAMES.Sof_Aperto, true);
     hsSetVisibleByName(slot, HS_NAMES.Scale, true);
+    hsSetVisibleByName(slot, HS_NAMES.Varco_Su, false);
   }
 
   // openDown: pavimento Aperto nella stanza
   if (s.openDown) {
     hsSetVisibleByName(slot, HS_NAMES.Pav_Chiuso, false);
     hsSetVisibleByName(slot, HS_NAMES.Pav_Aperto, true);
+    hsSetVisibleByName(slot, HS_NAMES.Varco_Giu, false);
   }
 }
 
@@ -2187,12 +2434,14 @@ async function hsApplyVerticalState() {
     if (c.openUp) {
       hsSetVisibleByName("U", HS_NAMES.Pav_Chiuso, false);
       hsSetVisibleByName("U", HS_NAMES.Pav_Aperto, true);
+      hsSetVisibleByName("U", HS_NAMES.Varco_Giu, false);   // si apre l'uscita nella stanza sopra
     }
 
     if (c.openDown) {
       hsSetVisibleByName("D", HS_NAMES.Sof_Chiuso, false);
       hsSetVisibleByName("D", HS_NAMES.Sof_Aperto, true);
       hsSetVisibleByName("D", HS_NAMES.Scale, true);
+      hsSetVisibleByName("D", HS_NAMES.Varco_Su, false);    // si apre l'ingresso nella stanza sotto
     }
   }
 
@@ -2263,6 +2512,7 @@ async function hsEnterVertical(dirUD) {
   if (!obj) return;
 
   __hs.__transitioning = true;
+  __hs.prof.begin(dirUD, __hs.renderer);
 
   try {
     if (dirUD === "U") {
@@ -2285,14 +2535,18 @@ async function hsEnterVertical(dirUD) {
 
     // rigenera le laterali e il nuovo piano oltre — dentro il guard, così
     // nessun'altra transizione può partire finché non ha finito
+    __hs.prof.mark("scambio dei piani");
     await hsRebuildAfterVertical(dirUD);
+    __hs.prof.mark("stanze nuove costruite");
 
     const data = await nodeP.catch((e) => { console.error("[HYS] nodo:", e); return null; });
+    __hs.prof.mark("nodo dal server");
     hsApplyNode(data, dirUD);
   } catch (e) {
     console.error("[HYS] transizione verticale:", e);
   } finally {
     __hs.__transitioning = false;
+    __hs.prof.end();
   }
 }
 

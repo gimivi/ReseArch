@@ -54,7 +54,8 @@ try {
 
   // ------------------------------------------------------------ list
   if ($method === 'GET' && ($_GET['action'] ?? '') === 'list') {
-    $profiles = $pdo->query("SELECT profile_id, profile_name, profile_desc, is_default
+    $profiles = $pdo->query("SELECT profile_id, profile_name, profile_desc, is_default,
+                                    ai_batch_parallel, ai_max_active, ai_max_batch
                              FROM cap_profiles
                              ORDER BY is_default DESC, profile_name ASC")->fetchAll(PDO::FETCH_ASSOC);
     $byId = [];
@@ -64,6 +65,10 @@ try {
         'profile_name' => (string)$p['profile_name'],
         'profile_desc' => (string)$p['profile_desc'],
         'is_default'   => (int)$p['is_default'],
+        // limiti del server AI (null = predefinito di cfg_ai_workers.php)
+        'ai_limits'    => ['batch_parallel' => $p['ai_batch_parallel'] === null ? null : (int)$p['ai_batch_parallel'],
+                           'max_active'     => $p['ai_max_active'] === null ? null : (int)$p['ai_max_active'],
+                           'max_batch'      => $p['ai_max_batch'] === null ? null : (int)$p['ai_max_batch']],
         'grants'       => [],
         'members'      => [],
       ];
@@ -95,13 +100,23 @@ try {
 
     // Etichette dei permessi nella lingua dell'interfaccia; un permesso nuovo senza chiave
     // mostra l'etichetta italiana di cap_perm_labels().
-    $permKeys = ['validate_flows' => 'modal.capabilities.perm.validate_flows.@'];
+    $permKeys = ['validate_flows' => 'modal.capabilities.perm.validate_flows.@',
+                 'ai_server'      => 'modal.capabilities.perm.ai_server.@'];
     $perms = [];
     foreach (cap_perm_labels() as $ref => $label) {
       $perms[] = ['ref' => $ref, 'label' => isset($permKeys[$ref]) ? t($permKeys[$ref]) : $label];
     }
 
-    ct_ok(['profiles' => array_values($byId), 'apps' => $apps, 'users' => $users, 'perms' => $perms]);
+    // valori predefiniti dei limiti del server AI, mostrati come segnaposto
+    $aiDef = null;
+    $aiCfgFile = __DIR__ . '/../cfg/cfg_ai_workers.php';
+    if (is_file($aiCfgFile)) {
+      $c = include $aiCfgFile;
+      if (is_array($c)) $aiDef = ['batch_parallel' => (int)($c['batch_parallel'] ?? 2),
+                                  'max_active' => (int)($c['max_active_per_user'] ?? 3), 'max_batch' => (int)($c['max_batch_per_user'] ?? 200)];
+    }
+
+    ct_ok(['profiles' => array_values($byId), 'apps' => $apps, 'users' => $users, 'perms' => $perms, 'ai_defaults' => $aiDef]);
   }
 
   // ------------------------------------------------------------ csp_list
@@ -131,6 +146,14 @@ try {
     $name = trim((string)($p['profile_name'] ?? ''));
     $desc = trim((string)($p['profile_desc'] ?? ''));
     $def  = !empty($p['is_default']) ? 1 : 0;
+    // limiti del server AI: interi positivi entro un tetto, vuoto = predefinito
+    $lim = [];
+    foreach (['batch_parallel' => 64, 'max_active' => 50, 'max_batch' => 100000] as $k => $top) {
+      $v = $p['ai_limits'][$k] ?? null;
+      if ($v === null || $v === '') { $lim[$k] = null; continue; }
+      if (!is_numeric($v) || (int)$v < 1 || (int)$v > $top) ct_err(t('modal.capabilities.err.ai_limit', ['max' => $top]));
+      $lim[$k] = (int)$v;
+    }
     if ($name === '' || mb_strlen($name) > 100) ct_err(t('modal.capabilities.err.name_invalid'));
     if (mb_strlen($desc) > 255) ct_err(t('modal.capabilities.err.desc_too_long'));
 
@@ -169,16 +192,18 @@ try {
     $pdo->beginTransaction();
     try {
       if ($id > 0) {
-        $st = $pdo->prepare("UPDATE cap_profiles SET profile_name=?, profile_desc=?, is_default=? WHERE profile_id=?");
-        $st->execute([$name, $desc, $def, $id]);
+        $st = $pdo->prepare("UPDATE cap_profiles SET profile_name=?, profile_desc=?, is_default=?,
+                               ai_batch_parallel=?, ai_max_active=?, ai_max_batch=? WHERE profile_id=?");
+        $st->execute([$name, $desc, $def, $lim['batch_parallel'], $lim['max_active'], $lim['max_batch'], $id]);
         $chk = $pdo->prepare("SELECT 1 FROM cap_profiles WHERE profile_id=?");
         $chk->execute([$id]);
         if (!$chk->fetchColumn()) { $pdo->rollBack(); ct_err(t('modal.capabilities.err.profile_not_found'), 404); }
         $pdo->prepare("DELETE FROM cap_grants WHERE profile_id=?")->execute([$id]);
         $pdo->prepare("DELETE FROM users_cap_profiles WHERE profile_id=?")->execute([$id]);
       } else {
-        $st = $pdo->prepare("INSERT INTO cap_profiles (profile_name, profile_desc, is_default) VALUES (?, ?, ?)");
-        $st->execute([$name, $desc, $def]);
+        $st = $pdo->prepare("INSERT INTO cap_profiles (profile_name, profile_desc, is_default, ai_batch_parallel, ai_max_active, ai_max_batch)
+                             VALUES (?, ?, ?, ?, ?, ?)");
+        $st->execute([$name, $desc, $def, $lim['batch_parallel'], $lim['max_active'], $lim['max_batch']]);
         $id = (int)$pdo->lastInsertId();
       }
       $stG = $pdo->prepare("INSERT INTO cap_grants (profile_id, kind, ref) VALUES (?, ?, ?)");
@@ -196,6 +221,7 @@ try {
       'grants' => array_values(array_map(fn($g) => "$g[0]:$g[1]", $grants)),
       'members' => count($members),
       'is_default' => $def,
+      'ai_limits' => $lim,
     ]);
     ct_ok(['profile_id' => $id]);
   }

@@ -247,6 +247,18 @@ footer.app-footer {
   line-height: 1;
 }
 .app-footer-home:hover { color: #fff; }
+button.app-footer-home { background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* Sigla della lingua nell'intestazione (ui/header.php): testo, al passaggio rivela che si clicca */
+.ra-lang-btn {
+  background: none; border: 0; padding: .15rem .3rem; color: #fff;
+  font-size: .85rem; font-weight: 600; letter-spacing: .06em; line-height: 1; cursor: pointer;
+  border-radius: .25rem; text-underline-offset: 4px;
+}
+.ra-lang-btn:hover, .ra-lang-btn:focus-visible, .ra-lang-btn[aria-expanded="true"] {
+  text-decoration: underline;
+}
+.ra-lang-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .app-footer-center {
   flex: 1;
@@ -3535,3 +3547,11 @@ body.ra-login-bg footer .ra-bg-tools { position: absolute; bottom: auto; top: 50
 .ra-bg-tool:hover { background: #822433; color: #fff; }
 .ra-bg-tool:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .ra-bg-tool svg { width: 15px; height: 15px; }
+
+/* PSG: riquadri delle annotazioni (scheda e galleria), sovrascrivibili dal CSS del panorama (2026-12-08) */
+.psg-anno-tip { max-width: 320px; }
+.psg-tip-card strong { display: block; margin-bottom: 4px; }
+.psg-tip-card img { display: block; max-width: 100%; max-height: 200px; margin: 4px 0; border-radius: 3px; }
+.psg-tip-card p, .psg-tip-gallery p { margin: 4px 0 0; }
+.psg-tip-gallery { display: flex; flex-wrap: wrap; gap: 4px; }
+.psg-tip-gallery img { height: 80px; width: auto; border-radius: 3px; }

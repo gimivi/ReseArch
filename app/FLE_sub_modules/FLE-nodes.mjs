@@ -36,6 +36,8 @@ import { registerJSXFlowNodes } from "../JSX_sub_modules/JSX-flow-nodes.mjs";
 import { registerTMLFlowNodes } from "../TML_sub_modules/TML-flow-nodes.mjs";
 import { registerIFCFlowNodes } from "../IFC_sub_modules/IFC-flow-nodes.mjs";
 import { registerOLYFlowNodes } from "../OLY_sub_modules/OLY-flow-nodes.mjs";
+import { registerPSGFlowNodes } from "../PSG_sub_modules/PSG-flow-nodes.mjs";
+import { registerSurveyNodes } from "./FLE-survey-nodes.mjs";
 import { registerLoopNodes } from "./FLE-loop-nodes.mjs";
 import { registerPoint3DSum } from "./FLE-node-Point3DSum.mjs";
 import { registerContextNodes } from "./FLE-context-nodes.mjs";
@@ -45,6 +47,7 @@ import { registerStartNodes } from "./FLE-start-nodes.mjs";
 import { registerTreeNodes } from "./FLE-tree-nodes.mjs";
 import { registerServiceNodes } from "./FLE-service-nodes.mjs";
 import { registerComfyNodes } from "./FLE-comfyui-nodes.mjs";
+import { registerAiJobNodes } from "./FLE-aijob-nodes.mjs";
 import { registerDeviceNodes } from "./FLE-device-nodes.mjs";
 import { registerSignalNodes } from "./FLE-signal-nodes.mjs";
 import { registerTextNodes } from "./FLE-text-nodes.mjs";
@@ -74,6 +77,8 @@ export function registerFlowNodes() {
     window._ECH_FLOW_NODES_REGISTERED   = false;
     window._JSX_FLOW_NODES_REGISTERED   = false;
     window._TML_FLOW_NODES_REGISTERED   = false;
+    window._PSG_FLOW_NODES_REGISTERED   = false;
+    window._SURVEY_NODES_REGISTERED     = false;
 
     // =========================================================================
     // Riorganizza i nodi built-in in struttura Grasshopper-style.
@@ -3756,6 +3761,62 @@ export function registerFlowNodes() {
 
 
     // =========================================================================
+    // ReseArch/Remote/Button  — tasto F1-F4 del cellulare usato come telecomando
+    // del pannello (2026-12-06, _doc/arch-iot-dispositivi.md §13.10). Vale per
+    // tutte le App: come Menu/Command, il pannello legge i nodi dei grafi agganciati
+    // (app/shared/panel-flow.mjs → flowRemoteButtons) e il telecomando
+    // (app/shared/remote-hub.mjs) chiama press()/release(). L'etichetta compare sul
+    // tasto del cellulare al posto di «F1…».
+    // =========================================================================
+    const REMOTE_KEYS = ['F1', 'F2', 'F3', 'F4'];
+    function RemoteButton() {
+        this.addProperty('button', 'F1', 'string');
+        this.addProperty('label',  '',   'string');
+        this.addWidget('combo', 'button', 'F1', v => { this.properties.button = v; }, { property: 'button', values: REMOTE_KEYS });
+        this.addWidget('text',  'label',  '',   v => { this.properties.label = v; },  { property: 'label' });
+        this.addOutput('pressed',  LG.EVENT);
+        this.addOutput('released', LG.EVENT);
+        this.addOutput('down',     'boolean');
+        this._down   = false;
+        this.color   = '#2d1b69';
+        this.bgcolor = '#4c1d95';
+        this.size    = [200, 100];
+    }
+    RemoteButton.title = 'Remote Button';
+    RemoteButton.desc  = 'A button F1-F4 of the phone used as a remote control of this panel (right menu → "Phone as remote control…"): the label is shown on the phone — any app';
+    RemoteButton.portHelp = {
+        outputs: {
+            pressed:  'EVENT emitted when the button is pressed on the phone — no parameter',
+            released: 'EVENT emitted when the button is released (also when the phone disconnects while it is held): for actions that last while the button is held',
+            down:     'true while the button is held, false otherwise',
+        },
+        properties: {
+            button: 'which button of the phone: F1, F2, F3 or F4',
+            label:  'text shown on the phone button in place of F1…F4 (short: one or two words); empty = F1…F4. With several nodes on the same button, the first non-empty label counts',
+        },
+    };
+    /** Chiamati dal telecomando (app/shared/remote-hub.mjs): diretti, anche nei grafi a eventi. */
+    RemoteButton.prototype.press = function () {
+        this._down = true;
+        this.setOutputData(2, true);
+        this.triggerSlot(0);
+    };
+    RemoteButton.prototype.release = function () {
+        if (!this._down) return;
+        this._down = false;
+        this.setOutputData(2, false);
+        this.triggerSlot(1);
+    };
+    RemoteButton.prototype.onExecute = function () { this.setOutputData(2, this._down); };
+    RemoteButton.prototype.onStop = function () { this._down = false; };
+    RemoteButton.prototype.onDrawForeground = function (ctx) {
+        const b = this.properties.button || 'F1';
+        _drawSubtitle(ctx, this, this.properties.label ? `${b} · ${this.properties.label}` : b);
+    };
+    LG.registerNodeType('ReseArch/Remote/Button', RemoteButton);
+
+
+    // =========================================================================
     // ReseArch/Panel/Status e ReseArch/Panel/Hints — testo nel footer del
     // pannello, per tutte le App (2026-10-13, ex PJS/Panel/*). cmdUI.notify()
     // scrive il testo e apre il footer se è chiuso, senza interrompere un
@@ -4356,7 +4417,9 @@ export function registerFlowNodes() {
     registerTMLFlowNodes();   // TML/* timeline (2026-10-07), vedi _doc/module-tml-timeline.md §6
     registerIFCFlowNodes();   // IFC/* BIM (2026-11-04), vedi _doc/module-ifc-bim.md §2.5
     registerOLYFlowNodes();   // OLY/* cartografia (2026-11-04), vedi _doc/module-oly-openlayers.md §10
+    registerPSGFlowNodes();   // PSG/* panorami sferici (2026-12-08), vedi _doc/module-psg-panorama.md
     registerLoopNodes(LG);    // Flow/Loop/* + Params/Array/Series (2026-10-03), vedi FLE-loop-nodes.mjs
+    registerSurveyNodes(LG);  // Tools/Survey/* teodoliti virtuali (2026-12-08), vedi _doc/module-psg-panorama.md
     registerPoint3DSum(LG);   // Vector/Math/Point3DSum (2026-11-24): prima solo con l'editor aperto, mancava nei flow dei pannelli
     registerContextNodes(LG); // ReseArch/Context/Library (2026-10-04), vedi FLE-context-nodes.mjs
     registerImageNodes(LG);   // Media/Image/Load, Media/Image/Info (2026-10-04), vedi FLE-image-nodes.mjs
@@ -4365,6 +4428,7 @@ export function registerFlowNodes() {
     registerTreeNodes(LG);    // Params/Data/Tree Filter (2026-10-07), vedi FLE-tree-nodes.mjs
     registerServiceNodes(LG); // ReseArch/Context/Service, AI/Ollama/Chat (2026-10-04), vedi FLE-service-nodes.mjs
     registerComfyNodes(LG);   // AI/ComfyUI/Run, AI/ComfyUI/Receive (2026-10-04), vedi FLE-comfyui-nodes.mjs
+    registerAiJobNodes(LG);   // AI/Job/Submit|Status|Servers|Cancel, server AI condiviso (2026-12-11), vedi FLE-aijob-nodes.mjs
     registerSceneNodes(LG);   // Params/Scene/Format, Params/Scene/Save 3DM (2026-11-25), vedi FLE-scene-nodes.mjs
     registerDeviceNodes(LG);  // ReseArch/Context/Device, IoT/* (2026-10-12), vedi FLE-device-nodes.mjs
     registerSignalNodes(LG);  // IoT/Smooth|Map Range|Throttle|Calibrate (2026-10-12), vedi FLE-signal-nodes.mjs
@@ -4401,7 +4465,7 @@ export function registerFlowNodes() {
         const _ORDERED = [
             // 'HTM' e 'HYS' aggiunte dopo 'MPS' (2026-09-26, su richiesta esplicita):
             // prima non erano in elenco e finivano in coda al menu, dopo 'Script'.
-            'ReseArch', 'DBS', 'ECH', 'MPS', 'HTM', 'HYS', 'IFC', 'JSX', 'OLY', 'OSD', 'PDF', 'PJS', 'TJS', 'TML',
+            'ReseArch', 'DBS', 'ECH', 'MPS', 'HTM', 'HYS', 'IFC', 'JSX', 'OLY', 'OSD', 'PDF', 'PJS', 'PSG', 'TJS', 'TML',
             _SEP_PATHS[0],
             // 'Sets' dissolto (2026-09-20, su richiesta esplicita) dentro
             // 'Params', che torna categoria top-level con sei sottocartelle
@@ -4456,7 +4520,7 @@ export function registerFlowNodes() {
             // finiva in coda in ordine arbitrario — sono i nodi custom
             // Flow/Hub, Flow/Trigger Pass|Gate, Flow/Wireless Out|In di
             // FLE-nodes.mjs).
-            'Cluster', 'Debug', 'Flow', 'Script',
+            'Cluster', 'Debug', 'Flow', 'Tools', 'Script',
         ];
 
         // Categorie da nascondere completamente (spostate altrove o obsolete).

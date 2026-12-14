@@ -180,8 +180,11 @@
           <tr><td><span class="rh-ui"><i class="bi bi-people" aria-hidden="true"></i> 3</span> Utenti connessi</td>
               <td>Quante persone stanno usando la piattaforma in questo momento (<i class="bi bi-person" aria-hidden="true"></i> se sei solo tu).
                   Cliccandolo si vede chi è collegato (non per osservatori e ospiti).</td></tr>
+          <tr><td><span class="rh-ui">IT</span> Lingua</td>
+              <td>La lingua dell'interfaccia, in sigla: cliccandola si sceglie fra italiano (IT) e inglese (EN).
+                  I contenuti delle ricerche restano nella loro lingua.</td></tr>
           <tr><td><span class="rh-ui">nome ☰</span> Menu</td>
-              <td>Il tuo nome utente e il menu principale: ruoli, strumenti, lingua, profilo, uscita.</td></tr>
+              <td>Il tuo nome utente e il menu principale: ruoli, strumenti, AI tools, profilo, uscita.</td></tr>
         </tbody>
       </table>
     </div>
@@ -222,10 +225,12 @@
     <p>Le voci per creare ricerche e work package e per gestirne gli utenti stanno nelle pagine di scelta della ricerca e del WP,
        non qui nella dashboard.</p>
 
-    <h4>Lingua e utente</h4>
+    <h4>AI tools e utente</h4>
     <ul>
-      <li><strong>Lingua</strong>: la lingua dell'interfaccia (i contenuti delle ricerche restano nella loro lingua).</li>
-      <li><strong>Profilo</strong>: i tuoi dati e la password. Chi entra come ospite trova invece <strong>Registrati</strong>.</li>
+      <li><strong>AI tools</strong>: i programmi della piattaforma da scaricare (ReseArch Tools, il lettore delle fonti, il worker) e i flussi ComfyUI
+          del server AI. Compare solo a chi ha il permesso <em>Server AI</em>: vedi la guida <em>Server AI condiviso</em>.</li>
+      <li><strong>Profilo</strong>: i tuoi dati e la password; con il permesso Server AI anche i <strong>token per programmi</strong>.
+          Chi entra come ospite trova invece <strong>Registrati</strong>.</li>
       <li><strong>Esci</strong>.</li>
     </ul>
   </section>
@@ -275,13 +280,14 @@
           <span class="rh-ui"><i class="bi bi-boxes" aria-hidden="true"></i></span> torna ai work package della ricerca.</li>
       <li>Al centro, <span class="rh-ui"><i class="bi bi-layout-three-columns" aria-hidden="true"></i> nome</span>: la configurazione caricata.</li>
       <li>A destra: dichiarazione di accessibilità, privacy, crediti.</li>
+      <li>Con il permesso Server AI, <span class="rh-ui">?</span> a sinistra apre l'<strong>Assistente</strong>: domande sulla piattaforma con risposte tratte da queste guide.</li>
     </ul>
     <p>Non va confusa con il <strong>footer dei pannelli</strong>, la riga di messaggi in fondo a ciascun pannello: è descritto nella guida del pannello Help di dettaglio, se aperto.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
     <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
-    <p>I primi due pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.
+    <p>I primi tre pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.
        <span class="rh-ui">App &amp; Nodes</span> carica un'altra configurazione della dashboard, con l'elenco delle App e le loro guide.</p>
     <div class="rh-actions">
       <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-panel" data-help="help-pannello-intestazione-footer">
@@ -289,6 +295,9 @@
       </button>
       <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-workflow" data-help="help-workflow-oggetto">
         <i class="bi bi-diagram-3" aria-hidden="true"></i> Come si costruisce un oggetto
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
       </button>
       <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-dshp-apps" data-dshp="Help &amp; Training - App &amp; Nodes">
         <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> App &amp; Nodes

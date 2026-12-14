@@ -6,6 +6,7 @@
 //   restoreConfig(dshpId)  — ripristina una config nel dashboard
 //   loadDefaultConfig()    — carica la Config predefinita del WP all'apertura (tutti gli utenti)
 //   getCurrentDshp()       — { dshpId, dshpName } della Config caricata, o null
+//   listConfigs()          — configurazioni caricabili (telecomando, app/shared/remote-hub.mjs)
 //
 // Config caricata (2026-10-04, _doc/arch-flow-dashboard.md §3.1): si imposta solo
 // quando una Config viene applicata (Applica, predefinita all'apertura), resta
@@ -97,6 +98,13 @@ let _table       = null;
 let _selectedRow = null;
 let _current     = null;   // { dshpId, dshpName } — Config caricata nella dashboard
 let _rights      = { can_create: false, can_set_default: false, max_show: 1 };   // azione rights
+
+/** Configurazioni che l'utente può caricare: [{dshp_id, dshp_name}] (telecomando, remote-hub.mjs). */
+export async function listConfigs() {
+    const res = await _get({ action: 'list' });
+    if (!res.ok) throw new Error(res.error || 'list');
+    return (res.data ?? []).map(r => ({ dshp_id: Number(r.dshp_id), dshp_name: String(r.dshp_name ?? '') }));
+}
 
 /** Config caricata nella dashboard, o null. */
 export function getCurrentDshp() {
@@ -691,8 +699,11 @@ async function _showPreview(rowData) {
 
     try {
         const res = await _get({ action: 'load', dshp_id: rowData.dshp_id });
-        if (!res.ok || !res.data.dshp_ico) { prevEl.hidden = true; return; }
-        imgEl.src      = res.data.dshp_ico;
+        // ico_redacted: alcuni pannelli non sono visibili all'utente, il server non manda l'icona
+        // salvata (ha i loro nomi): si ridisegna lo schema dalla configurazione già ripulita
+        const ico = res.ok ? (res.data.dshp_ico || (res.data.ico_redacted ? _generateSchema(res.data.dshp_cfg) : null)) : null;
+        if (!ico) { prevEl.hidden = true; return; }
+        imgEl.src      = ico;
         descEl.textContent = rowData.dshp_description || '';
         prevEl.hidden  = false;
     } catch (_) {

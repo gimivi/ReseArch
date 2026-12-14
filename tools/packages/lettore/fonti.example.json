@@ -1,0 +1,30 @@
+{
+ "modelli": {
+  "lettura": "qwen3.8:27b",
+  "verifica": "gemma4:26b",
+  "trascrizione": "qwen3.8:27b"
+ },
+ "opzioni_ollama": {
+  "num_ctx": 8192,
+  "temperature": 0,
+  "seed": 1
+ },
+ "servizio": {
+  "tipo": "research",
+  "url": "https://www.rappresentazione.net/CARTELLA_DI_RESEARCH",
+  "classe": "batch"
+ },
+ "glossario": "LINK_DEL_GOOGLE_SHEET_DEL_GLOSSARIO",
+ "fonti": [
+  {
+   "id": "esempio",
+   "file": "Fonti/Esempio.pdf",
+   "titolo": "Titolo della fonte",
+   "autore": "Autore",
+   "anno": 1900,
+   "tipo": "studio",
+   "testo": "pdf",
+   "doppia_pagina": false
+  }
+ ]
+}

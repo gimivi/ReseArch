@@ -23,6 +23,28 @@ try {
     $showFlowReview = ($user['user_type'] ?? '') === 'X';   // tabelle dei profili non ancora create
 }
 
+// showAiAssistant: pulsante "?" e finestra Assistente (aiuto sulla piattaforma,
+// _doc/arch-server-ai-spark.md §12) — permesso 'ai_server', mai agli ospiti.
+$showAiAssistant = false;
+try {
+    if (isset($pdo) && is_array($user ?? null) && empty($user['guest'])) {
+        if (!function_exists('user_caps')) require_once __DIR__ . '/../api/app_catalog.php';
+        $showAiAssistant = user_has_perm(user_caps($pdo, $user), 'ai_server');
+    }
+} catch (Throwable $e) {
+    $showAiAssistant = false;
+}
+// showMcpLive: interruttore «Assistente collegato» della dashboard (_doc/arch-mcp.md §9) — permesso 'mcp'
+$showMcpLive = false;
+try {
+    if (isset($pdo) && is_array($user ?? null) && empty($user['guest'])) {
+        if (!function_exists('user_caps')) require_once __DIR__ . '/../api/app_catalog.php';
+        $showMcpLive = user_has_perm(user_caps($pdo, $user), 'mcp');
+    }
+} catch (Throwable $e) {
+    $showMcpLive = false;
+}
+
 // showRshCE Ricerca Creazione e modifica - solo prima della selezione di una ricerca.
 $showRshCE =
     (
@@ -180,6 +202,30 @@ $showWpP =
       </button>
     <?php endif; ?>
 
+    <!-- LINGUA DELL'INTERFACCIA (_doc/arch-i18n-a11y.md §2.3): sigla della lingua in uso, al clic le altre.
+         Pulsante vero (tastiera, lettori di schermo) con l'aspetto di semplice testo; senza contenitore
+         .dropdown, che con position:relative verrebbe tagliato dall'overflow:hidden dell'intestazione. -->
+    <?php $_langs = ra_langs(); if (count($_langs) > 1): $_curLang = ra_lang(); ?>
+      <button type="button" class="ra-lang-btn" id="langMenuButton" data-bs-toggle="dropdown" aria-expanded="false"
+              title="<?= te('header.lang.change') ?>"
+              aria-label="<?= te('header.lang.title') ?>: <?= htmlspecialchars($_langs[$_curLang] ?? $_curLang) ?>. <?= te('header.lang.change') ?>">
+        <?= htmlspecialchars(strtoupper($_curLang)) ?>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="langMenuButton">
+        <?php foreach ($_langs as $_code => $_name): $_isCur = ($_code === $_curLang); ?>
+          <li>
+            <button type="button" class="dropdown-item d-flex align-items-center gap-2 ra-lang-option"
+                    data-lang="<?= htmlspecialchars($_code) ?>" lang="<?= htmlspecialchars($_code) ?>"
+                    <?= $_isCur ? 'aria-current="true"' : '' ?>>
+              <i class="bi<?= $_isCur ? ' bi-check2' : '' ?>" aria-hidden="true" style="width:1em"></i>
+              <?= htmlspecialchars($_name) ?>
+              <?php if ($_isCur): ?><span class="visually-hidden">(<?= te('header.lang.current') ?>)</span><?php endif; ?>
+            </button>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+
        <button
           class="btn btn-outline-light d-flex align-items-center"
           type="button"
@@ -291,20 +337,10 @@ $showWpP =
            <li><hr class="dropdown-divider"></li>
         <?php endif; ?>
 
-        <!-- LINGUA DELL'INTERFACCIA (_doc/arch-i18n-a11y.md §2.3) — solo se c'è più di un catalogo -->
-        <?php $_langs = ra_langs(); if (count($_langs) > 1): ?>
-            <li class="dropdown-header" title="<?= te('header.lang.change') ?>"><?= te('header.lang.title') ?>:</li>
-          <?php foreach ($_langs as $_code => $_name): $_isCur = ($_code === ra_lang()); ?>
-            <li>
-              <button type="button" class="dropdown-item d-flex align-items-center gap-2 ra-lang-option"
-                      data-lang="<?= htmlspecialchars($_code) ?>" lang="<?= htmlspecialchars($_code) ?>"
-                      <?= $_isCur ? 'aria-current="true"' : '' ?>>
-                <i class="bi<?= $_isCur ? ' bi-check2' : '' ?>" aria-hidden="true" style="width:1em"></i>
-                <?= htmlspecialchars($_name) ?>
-                <?php if ($_isCur): ?><span class="visually-hidden">(<?= te('header.lang.current') ?>)</span><?php endif; ?>
-              </button>
-            </li>
-          <?php endforeach; ?>
+        <!-- AI TOOLS: programmi portable da scaricare (ui/modal_ai_tools.php, api/ai_tools.php) -->
+        <?php if ($showAiAssistant): ?>
+            <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modalAiTools">
+              <i class="bi bi-box-seam me-1" aria-hidden="true"></i><?= te('header.menu.ai_tools') ?></a></li>
             <li><hr class="dropdown-divider"></li>
         <?php endif; ?>
 
@@ -335,6 +371,10 @@ $showWpP =
 <?php endif; ?>
 <?php if ($showFlowReview): ?>
 <?php require_once __DIR__ . '/modal_flow_review.php'; ?>
+<?php endif; ?>
+<?php if ($showAiAssistant): ?>
+<?php require_once __DIR__ . '/modal_ai_assistant.php'; ?>
+<?php require_once __DIR__ . '/modal_ai_tools.php'; ?>
 <?php endif; ?>
 
 <style>

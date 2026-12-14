@@ -1,0 +1,130 @@
+{
+ "type": "object",
+ "properties": {
+  "proposals": {
+   "type": "array",
+   "maxItems": 25,
+   "items": {
+    "type": "object",
+    "properties": {
+     "quote": {
+      "type": "string"
+     },
+     "subject": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "class": {
+        "type": "string",
+        "enum": [
+         "TheatreBuilding",
+         "ArchitecturalSpace",
+         "Stage",
+         "Auditorium",
+         "Box",
+         "BoxTier",
+         "ArchitecturalComponent",
+         "ScenicApparatus",
+         "ScenicMachine",
+         "Backdrop",
+         "ArchitecturalWings",
+         "ScenicTechnique",
+         "TheatricalPerformance",
+         "DA_CLASSIFICARE"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "class"
+      ]
+     },
+     "relation": {
+      "type": "string",
+      "enum": [
+       "MISURA"
+      ]
+     },
+     "object": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "class": {
+        "type": "string",
+        "enum": [
+         "TheatreBuilding",
+         "ArchitecturalSpace",
+         "Stage",
+         "Auditorium",
+         "Box",
+         "BoxTier",
+         "ArchitecturalComponent",
+         "ScenicApparatus",
+         "ScenicMachine",
+         "Backdrop",
+         "ArchitecturalWings",
+         "ScenicTechnique",
+         "TheatricalPerformance",
+         "DA_CLASSIFICARE",
+         "VALORE",
+         "NESSUNO"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "class"
+      ]
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "attested",
+       "prescribed",
+       "possible",
+       "negated"
+      ]
+     },
+     "role": {
+      "type": "string"
+     },
+     "when": {
+      "type": "string"
+     },
+     "theatre": {
+      "type": "string"
+     },
+     "term": {
+      "type": "string"
+     },
+     "cited_source": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "quote",
+     "subject",
+     "relation",
+     "object",
+     "mode",
+     "role",
+     "when",
+     "theatre",
+     "term",
+     "cited_source",
+     "note"
+    ]
+   }
+  }
+ },
+ "required": [
+  "proposals"
+ ]
+}

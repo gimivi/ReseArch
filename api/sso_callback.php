@@ -4,6 +4,7 @@
 //
 //   mode=link  → collega l'identità al membro già entrato        → account.php?sso=linked
 //   identità collegata a un membro → entra come quel membro       → researches.php
+//   (da remote.php, il telecomando del cellulare: si torna a remote.php, vedi sso_after_login)
 //   altrimenti                     → entra come OSPITE (non in users, riga in guest_access_log)
 // Errori → index.php?sso_error=<codice> (messaggio dal catalogo auth.sso.err.<codice>).
 declare(strict_types=1);
@@ -19,6 +20,12 @@ function sso_go(string $to): never {
     header('Cache-Control: no-store');
     header('Location: ' . $to);
     exit;
+}
+/** Dopo l'accesso: di norma l'elenco delle ricerche; dalla pagina del telecomando (remote.php) si torna lì. */
+function sso_after_login(): string {
+    $to = (string)($_SESSION['ra_after_login'] ?? '');
+    unset($_SESSION['ra_after_login']);
+    return preg_match('/^(remote\.php\?k=[0-9a-f]{64}|oauth_consent\.php\?req=[0-9a-f]{24})$/', $to) ? '../' . $to : '../researches.php';
 }
 function sso_fail(string $code, string $back = '../index.php'): never {
     sso_go($back . (str_contains($back, '?') ? '&' : '?') . 'sso_error=' . rawurlencode($code));
@@ -63,7 +70,7 @@ try {
             ->execute([$id['provider'], $id['subject']]);
         session_heartbeat('login');
         log_activity('auth:login', 'user', (int)$user['id'], '', ['provider' => $id['provider']]);
-        sso_go('../researches.php');
+        sso_go(sso_after_login());
     }
 
     // ── ospite ───────────────────────────────────────────────────────────────
@@ -82,7 +89,7 @@ try {
     ], true);
     ra_guest_log('login');
     session_heartbeat('login');
-    sso_go('../researches.php');
+    sso_go(sso_after_login());
 } catch (Throwable $e) {
     error_log('sso_callback: ' . $e->getMessage());
     sso_fail('provider_error');

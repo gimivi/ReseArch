@@ -351,6 +351,15 @@ function renderFlowsList(flows) {
     }
     li.appendChild(nameSpan);
 
+    // flow che gira con la pagina ma che l'utente non vede (flow_show): solo nome e ruolo
+    if (f.known === false) {
+      const hidSpan = document.createElement("span");
+      hidSpan.className = "badge text-bg-light border" + (isConfig ? "" : " ms-auto");
+      hidSpan.textContent = t('modal.tree_obj.flow_hidden_badge');
+      hidSpan.title = t('modal.tree_obj.flow_hidden_title');
+      li.appendChild(hidSpan);
+    }
+
     if (isConfig) {
       const roleSpan = document.createElement("span");
       roleSpan.className = "badge bg-info text-dark ms-auto";

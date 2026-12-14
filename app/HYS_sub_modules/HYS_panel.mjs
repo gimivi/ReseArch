@@ -118,14 +118,14 @@ export async function HYS_buildZoneGroup({
   const textures = [];
   for (const url of imageUrls) {
     try {
-      textures.push(await HYS_loadTextureAsync(THREE, loader, url, textureCache));
+      textures.push({ texture: await HYS_loadTextureAsync(THREE, loader, url, textureCache), url });
     } catch {
       console.warn(`[HYS] immagine non caricata: ${url}`);
     }
   }
 
   // Creo mesh per ogni cella
-  textures.forEach((texture, index) => {
+  textures.forEach(({ texture, url }, index) => {
     const img = texture.image;
     const aspect = (img?.width && img?.height) ? (img.width / img.height) : 1;
 
@@ -150,10 +150,13 @@ export async function HYS_buildZoneGroup({
     const frameGeo = new THREE.PlaneGeometry(Math.max(0.01, w - frameMargin), Math.max(0.01, h - frameMargin));
     const picGeo   = new THREE.PlaneGeometry(Math.max(0.01, w - pictureMargin), Math.max(0.01, h - pictureMargin));
 
-    const picMat = new THREE.MeshBasicMaterial({ map: texture });
+    // toneMapped false: la foto resta fedele anche con il tone mapping (HYS/Settings/Render)
+    const picMat = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
 
     const frame = new THREE.Mesh(frameGeo, matFrame);
     const pic   = new THREE.Mesh(picGeo, picMat);
+    pic.name = "HYS_Immagine";
+    pic.userData.hysImageUrl = url;   // didascalia letta dalla voce (HYS_voice.mjs), per URL
 
     const col = index % cols;
     const row = Math.floor(index / cols);

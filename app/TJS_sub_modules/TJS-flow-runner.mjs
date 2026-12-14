@@ -91,7 +91,7 @@ export async function tjsLoadFlows(state, signal) {
         // dell'uso da parte dei nodi TJS/Light/Save (stesso pattern già
         // usato per state.appContext.lastHit in model_TJS.mjs).
         get lightManager() { return state.lightManager ?? null; },
-        // Collima (TJS/Panorama/Depth Scale riscala i punti misurati su una panoramica)
+        // Collima (Tools/Survey/Depth Scale riscala i punti misurati su una panoramica)
         get pickManager()  { return state.pickManager ?? null; },
         // Materiale clay del pannello (TJS-clay.mjs): i nodi di salvataggio GLB chiedono conferma se è attivo
         get clay()         { return state.clay ?? null; },

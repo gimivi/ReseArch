@@ -1,0 +1,17 @@
+# /etc/systemd/system/ai-worker.service — lavoratore del server AI di ReseArch
+# Installazione: integrations/ai-worker/README.md
+[Unit]
+Description=ReseArch AI worker
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=UTENTE
+WorkingDirectory=/home/UTENTE/ai-worker
+ExecStart=/usr/bin/python3 /home/UTENTE/ai-worker/worker.py /home/UTENTE/ai-worker/worker.json
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

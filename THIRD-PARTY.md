@@ -13,6 +13,7 @@ Questi file sono copiati nel repository; ogni cartella contiene il testo della p
 | LiteGraph.js (fork con correzioni, vedi `PATCHES.md`) | 0.7.18 | MIT | `lib/litegraph/` | https://github.com/jagenjo/litegraph.js |
 | vis-timeline | 8.5.4 | Apache-2.0 OR MIT | `lib/vis-timeline/` | https://visjs.github.io/vis-timeline/ |
 | MQTT.js | — | MIT | `lib/mqtt/` | https://github.com/mqttjs/MQTT.js |
+| qrcode-generator (Kazuhiko Arase) | 2.0.4 | MIT | `lib/qrcode/` | https://github.com/kazuhikoarase/qrcode-generator |
 | rhino3dm | 8.17.0 | MIT | `lib/rhino3dm/` | https://github.com/mcneel/rhino3dm |
 | Design Tokens Italia | — | BSD-3-Clause | `lib/design-tokens-italia/` | https://github.com/italia/design-tokens-italia |
 | Titillium Web (font) | — | SIL Open Font License 1.1 | `lib/fonts/titillium-web/` | https://fonts.google.com/specimen/Titillium+Web |
@@ -34,6 +35,8 @@ Non sono copiati nel repository: le pagine li scaricano da `cdn.jsdelivr.net` al
 | Bootstrap | 5.3.3 | MIT | interfaccia |
 | Bootstrap Icons | 1.11.3 | MIT | interfaccia |
 | Three.js (con gli addons) | 0.186.1 | MIT | App TJS, HYS, IFC, PSG; sfondo della pagina di accesso |
+| Photo Sphere Viewer (core, equirectangular-tiles-adapter, markers-plugin, map-plugin, plan-plugin) | 5.15.1 | MIT | App PSG |
+| Leaflet | 1.9.4 | BSD-2-Clause | App PSG (mappa geografica del plugin Plan, solo su richiesta di un flow) |
 | That Open Engine: @thatopen/components, components-front, fragments | 3.6.0 | MIT | App IFC |
 | web-ifc | 0.0.77 | MPL-2.0 | App IFC |
 | OpenSeadragon | 6.0.0 | BSD-3-Clause | App OSD |

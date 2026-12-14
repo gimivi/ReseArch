@@ -7,6 +7,7 @@
 //   ReseArch/Panel/Status  → testo di stato nel footer
 //   ReseArch/Panel/Hints   → testo dei suggerimenti nel footer
 //   ReseArch/Object/Open   → apre un altro oggetto nello stesso pannello (openObjectInPanel)
+//   ReseArch/Remote/Button → tasto F1-F4 del cellulare telecomando (flowRemoteButtons, remote-hub.mjs)
 //
 // Chi fa cosa:
 //   template_XXX.mjs   registerPanelHost(bodyEl, { cmdUI }) a ogni render, prima di renderBody;
@@ -95,15 +96,16 @@ const _opening = new WeakMap();   // pannello → obj_id in apertura (evita rich
  * @param {HTMLElement} panel   .panel della dashboard
  * @param {number}      objId
  * @param {number[]|null} modIds  modelli da caricare; null o vuoto = tutti i collegati
+ * @param {{force?: boolean}} [opts]  force: riapre anche se è già aperto (prova di un flow, mcp-live.mjs)
  * @returns {Promise<boolean>} true se ha aperto
  */
-export async function openObjectInPanel(panel, objId, modIds = null) {
+export async function openObjectInPanel(panel, objId, modIds = null, opts = {}) {
     objId = Number(objId);
     if (!panel || !(objId > 0)) return false;
     const ids = Array.isArray(modIds) ? modIds.map(Number).filter(n => n > 0) : [];
 
     const saved = panel._wmLeaf?.savedState;
-    if (Number(saved?.objectId) === objId) {
+    if (Number(saved?.objectId) === objId && !opts.force) {
         const cur = Array.isArray(saved?.selectedModelIds) ? saved.selectedModelIds.map(Number) : [];
         const same = !ids.length || (ids.length === cur.length && ids.every(id => cur.includes(id)));
         if (same) return false;
@@ -157,6 +159,27 @@ export function flowMenuItems(bodyEl) {
                     disabled: true,
                 });
             }
+        }
+    }
+    return out;
+}
+
+/**
+ * Tasti F1-F4 del telecomando dai nodi ReseArch/Remote/Button di tutti i grafi agganciati al
+ * pannello (2026-12-06). Per ogni tasto: etichetta (la prima non vuota) e nodi da far scattare.
+ * @returns {{ key: string, label: string, nodes: object[] }[]}  sempre 4 voci, F1…F4
+ */
+export function flowRemoteButtons(bodyEl) {
+    const out = ['F1', 'F2', 'F3', 'F4'].map((key) => ({ key, label: '', nodes: [] }));
+    const host = bodyEl ? HOSTS.get(bodyEl) : null;
+    if (!host) return out;
+    for (const graph of host.graphs) {
+        for (const node of graph._nodes ?? []) {
+            if (node.type !== 'ReseArch/Remote/Button') continue;
+            const slot = out.find((b) => b.key === (node.properties?.button || 'F1'));
+            if (!slot) continue;
+            slot.nodes.push(node);
+            if (!slot.label && node.properties?.label) slot.label = String(node.properties.label).slice(0, 24);
         }
     }
     return out;

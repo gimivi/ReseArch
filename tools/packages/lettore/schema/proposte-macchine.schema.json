@@ -1,0 +1,159 @@
+{
+ "type": "object",
+ "properties": {
+  "proposals": {
+   "type": "array",
+   "maxItems": 25,
+   "items": {
+    "type": "object",
+    "properties": {
+     "quote": {
+      "type": "string"
+     },
+     "subject": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "class": {
+        "type": "string",
+        "enum": [
+         "ScenicApparatus",
+         "ScenicMachine",
+         "FlightMechanism",
+         "MovingDevice",
+         "Backdrop",
+         "FixedBackdrop",
+         "MobileBackdrop",
+         "LightingDevice",
+         "SoundEffectDevice",
+         "ScenicObject",
+         "ArchitecturalWings",
+         "FixedArchitecturalWings",
+         "MobileArchitecturalWings",
+         "ArchitecturalComponent",
+         "Gridiron",
+         "Trapdoor",
+         "ScenicTechnique",
+         "ScenicEffect",
+         "TheatreBuilding",
+         "Stage",
+         "TheatricalPerformance",
+         "TheatricalProduction",
+         "Installation",
+         "DA_CLASSIFICARE"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "class"
+      ]
+     },
+     "relation": {
+      "type": "string",
+      "enum": [
+       "hasPhysicalPart",
+       "isAnchoredTo",
+       "usesScenicApparatus",
+       "usesTechnique",
+       "realizesEffect",
+       "installedPart",
+       "installationTarget",
+       "ESISTE",
+       "MISURA",
+       "ALTRO"
+      ]
+     },
+     "object": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "class": {
+        "type": "string",
+        "enum": [
+         "ScenicApparatus",
+         "ScenicMachine",
+         "FlightMechanism",
+         "MovingDevice",
+         "Backdrop",
+         "FixedBackdrop",
+         "MobileBackdrop",
+         "LightingDevice",
+         "SoundEffectDevice",
+         "ScenicObject",
+         "ArchitecturalWings",
+         "FixedArchitecturalWings",
+         "MobileArchitecturalWings",
+         "ArchitecturalComponent",
+         "Gridiron",
+         "Trapdoor",
+         "ScenicTechnique",
+         "ScenicEffect",
+         "TheatreBuilding",
+         "Stage",
+         "TheatricalPerformance",
+         "TheatricalProduction",
+         "Installation",
+         "DA_CLASSIFICARE",
+         "VALORE",
+         "NESSUNO"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "class"
+      ]
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "attested",
+       "prescribed",
+       "possible",
+       "negated"
+      ]
+     },
+     "role": {
+      "type": "string"
+     },
+     "when": {
+      "type": "string"
+     },
+     "theatre": {
+      "type": "string"
+     },
+     "term": {
+      "type": "string"
+     },
+     "cited_source": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "quote",
+     "subject",
+     "relation",
+     "object",
+     "mode",
+     "role",
+     "when",
+     "theatre",
+     "term",
+     "cited_source",
+     "note"
+    ]
+   }
+  }
+ },
+ "required": [
+  "proposals"
+ ]
+}

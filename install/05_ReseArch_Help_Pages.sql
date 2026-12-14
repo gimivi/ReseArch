@@ -64,6 +64,7 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   ('help-logo.html', 'Il logo', 'Il logo della piattaforma.', 'Il logo', NULL),
   ('help-pannello-intestazione-footer.html', 'Guida: Intestazione e footer del pannello', 'Guida all''intestazione e al footer dei pannelli.', 'Guida: Intestazione e footer del pannello', NULL),
   ('help-workflow-oggetto.html', 'Guida: definire un oggetto', 'Guida passo passo alla definizione di un oggetto.', 'Guida: definire un oggetto', NULL),
+  ('help-fle-collegamenti.html', 'Guida: collegare i nodi dei flow', 'Regole dei collegamenti nel Flow Editor: eventi e dati, tipi delle porte, un filo per ingresso, errori, Subgraph.', 'Guida: collegare i nodi dei flow', NULL),
   -- Schede delle App (help-app-*)
   ('help-app-CSV.html', 'Guida: Tabelle da file CSV', 'Tabelle da file CSV: a cosa serve l''App e come si prepara il modello.', 'Guida: Tabelle da file CSV', NULL),
   ('help-app-DBJ.html', 'Guida: Tabelle JSON (DBJ)', 'Tabelle JSON (DBJ): a cosa serve l''App e come si prepara il modello.', 'Guida: Tabelle JSON (DBJ)', NULL),
@@ -76,6 +77,7 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   ('help-app-MPS.html', 'Guida: Mappe (MPS)', 'Mappe (MPS): a cosa serve l''App e come si prepara il modello.', 'Guida: Mappe (MPS)', NULL),
   ('help-app-MYS.html', 'Guida: Tabelle del database (MYS)', 'Tabelle del database (MYS): a cosa serve l''App e come si prepara il modello.', 'Guida: Tabelle del database (MYS)', NULL),
   ('help-app-OLY.html', 'Guida: Cartografia (OLY)', 'Cartografia (OLY): a cosa serve l''App e come si prepara il modello.', 'Guida: Cartografia (OLY)', NULL),
+  ('help-app-PSG.html', 'Guida: Panorami, le impostazioni', 'Impostazioni del modello (mod_spec) dei Panorami sferici (PSG).', 'Guida: Panorami, le impostazioni', NULL),
   ('help-app-OSD.html', 'Guida: Immagini gigapixel (OSD)', 'Immagini gigapixel (OSD): a cosa serve l''App e come si prepara il modello.', 'Guida: Immagini gigapixel (OSD)', NULL),
   ('help-app-OWL.html', 'Guida: Ontologie (OWL)', 'Ontologie (OWL): a cosa serve l''App e come si prepara il modello.', 'Guida: Ontologie (OWL)', NULL),
   ('help-app-PDF.html', 'Guida: Documenti PDF', 'Documenti PDF: a cosa serve l''App e come si prepara il modello.', 'Guida: Documenti PDF', NULL),
@@ -99,6 +101,7 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   ('help-ui-PDF.html', 'Guida: PDF, il pannello', 'Guida all''uso del pannello Documenti PDF: comandi, menu, problemi comuni.', 'Guida: PDF, il pannello', NULL),
   ('help-ui-TJS.html', 'Guida: App 3D, il pannello', 'Guida all''uso del pannello App 3D (TJS): comandi, menu, problemi comuni.', 'Guida: App 3D, il pannello', NULL),
   ('help-ui-TML.html', 'Guida: Timeline, il pannello', 'Guida all''uso del pannello Timeline (TML): comandi, menu, problemi comuni.', 'Guida: Timeline, il pannello', NULL),
+  ('help-ui-PSG.html', 'Guida: Panorami, il pannello', 'Guida all''uso del pannello Panorami sferici (PSG): comandi, finestre, pianta, problemi comuni.', 'Guida: Panorami, il pannello', NULL),
   ('help-ui-VID.html', 'Guida: Video, il pannello', 'Guida all''uso del pannello Video (VID): comandi, menu, problemi comuni.', 'Guida: Video, il pannello', NULL),
   -- Guide dei nodi (help-nodes-*)
   ('help-nodes-DBJ.html', 'Guida: Tabelle di dati, i nodi', 'Guida sintetica ai nodi dei flow per Tabelle di dati (DBJ): famiglie e una riga per nodo.', 'Guida: Tabelle di dati, i nodi', NULL),
@@ -113,10 +116,12 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   ('help-nodes-OLY.html', 'Guida: Cartografia, i nodi', 'Guida sintetica ai nodi dei flow per Cartografia (OLY): famiglie e una riga per nodo.', 'Guida: Cartografia, i nodi', NULL),
   ('help-nodes-OSD.html', 'Guida: Immagini, i nodi', 'Guida sintetica ai nodi dei flow per Immagini ad alta risoluzione (OSD): famiglie e una riga per nodo.', 'Guida: Immagini, i nodi', NULL),
   ('help-nodes-PDF.html', 'Guida: PDF, i nodi', 'Guida sintetica ai nodi dei flow per Documenti PDF: famiglie e una riga per nodo.', 'Guida: PDF, i nodi', NULL),
+  ('help-nodes-PSG.html', 'Guida: Panorami, i nodi', 'Guida sintetica ai nodi dei flow per Panorami sferici (PSG) e Tools/Survey: famiglie e una riga per nodo.', 'Guida: Panorami, i nodi', NULL),
   ('help-nodes-TJS.html', 'Guida: App 3D, i nodi', 'Guida sintetica ai nodi dei flow per App 3D (TJS): famiglie e una riga per nodo.', 'Guida: App 3D, i nodi', NULL),
   ('help-nodes-TML.html', 'Guida: Timeline, i nodi', 'Guida sintetica ai nodi dei flow per Timeline (TML): famiglie e una riga per nodo.', 'Guida: Timeline, i nodi', NULL),
   -- Guide di approfondimento
   ('help-comfyui.html', 'Guida: ComfyUI', 'Guida all''uso di ComfyUI nei flow.', 'Guida: ComfyUI', NULL),
+  ('help-server-ai.html', 'Guida: Server AI', 'Il server AI condiviso: permesso, Assistente, nodi, AI tools, token, ReseArch Tools, prestare una macchina.', 'Guida: Server AI', NULL),
   ('help-tml-css.html', 'Guida: Timeline, stile CSS', 'Guida allo stile CSS della Timeline.', 'Guida: Timeline, stile CSS', NULL)
   -- Traduzioni: una riga per file tradotto, come questa (togliere i due trattini iniziali):
   -- ,('help-ui-TJS.en.html', 'Guide: 3D App, the panel', 'How to use the 3D App panel (TJS).', 'Guide: 3D App, the panel', NULL)

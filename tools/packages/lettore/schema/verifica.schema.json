@@ -1,0 +1,20 @@
+{
+ "type": "object",
+ "properties": {
+  "esito": {
+   "type": "string",
+   "enum": [
+    "sostiene",
+    "in_parte",
+    "non_sostiene"
+   ]
+  },
+  "motivo": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "esito",
+  "motivo"
+ ]
+}

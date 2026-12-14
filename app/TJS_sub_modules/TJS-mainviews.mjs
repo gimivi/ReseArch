@@ -101,6 +101,19 @@ export function tjsViewAlongDirection(st, center, radius, dir, { fitOffset = 1.2
   return { center, radius };
 }
 
+/**
+ * Inquadra tutto il modello guardando dalla direzione attuale della camera (telecomando,
+ * "Inquadra tutto", 2026-12-05).
+ */
+export function tjsFitAll(st, opts) {
+  const root = st?.modelsRoot;
+  if (!root || !st?.camera || !st?.orbitControls) return null;
+  const { sphere } = computeSceneBounds(root);
+  const dir = st.camera.position.clone().sub(st.orbitControls.target);
+  if (dir.lengthSq() < 1e-12) dir.set(0, 0, 1);
+  return tjsViewAlongDirection(st, sphere.center, sphere.radius, dir, opts);
+}
+
 function _frameView(st, center, radius, dir, up, { fitOffset, minNear }) {
   const aspect = getAspect(st.renderer);
   const cam = st.camera;

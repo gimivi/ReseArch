@@ -125,6 +125,10 @@
           <tr><td><code>rotation</code></td><td>0, 90, 180, 270</td><td>Rotazione iniziale delle pagine, per i documenti scansionati storti. Ogni altro valore vale 0.</td></tr>
           <tr><td><code>spread</code></td><td>true / false</td><td>Apre a <strong>doppia pagina</strong> affiancata, come un libro.</td></tr>
           <tr><td><code>textLayer</code></td><td>true / false</td><td>Rende il testo <strong>selezionabile</strong>: serve per evidenziarlo. Se manca, il testo non si seleziona finché non lo attivi dalla barra.</td></tr>
+          <tr><td><code>highlights</code></td><td>un nome, per esempio <code>"ricerca"</code></td><td>Facoltativo. Salva annotazioni e viste nelle
+              <strong>tabelle di una ricerca</strong> invece che in quelle comuni della piattaforma. Il nome è solo una chiave: database e tabelle
+              corrispondenti li dichiara l'amministratore sul server (<code>cfg/pdf_highlights_schema.php</code>). Senza la chiave, o con un nome
+              che il server non conosce, si usano le tabelle comuni.</td></tr>
         </tbody>
       </table>
     </div>
@@ -150,6 +154,8 @@
     <h4>Ritrovarle</h4>
     <p>Il pulsante <span class="rh-ui">Annotazioni</span> apre l'elenco: passando sopra una riga vedi testo, nota, autore e data;
        cliccando, il documento torna a quella pagina con lo stesso zoom e la stessa rotazione.</p>
+    <p>Le tabelle di una ricerca (chiave <code>highlights</code>) possono contenere anche annotazioni <strong>importate</strong>,
+       per esempio da letture automatiche delle fonti, accanto a quelle scritte a mano.</p>
     <p class="rh-note">Modificare ed eliminare un'annotazione può solo chi l'ha scritta, oppure il responsabile scientifico della ricerca o l'amministratore.</p>
   </section>
 

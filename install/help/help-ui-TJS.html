@@ -93,6 +93,7 @@
   <nav aria-label="Sezioni della guida">
     <ul class="rh-index">
       <li><a href="#rh-sec-move"><i class="bi bi-mouse" aria-hidden="true"></i>Muoversi</a></li>
+      <li><a href="#rh-sec-remote"><i class="bi bi-phone" aria-hidden="true"></i>Cellulare</a></li>
       <li><a href="#rh-sec-views"><i class="bi bi-image" aria-hidden="true"></i>Viste</a></li>
       <li><a href="#rh-sec-select"><i class="bi bi-cursor" aria-hidden="true"></i>Selezionare</a></li>
       <li><a href="#rh-sec-transform"><i class="bi bi-arrows-move" aria-hidden="true"></i>Spostare</a></li>
@@ -138,6 +139,36 @@
         </tbody>
       </table>
     </div>
+  </section>
+
+  <!-- ─────────────────────────── Cellulare ─────────────────────────── -->
+  <section class="rh-sec" id="rh-sec-remote" aria-labelledby="rh-sec-remote-t">
+    <h3 id="rh-sec-remote-t"><i class="bi bi-phone" aria-hidden="true"></i>Il cellulare come telecomando</h3>
+    <p>Con <span class="rh-ui">menu destro → Cellulare come telecomando…</span> colleghi il cellulare al pannello con un QR code
+       (come si fa è spiegato nella guida del pannello). Nell'App 3D il cellulare può anche muovere la scena e fare da puntatore.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Schede del telecomando nell'App 3D</caption>
+        <thead><tr><th scope="col">Scheda sul cellulare</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rh-ui">Muovi</span> — sensori</td><td>Giri il polso e la scena segue. Tieni il cellulare in piano con la punta verso lo schermo,
+              oppure in verticale con il retro verso lo schermo. Nella finestra sul computer scegli se il cellulare muove <strong>la vista</strong>
+              o <strong>il modello</strong>. <span class="rh-ui">Zero</span>: la posizione attuale diventa il punto di partenza;
+              <span class="rh-ui">Pausa</span> ferma la scena mentre riposizioni il telefono.</td></tr>
+          <tr><td><span class="rh-ui">Muovi</span> — pad</td><td>Joystick (avanti, indietro, di lato), <span class="rh-ui">Su</span>/<span class="rh-ui">Giù</span>
+              e <span class="rh-ui">Zoom</span> muovono la camera finché tieni il dito; <span class="rh-ui">Vista ‹ ›</span> passa fra le viste
+              principali, <span class="rh-ui">Inquadra tutto</span>. Senza sensori resta solo il pad.</td></tr>
+          <tr><td><span class="rh-ui">Puntatore</span></td><td><strong>Laser</strong>: punti il telefono verso lo schermo e lo muovi; oppure
+              <strong>touchpad</strong> col dito. <span class="rh-ui">Sinistro</span> seleziona (con Shift misura o collima),
+              <span class="rh-ui">Destro</span> tenuto sposta la vista, <span class="rh-ui">Doppio clic</span>: il punto indicato diventa il centro.</td></tr>
+          <tr><td><span class="rh-ui">Menu</span> · <strong>F1–F4</strong></td><td>Le voci dei menu del pannello · tasti liberi per il flow
+              (nodo <code>ReseArch/Remote/Button</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="rh-note">I sensori funzionano solo su connessione sicura (https); su iPhone va dato il permesso con «Consenti».
+       Trascinando la scena con il mouse il cellulare si ferma e poi riparte da lì. Nella finestra sul computer,
+       <span class="rh-ui">Rimetti il modello com'era</span> annulla i movimenti del modello.</p>
   </section>
 
   <!-- ─────────────────────────── Viste ─────────────────────────── -->
@@ -305,7 +336,9 @@
   <section class="rh-sec" id="rh-sec-menu" aria-labelledby="rh-sec-menu-t">
     <h3 id="rh-sec-menu-t"><i class="bi bi-list" aria-hidden="true"></i>I menu del pannello</h3>
     <ul>
-      <li>Menu <span class="rh-ui">☰</span> a destra: <span class="rh-ui">Statistiche prestazioni</span> (fotogrammi al secondo,
+      <li>Menu <span class="rh-ui">☰</span> a destra, dopo le voci comuni a tutte le App (<span class="rh-ui">Ricarica oggetto</span>,
+          <span class="rh-ui">Colonna laterale affiancata</span>, <span class="rh-ui">Cellulare come telecomando…</span>):
+          <span class="rh-ui">Statistiche prestazioni</span> (fotogrammi al secondo,
           per capire se la scena è troppo pesante) e <span class="rh-ui">Avvisi modelli</span> (problemi trovati e
           corretti al caricamento).</li>
       <li>Altre voci compaiono se il flow dell'oggetto le aggiunge, per esempio <span class="rh-ui">Prima persona</span>

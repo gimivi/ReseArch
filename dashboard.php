@@ -204,6 +204,12 @@ try {
     <!-- LiteGraph: copia locale modificata (fork leggero 0.7.18, lib/litegraph — _doc/arch-litegraph.md) -->
     <link rel="stylesheet" href="lib/litegraph/litegraph.css?v=0.7.18-research.7">
 
+    <!-- Photo Sphere Viewer (App PSG, 2026-12-07): three dall'importmap, una sola istanza -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/core@5.15.1/index.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/markers-plugin@5.15.1/index.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/map-plugin@5.15.1/index.css">
+    <!-- plan-plugin e Leaflet: CSS caricati da model_PSG.mjs solo quando un flow chiede la mappa geografica -->
+
     <!-- Three.JS  -->
     <script type="importmap">
         {
@@ -231,7 +237,13 @@ try {
             "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/SMAAPass.js/+esm": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/SMAAPass.js",
             "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/renderers/CSS2DRenderer.js/+esm": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/renderers/CSS2DRenderer.js",
             "https://cdn.jsdelivr.net/npm/three@0.183.2/+esm": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-            "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/+esm": "https://cdn.jsdelivr.net/npm/web-ifc@0.0.77/+esm" }
+            "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/+esm": "https://cdn.jsdelivr.net/npm/web-ifc@0.0.77/+esm",
+            "@photo-sphere-viewer/core": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/core@5.15.1/index.module.js",
+            "@photo-sphere-viewer/equirectangular-tiles-adapter": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/equirectangular-tiles-adapter@5.15.1/index.module.js",
+            "@photo-sphere-viewer/markers-plugin": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/markers-plugin@5.15.1/index.module.js",
+            "@photo-sphere-viewer/map-plugin": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/map-plugin@5.15.1/index.module.js",
+            "@photo-sphere-viewer/plan-plugin": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/plan-plugin@5.15.1/index.module.js",
+            "leaflet": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.esm.js" }
          }
     </script>
     <!-- rdflib.js — parser multi-formato RDF/OWL -->
@@ -361,7 +373,7 @@ if ($ra_maps_key !== ''): ?>
 <!--LiteGraph.js (espone window.LiteGraph, window.LGraph, window.LGraphCanvas) -->
 <!-- ?v= = versione del fork (lib/litegraph/README.md): ad ogni nuova patch va aggiornata, così il browser
      scarica subito il file nuovo anche se la regola di cache per lib/ mancasse -->
-<script src="lib/litegraph/litegraph.js?v=0.7.18-research.16"></script>
+<script src="lib/litegraph/litegraph.js?v=0.7.18-research.18"></script>
 
 
 
@@ -481,6 +493,19 @@ window.RA_CTX = <?php echo json_encode([
 <script type="module">
     import { initDashboardCfg } from "./app/dashboard_cfg.mjs";
     initDashboardCfg();
+</script>
+
+<!-- Telecomando dal cellulare: ricollegamento dopo il ricaricamento della pagina (cambio di
+     ricerca o WP dal telefono) — app/shared/remote-hub.mjs, _doc/arch-iot-dispositivi.md §13.8 -->
+<script type="module">
+    import { remoteResumeAfterReload } from "./app/shared/remote-hub.mjs";
+    remoteResumeAfterReload();
+</script>
+
+<!-- Assistente esterno collegato (MCP, interruttore nella barra in fondo) — app/shared/mcp-live.mjs, _doc/arch-mcp.md §9 -->
+<script type="module">
+    import { initMcpLive } from "./app/shared/mcp-live.mjs";
+    initMcpLive();
 </script>
 
 <!-- Flow Runtime: esegue in background i flow dashboard della Config caricata (tutti gli utenti WP) -->

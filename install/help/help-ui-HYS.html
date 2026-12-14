@@ -132,6 +132,8 @@
           <tr><td><span class="rh-ui">Torna al museo curato</span></td><td>Dopo una ricerca, torna al museo principale</td></tr>
           <tr><td><span class="rh-ui">Schermo intero</span> · <span class="rh-ui">Entra in VR</span></td><td>Tutto lo schermo · visore di realtà virtuale</td></tr>
           <tr><td><span class="rh-ui">Musica</span> · <span class="rh-ui">Ombre</span> · <span class="rh-ui">Wireframe</span></td><td>Accendono e spengono musica, ombre e vista a fil di ferro</td></tr>
+          <tr><td><span class="rh-ui">Voce ON/OFF</span></td><td>Accende e spegne la voce che legge titolo e testo del quadro che stai guardando
+              (fermati davanti al quadro per un attimo; da vicino legge anche il testo) e, entrando in una stanza, titolo e autore dell'esercitazione</td></tr>
           <tr><td><span class="rh-ui">Touch: levetta ↔ tocca per andare</span></td><td>Cambia il modo di camminare con le dita</td></tr>
           <tr><td><span class="rh-ui">Ricarica contenuti</span> · <span class="rh-ui">Avvisi modelli</span></td><td>Rilegge le stanze · problemi trovati nei modelli</td></tr>
         </tbody>
@@ -145,7 +147,12 @@
     <ul>
       <li><strong>Il mouse non muove la vista</strong>: clic sulla scena per entrare in navigazione.</li>
       <li><strong>Sono caduto nel vuoto</strong>: il museo ti riporta all'ultimo punto sicuro; se succede spesso, il modello della stanza ha una falla.</li>
-      <li><strong>Non sento la musica</strong>: va configurata nel flow dell'oggetto; poi <span class="rh-ui">☰ → Musica</span>.</li>
+      <li><strong>Non sento la musica</strong>: va configurata nel flow dell'oggetto, con il nodo <code>HYS/Audio/Playlist</code>
+          (file .mp3 nelle cartelle del work package) oppure <code>HYS/Audio/Stream</code> (una radio in streaming);
+          poi <span class="rh-ui">☰ → Musica</span>.</li>
+      <li><strong>La voce non legge nulla</strong>: va configurata nel flow dell'oggetto (nodo <code>HYS/Settings/Voice</code>); poi
+          <span class="rh-ui">☰ → Voce ON/OFF</span>. Usa le voci italiane installate nel browser o nel visore: se non ce ne sono,
+          il browser usa la sua voce predefinita.</li>
       <li><strong>Lo schermo intero non va su iPhone</strong>: Safari su iPhone non lo permette.</li>
     </ul>
   </section>

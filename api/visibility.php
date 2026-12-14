@@ -99,3 +99,37 @@ function ra_can_see_item(?array $user, int $show, ?string $resPerm, ?string $wpP
         default: return false;
     }
 }
+
+// ── Con il database (2026-12-13, _doc/arch-mcp.md): stesse regole, un punto solo ─────────────
+// $resPerm / $wpPerm come sopra (permesso sulla ricerca e sul WP di sessione; 'V' = nessuno).
+
+/** Oggetto visibile all'utente: obj_show + autori e collaboratori (authors_objects). */
+function ra_can_see_object(PDO $pdo, ?array $user, int $objId, ?string $resPerm, ?string $wpPerm): bool {
+    if (ra_vis_user_type($user) === 'X') return true;
+    $st = $pdo->prepare("SELECT obj_show FROM objects WHERE obj_id = ? LIMIT 1");
+    $st->execute([$objId]);
+    $show = $st->fetchColumn();
+    if ($show === false) return false;
+    $uid = (int)($user['id'] ?? 0);
+    $isAuthor = false;
+    if ($uid > 0) {
+        $st = $pdo->prepare("SELECT 1 FROM authors_objects WHERE obj_id = ? AND auth_id = ? LIMIT 1");
+        $st->execute([$objId, $uid]);
+        $isAuthor = (bool)$st->fetchColumn();
+    }
+    return ra_can_see_item($user, (int)$show, $resPerm, $wpPerm === 'V' ? null : $wpPerm, $isAuthor);
+}
+
+/** Configurazione della dashboard visibile all'utente: dshp_show, autore dshp_usr (come dc_visible). */
+function ra_can_see_dashboard_cfg(?array $user, array $row, ?string $resPerm, ?string $wpPerm): bool {
+    $uid = (int)($user['id'] ?? 0);
+    return ra_can_see_item($user, (int)($row['dshp_show'] ?? 1), $resPerm, $wpPerm === 'V' ? null : $wpPerm,
+                           $uid > 0 && (int)($row['dshp_usr'] ?? 0) === $uid);
+}
+
+/** Flow visibile all'utente nei cataloghi (flow_show; al livello 0 solo l'autore). */
+function ra_can_see_flow(?array $user, array $row, ?string $resPerm, ?string $wpPerm): bool {
+    $uid = (int)($user['id'] ?? 0);
+    return ra_can_see_item($user, (int)($row['flow_show'] ?? 1), $resPerm, $wpPerm === 'V' ? null : $wpPerm,
+                           $uid > 0 && (int)($row['author_id'] ?? 0) === $uid, true);
+}

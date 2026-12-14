@@ -38,6 +38,26 @@ export function parseComfyJSON(text) {
     return JSON.parse(out);
 }
 
+/** Immagine (HTMLImageElement, canvas, video) → PNG, rimpicciolita se il lato più lungo supera maxSide (> 0). */
+async function imageToPng(img, maxSide = 0) {
+    const w0 = img.naturalWidth || img.videoWidth || img.width, h0 = img.naturalHeight || img.videoHeight || img.height;
+    if (!w0 || !h0) throw new Error('image empty or not loaded yet');
+    const k = maxSide > 0 ? Math.min(1, maxSide / Math.max(w0, h0)) : 1;
+    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    try {
+        const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error(`PNG conversion failed (${w}×${h}): image too large for the browser, lower maxImageSide`)), 'image/png'));
+        return { blob, w, h };
+    } catch (err) {
+        if (err?.name === 'SecurityError') throw new Error('image from another site without CORS permission: in Image Load use crossOrigin "anonymous" with a server that allows it');
+        throw err;
+    }
+}
+
 export function createComfyClient(baseUrl) {
     const base = String(baseUrl || '').trim().replace(/\/+$/, '');
     const origin = (typeof window !== 'undefined' && window.location?.origin) || '';
@@ -141,21 +161,7 @@ export function createComfyClient(baseUrl) {
          * senza CORS: il browser la vede come errore di rete. Qui il messaggio dice peso e motivo probabile.
          */
         async uploadImage(img, filename, { maxSide = 0 } = {}) {
-            const w0 = img.naturalWidth || img.videoWidth || img.width, h0 = img.naturalHeight || img.videoHeight || img.height;
-            if (!w0 || !h0) throw new Error('image empty or not loaded yet');
-            const k = maxSide > 0 ? Math.min(1, maxSide / Math.max(w0, h0)) : 1;
-            const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
-            const c = document.createElement('canvas');
-            c.width = w; c.height = h;
-            const ctx = c.getContext('2d');
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, w, h);
-            let blob;
-            try { blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error(`PNG conversion failed (${w}×${h}): image too large for the browser, lower maxImageSide`)), 'image/png')); }
-            catch (err) {
-                if (err?.name === 'SecurityError') throw new Error('image from another site without CORS permission: in Image Load use crossOrigin "anonymous" with a server that allows it');
-                throw err;
-            }
+            const { blob, w, h } = await imageToPng(img, maxSide);
             const fd = new FormData();
             fd.append('image', blob, filename);
             fd.append('overwrite', 'true');
@@ -264,4 +270,159 @@ export function createComfyClient(baseUrl) {
             ws = null; wsOpen = null;
         },
     };
+}
+
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Client «ReseArch AI server» per ComfyUI (2026-12-13, _doc/arch-server-ai-spark.md §15)
+// ═════════════════════════════════════════════════════════════════════════════
+// Context/Service type comfyui, mode proxy. Flussi del catalogo della piattaforma (api/ai_flows.php),
+// eseguiti dalle macchine con ComfyUI attraverso la coda (api/ai_jobs.php, kind 'comfy'): il browser
+// non parla con nessun ComfyUI. Stesse funzioni del client diretto usate da AI/ComfyUI/Run e Progress,
+// più runFlow(); coda, job e risorse del singolo ComfyUI (Queue, Jobs, System) non ci sono.
+const AI_JOBS = 'api/ai_jobs.php', AI_FLOWS = 'api/ai_flows.php';
+
+/** Carica un'immagine come ingresso di un flusso ComfyUI della coda (AI/Job/Submit kind comfy): file_id. */
+export async function aiUploadFlowImage(img, key = 'image', maxSide = 2048) {
+    const { blob } = await imageToPng(img, maxSide);
+    let res;
+    try {
+        res = await fetch(`${AI_JOBS}?action=upload_input&name=${encodeURIComponent(`${key}.png`)}`,
+                          { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
+    } catch { throw new Error('ReseArch AI server not reachable'); }
+    const j = await res.json().catch(() => null);
+    if (!j?.success) throw new Error(j?.error || `AI server: HTTP ${res.status}`);
+    return j.data.file_id;
+}
+
+export function createAiComfyClient(jobClass = 'batch') {
+    async function api(url, init = {}) {
+        let res;
+        try { res = await fetch(url, { cache: 'no-store', credentials: 'same-origin', ...init }); }
+        catch (err) { if (err?.name === 'AbortError') throw err; throw new Error('ReseArch AI server not reachable'); }
+        const j = await res.json().catch(() => null);
+        if (!j?.success) throw new Error(j?.error || `AI server: HTTP ${res.status}`);
+        return j.data;
+    }
+    const post = (action, body) => api(`${AI_JOBS}?action=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const runListeners = new Set();
+    let workflows = [], workflowsAt = 0, workflowsInflight = null;
+    const absUrl = (u) => new URL(u, (typeof window !== 'undefined' && window.location?.href) || 'http://localhost/').href;
+    const notHere = (what) => () => Promise.reject(new Error(`${what}: not available with the ReseArch AI server (only with a ComfyUI of your own, mode direct)`));
+
+    const client = {
+        type: 'comfyui',
+        url: 'ReseArch AI server',
+        proxy: true,
+
+        async check() {
+            const l = await client.listWorkflows(true);
+            const machines = new Set(l.flatMap(f => f.workers || []));
+            return { version: `ReseArch AI server — ${l.length} flows, ${machines.size} machines` };
+        },
+        get cachedWorkflows() { return workflows; },
+        /** Flussi del catalogo: [{ name, description, version, inputs, outputs, workers }]. */
+        listWorkflows(force = false) {
+            if (workflowsInflight) return workflowsInflight;
+            if (!force && workflowsAt && Date.now() - workflowsAt < WORKFLOWS_TTL) return Promise.resolve(workflows);
+            workflowsInflight = api(`${AI_FLOWS}?action=list`)
+                .then(d => { workflows = (d?.flows ?? []).filter(f => f.enabled !== false); workflowsAt = Date.now(); return workflows; })
+                .finally(() => { workflowsInflight = null; });
+            return workflowsInflight;
+        },
+        async getWorkflow(name) {
+            const f = (await client.listWorkflows()).find(x => x.name === name)
+                   ?? (await client.listWorkflows(true)).find(x => x.name === name);
+            if (!f) throw new Error(`flow "${name}" not in the ReseArch catalog (AI tools → ComfyUI flows)`);
+            return f;
+        },
+
+        /**
+         * Esegue un flusso nella coda. values: { key: testo | numero | immagine }; un valore null resta quello
+         * di prova del flusso. onStatus({ phase, text, worker, wait_s, exec_s }). Ritorna { key: valore pronto }
+         * (immagine caricata, URL per modelli 3D e profondità, testo, numero). signal annulla il lavoro.
+         */
+        async runFlow(name, values, { maxSide = 0, signal, onStatus, onJob } = {}) {
+            const def = await client.getWorkflow(name);
+            const plain = {}, files = {};
+            for (const inp of def.inputs) {
+                const v = values[inp.key];
+                if (v == null) continue;
+                if (inp.kind === 'image') {
+                    onStatus?.({ phase: 'preparing', text: `sending image "${inp.key}"…` });
+                    const { blob } = await imageToPng(v, maxSide);
+                    const d = await api(`${AI_JOBS}?action=upload_input&name=${encodeURIComponent(`${inp.key}.png`)}`,
+                                        { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal });
+                    files[inp.key] = d.file_id;
+                } else if (inp.kind === 'number') {
+                    const n = Number(v);
+                    if (!Number.isFinite(n)) throw new Error(`"${inp.key}" is not a number`);
+                    plain[inp.key] = n;
+                } else {
+                    plain[inp.key] = String(v);
+                }
+            }
+            if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+            const { job_id: id } = await post('submit', { class: jobClass, kind: 'comfy', model: 'comfy:' + name,
+                                                          params: { flow: name, values: plain, files } });
+            onJob?.(id);
+            const cancel = () => { post('cancel', { id }).catch(() => {}); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            try {
+                const t0 = Date.now();
+                let startedAt = null;
+                for (;;) {
+                    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+                    const [s] = await api(`${AI_JOBS}?action=statuses&ids=${id}`, { signal });
+                    if (s.status === 'queued') {
+                        onStatus?.({ phase: 'queued', text: `queued ${Math.round((Date.now() - t0) / 1000)} s`, wait_s: (Date.now() - t0) / 1000 });
+                    } else if (s.status === 'running') {
+                        startedAt ??= Date.now();
+                        onStatus?.({ phase: 'running', worker: s.worker, text: `running on ${s.worker} · ${Math.round((Date.now() - startedAt) / 1000)} s`,
+                                     wait_s: (startedAt - t0) / 1000, exec_s: (Date.now() - startedAt) / 1000 });
+                    } else if (s.status === 'done') {
+                        const outs = s.result?.outputs ?? {};
+                        const ready = {};
+                        for (const o of def.outputs) {
+                            const r = outs[o.key];
+                            if (!r || r.error) { ready[o.key] = null; continue; }
+                            if (o.kind === 'image') ready[o.key] = await client.loadImage(r);
+                            else if (o.kind === 'model' || o.kind === 'depth') ready[o.key] = absUrl(r.url);
+                            else if (o.kind === 'number') ready[o.key] = Number(r.value);
+                            else ready[o.key] = String(r.value ?? '');
+                        }
+                        const execS = startedAt ? (Date.now() - startedAt) / 1000 : (s.result?.stats?.duration_s ?? null);
+                        return { outputs: ready, worker: s.worker, wait_s: startedAt ? (startedAt - t0) / 1000 : null, exec_s: execS };
+                    } else if (s.status === 'cancelled') {
+                        throw new DOMException('Aborted', 'AbortError');
+                    } else {
+                        throw new Error(`AI server: ${s.message || s.status}`);
+                    }
+                    await new Promise(r => setTimeout(r, 1500));
+                }
+            } finally {
+                signal?.removeEventListener('abort', cancel);
+            }
+        },
+        cancelJob(id) { return post('cancel', { id }).catch(() => {}); },
+        loadImage(r) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error(`result image not loaded (${r.name || r.url})`));
+                img.src = absUrl(r.url);
+            });
+        },
+
+        // nodi che parlano con un ComfyUI preciso: non con la coda
+        getQueue: notHere('ComfyUI queue'), getJobs: notHere('ComfyUI jobs'), systemStats: notHere('ComfyUI system'),
+        history: notHere('ComfyUI history'), queuePrompt: notHere('ComfyUI queue'),
+        cancel() { return Promise.resolve(); },
+        ensureSocket() { return Promise.reject(new Error('no WebSocket with the ReseArch AI server')); },
+        on() { return () => {}; },
+        onRun(fn) { runListeners.add(fn); return () => runListeners.delete(fn); },
+        emitRun(info) { for (const fn of [...runListeners]) { try { fn(info); } catch (e) { console.error('[AI ComfyUI client]', e); } } },
+        close() { runListeners.clear(); },
+    };
+    return client;
 }

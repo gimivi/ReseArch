@@ -1,0 +1,11 @@
+# api/stream/ — streaming su Apache (QNAP): niente compressione, niente buffer del proxy.
+# Equivalente del web.config della stessa cartella (IIS). _doc/arch-server-ai-spark.md §0.2
+# Da verificare sull'installazione Apache: con mod_fcgid può servire anche FcgidOutputBufferSize 0
+# nella configurazione del server (non impostabile da .htaccess).
+<IfModule mod_env.c>
+  SetEnv no-gzip 1
+</IfModule>
+<IfModule mod_headers.c>
+  Header set X-Accel-Buffering "no"
+  Header unset Content-Encoding
+</IfModule>

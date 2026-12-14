@@ -1,0 +1,12 @@
+{
+  "name": "spark",
+  "token": "METTI_QUI_IL_TOKEN_IN_CHIARO",
+  "research_url": "https://www.rappresentazione.net/CARTELLA_DI_RESEARCH",
+  "ollama": "http://127.0.0.1:11434",
+  "comfyui": "",
+  "gpu_exclusive": true,
+  "classes": ["realtime", "batch"],
+  "kinds": ["chat", "generate", "embed"],
+  "slots": 2,
+  "models_allow": []
+}

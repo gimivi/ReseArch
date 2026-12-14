@@ -448,6 +448,7 @@ async function _injectTestContext(graph, targetBodyEl, targetApp) {
         TML: '__TML_STATE__',
         IFC: '__IFC_RENDER_STATE__',
         OLY: '__OLY_STATE__',
+        PSG: '__PSG_RENDER_STATE__',
     };
     const key = APP_STATE_KEYS[targetApp];
     if (!key) {
@@ -596,6 +597,17 @@ async function _injectTestContext(graph, targetBodyEl, targetApp) {
             registerOLYFlowNodes();
         } catch (e) {
             console.warn('[FLE] Registrazione nodi OLY:', e);
+        }
+    } else if (targetApp === 'PSG') {
+        // Stessa forma di _appContext del caricamento reale (PSG-flow-runner.mjs); getter vivi.
+        const { buildPSGAppContext } = await import('./PSG_sub_modules/PSG-flow-runner.mjs');
+        graph._appContext = Object.assign(Object.create(buildPSGAppContext(st, st.object)), { signal: baseSignal });
+        modId = st.models?.[st.rowIdx ?? 0]?.mod_id ?? null;
+        try {
+            const { registerPSGFlowNodes } = await import('./PSG_sub_modules/PSG-flow-nodes.mjs');
+            registerPSGFlowNodes();
+        } catch (e) {
+            console.warn('[FLE] Registrazione nodi PSG:', e);
         }
     } else if (targetApp === 'TML') {
         // Stessa forma di _appContext del caricamento reale (TML-flow-runner.mjs).
@@ -1040,7 +1052,11 @@ export default {
                 // da _captureViewIntoGraph prima del salvataggio) — se il
                 // grafo è stato salvato prima di questo fix, extra.view non
                 // c'è: resta la vista di default (scale 1, offset 0,0).
-                _restoreViewFromGraph({ graph, lgCanvas });
+                // (2026-12-14) Senza vista salvata — flow mai salvati dall'editor, per esempio creati da un
+                // assistente via MCP — si inquadrano tutti i nodi, dopo l'impaginazione del pannello.
+                if (!_restoreViewFromGraph({ graph, lgCanvas })) {
+                    requestAnimationFrame(() => requestAnimationFrame(() => fitAllNodes(lgCanvas, graph, canvas)));
+                }
 
                 cmdUI?.show({
                     status: t('app.fle.load.loaded', { n: savedSpec.nodes.length }),

@@ -299,3 +299,20 @@ Formato di una voce:
   schermate controllate, pagina con il solo LiteGraph.
 - Nota: trascinare un widget numerico non ne cambia il valore, qui come in tutti i nodi (nell'originale la
   riga che calcola `e.deltaX` in `adjustMouseEvent` è commentata).
+
+## 17 — Incolla tollerante agli a capo del terminale  (versione 0.7.18-research.17, 2026-12-13)
+- File / funzione: `litegraph.js` — `LiteGraph.researchParseNodesText` (patch 5).
+- Problema: un JSON di nodi copiato da un terminale o da una chat (per esempio quello preparato da un assistente
+  con lo strumento MCP `flow_clipboard`, `_doc/arch-mcp.md` §16) contiene gli a capo dell'impaginazione, anche
+  dentro le parole. `JSON.parse` fallisce e Ctrl+V incolla in silenzio l'ultima copia interna dell'editor.
+- Modifica: se la lettura fallisce si riprova una volta togliendo ogni a capo con il rientro che lo segue. Sicuro:
+  in un JSON valido un a capo vero sta solo fra gli elementi, mai dentro un testo (lì è scritto `\n`).
+
+## 18 — Avviso per un flow incollato che non si legge  (versione 0.7.18-research.18, 2026-12-13)
+- File / funzioni: `litegraph.js` — nuova `LiteGraph.researchLooksLikeNodes`; `LGraphCanvas.prototype.processPaste`
+  (patch 5).
+- Problema: se il testo negli appunti sembrava un flow ma non si leggeva (troncato, modificato a mano), Ctrl+V
+  incollava in silenzio l'ultima copia interna dell'editor: nodi diversi da quelli attesi, senza spiegazione.
+- Modifica: testo che comincia con `{` e contiene la chiave `"nodes"` ma non è leggibile (anche dopo la patch 17)
+  → messaggio (finestra del browser e console, come la patch 8) e nessun incolla. Ogni altro testo: come prima.
+

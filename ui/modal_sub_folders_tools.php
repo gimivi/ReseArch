@@ -2,6 +2,8 @@
 //Controllo di Sessione
 declare(strict_types=1);
 
+// token personale (Bearer rat_…, scope write per i POST): sessione solo per questa richiesta — _doc/arch-mcp.md §20
+require_once __DIR__ . '/../api/auth.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

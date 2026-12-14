@@ -94,6 +94,7 @@
       <li><a href="#rh-sec-map"><i class="bi bi-layout-text-window" aria-hidden="true"></i>Com'è fatta</a></li>
       <li><a href="#rh-sec-fixed"><i class="bi bi-pin-angle" aria-hidden="true"></i>I comandi fissi</a></li>
       <li><a href="#rh-sec-loaded"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>Dopo l'apertura di un oggetto</a></li>
+      <li><a href="#rh-sec-dock"><i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>Colonna laterale e cellulare</a></li>
       <li><a href="#rh-sec-fle"><i class="bi bi-diagram-2" aria-hidden="true"></i>Personalizzare con i nodi</a></li>
       <li><a href="#rh-sec-behaviour"><i class="bi bi-arrows-angle-contract" aria-hidden="true"></i>Comparsa, spazio stretto, schede</a></li>
       <li><a href="#rh-sec-footer"><i class="bi bi-layout-text-sidebar-reverse" aria-hidden="true"></i>Il footer</a></li>
@@ -195,7 +196,10 @@
           <tr><td>Barra degli strumenti</td>
               <td>Solo pulsanti dell'App: ogni guida dell'App li descrive. I flow <strong>non</strong> possono aggiungerne.</td></tr>
           <tr><td>Menu destro</td>
-              <td>La prima voce è sempre <span class="rh-ui">Ricarica oggetto</span>, in tutte le App. Seguono i comandi dell'App e
+              <td>La prima voce è sempre <span class="rh-ui">Ricarica oggetto</span>, in tutte le App. Poi
+                  <span class="rh-ui">Colonna laterale affiancata</span> (solo nelle App con finestre a destra) e
+                  <span class="rh-ui">Cellulare come telecomando…</span> (tutte le App): vedi
+                  <a href="#rh-sec-dock">Colonna laterale e cellulare</a>. Dopo una linea, i comandi dell'App e
                   quelli aggiunti dai flow. Il pulsante resta l'icona <i class="bi bi-list" aria-hidden="true"></i>; l'etichetta scelta
                   dall'App (per esempio <em>Opzioni</em>) compare passandoci sopra con il mouse.</td></tr>
         </tbody>
@@ -206,6 +210,37 @@
        Nel pannello dell'editor dei flow non fa nulla, perché lì non c'è un oggetto del database.</p>
     <p class="rh-note">Alcune voci dei menu e della barra sono riservate a chi ha un livello più alto sul pannello
        (per esempio chi può modificare l'oggetto). Due persone che aprono lo stesso oggetto possono quindi vedere menu diversi.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-dock" aria-labelledby="rh-sec-dock-t">
+    <h3 id="rh-sec-dock-t"><i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>Colonna laterale e cellulare</h3>
+    <h4>Colonna laterale affiancata</h4>
+    <p>Le finestre di destra di alcune App (ricerca e annotazioni del PDF, finestre di 3D e IFC, finestre di OpenLayers,
+       filtri delle immagini OSD) di solito stanno <strong>sopra</strong> il documento e ne coprono una parte.
+       Si attiva dal <strong>menu destro dell'intestazione del pannello</strong> (l'icona ☰ a destra, in alto; non il tasto destro del mouse):
+       con <span class="rh-ui">Colonna laterale affiancata</span> il documento invece si
+       <strong>restringe</strong> e la colonna gli sta accanto: tutto il documento resta visibile a sinistra.
+       Il documento si restringe solo quando la colonna mostra almeno una finestra.</p>
+    <p>La voce ha il segno ✓ quando è attiva; un altro clic la toglie. La scelta vale per quel pannello ed è ricordata
+       quando salvi la configurazione della dashboard. Nelle App senza finestre a destra la voce non c'è.</p>
+    <h4>Cellulare come telecomando</h4>
+    <p>Nel menu destro dell'intestazione del pannello (icona ☰ a destra), <span class="rh-ui">Cellulare come telecomando…</span> apre una finestra con un <strong>QR code</strong>.
+       Inquadralo con la fotocamera del cellulare: si apre ReseArch, entri con <strong>lo stesso account</strong> del computer
+       e tocchi <span class="rh-ui">Collega e attiva i sensori</span>.</p>
+    <ul>
+      <li>Il codice vale 5 minuti e una volta sola; se scade, <span class="rh-ui">Nuovo codice</span>.</li>
+      <li>Cellulare e computer devono essere sulla <strong>stessa rete Wi-Fi</strong>. Alcune reti (per esempio eduroam)
+          impediscono ai dispositivi di parlarsi: usa l'hotspot del telefono.</li>
+      <li>Sul cellulare ci sono le schede <span class="rh-ui">Muovi</span>, <span class="rh-ui">Puntatore</span> e
+          <span class="rh-ui">Menu</span> (le voci dei menu del pannello), più i tasti <strong>F1–F4</strong>, che da soli
+          non fanno nulla: li usa il flow del pannello con il nodo <code>ReseArch/Remote/Button</code> (vedi <a href="#rh-sec-fle">Personalizzare con i nodi</a>).</li>
+      <li>Movimento e puntatore per ora ci sono solo nell'App 3D (TJS): vedi la sua guida dell'interfaccia.
+          Nelle altre App restano la scheda Menu e i tasti F1–F4.</li>
+      <li>Il collegamento appartiene alla pagina: se chiudi il pannello o cambi configurazione, il cellulare resta collegato
+          e ti fa scegliere un altro pannello. Anche dopo un ricaricamento della pagina si ricollega da solo, senza nuovo QR code.
+          Più cellulari: uno per pannello.</li>
+      <li>Dalla stessa voce di menu, a collegamento fatto, vedi lo stato e puoi <span class="rh-ui">Scollega</span>re.</li>
+    </ul>
   </section>
 
   <section class="rh-sec" id="rh-sec-fle" aria-labelledby="rh-sec-fle-t">
@@ -239,6 +274,26 @@
          <em>etichetta: valore</em>. Collega all'ingresso <code>value</code> un numero o un testo
          (per esempio un conteggio o il nome della vista attiva). Il menu mostra l'ultimo valore arrivato sul filo,
          letto ogni volta che lo apri.</p>
+    </div>
+
+    <div class="rh-tpl">
+      <h4><code>ReseArch/Remote/Button</code> — Remote Button</h4>
+      <p>Dà un compito a uno dei tasti <strong>F1–F4</strong> del cellulare usato come telecomando del pannello
+         (menu di destra → <span class="rh-ui">Cellulare come telecomando…</span>). Funziona con tutte le App.
+         L'<code>label</code> compare sul tasto del cellulare al posto di «F1…»; i tasti senza nodo restano attenuati.</p>
+      <div class="rh-tablewrap">
+        <table>
+          <caption class="visually-hidden">Impostazioni e uscite del nodo Remote Button</caption>
+          <thead><tr><th scope="col">Impostazione o uscita</th><th scope="col">Effetto</th></tr></thead>
+          <tbody>
+            <tr><td><code>button</code></td><td>Quale tasto: F1, F2, F3 o F4.</td></tr>
+            <tr><td><code>label</code></td><td>Nome breve mostrato sul tasto (una o due parole). Vuoto = F1…F4.</td></tr>
+            <tr><td><code>pressed</code></td><td>Evento quando si preme il tasto.</td></tr>
+            <tr><td><code>released</code></td><td>Evento quando lo si lascia (anche se il cellulare si scollega): per azioni che durano finché è premuto.</td></tr>
+            <tr><td><code>down</code></td><td><code>true</code> mentre il tasto è premuto.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="rh-tpl">

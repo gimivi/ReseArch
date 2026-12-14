@@ -31,6 +31,19 @@ try {
     // tabella non ancora creata (sql/migration_sso_guests.sql): la sezione resta vuota
 }
 $ssoImpersonating = isset($_SESSION['impersonator']);
+
+// Token per programmi (server AI, _doc/arch-server-ai-spark.md §13): solo con l'abilitazione ai_server
+$aiTokens = false;
+try {
+    require_once __DIR__ . '/api/app_catalog.php';
+    require_once __DIR__ . '/api/ai_common.php';
+    $acCaps   = user_caps($pdo, $_SESSION['user']);
+    $mcpPerm  = user_has_perm($acCaps, 'mcp');   // assistenti esterni (MCP): token e applicazioni autorizzate
+    $aiTokens = (ai_cfg() !== null && user_has_perm($acCaps, 'ai_server')) || $mcpPerm;
+} catch (Throwable $e) {
+    $aiTokens = false;
+    $mcpPerm = false;
+}
 $ssoMsg = ($_GET['sso'] ?? '') === 'linked' ? 'linked' : '';
 $ssoErr = preg_replace('/[^a-z_]/', '', (string)($_GET['sso_error'] ?? ''));
 $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.err.$ssoErr"
@@ -166,11 +179,200 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
       </section>
       <?php endif; ?>
 
+      <?php if ($aiTokens): ?>
+      <!-- Token per programmi che usano il server AI (es. lettore.py) -->
+      <section class="border-top pt-3 mt-4" aria-labelledby="aiTokTitle">
+        <h2 class="h6" id="aiTokTitle"><?= te('account.ai_tokens.title') ?></h2>
+        <p class="small text-secondary"><?= te('account.ai_tokens.intro') ?></p>
+        <?php if ($ssoImpersonating): ?>
+          <div class="alert alert-warning py-2" role="note"><?= te('ai.err.token_impersonating') ?></div>
+        <?php else: ?>
+          <ul class="list-group mb-2" id="aiTokList"></ul>
+          <form id="aiTokForm" class="d-flex gap-2" autocomplete="off">
+            <label for="aiTokName" class="visually-hidden"><?= te('account.ai_tokens.name') ?></label>
+            <input id="aiTokName" class="form-control form-control-sm" maxlength="100"
+                   placeholder="<?= te('account.ai_tokens.name_placeholder') ?>">
+            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><?= te('account.ai_tokens.create') ?></button>
+          </form>
+          <?php if ($mcpPerm): ?>
+          <div class="form-check mt-1">
+            <input class="form-check-input" type="checkbox" id="aiTokMcp">
+            <label class="form-check-label small" for="aiTokMcp"><?= te('account.ai_tokens.mcp') ?></label>
+          </div>
+          <div class="form-check mt-1 ms-4">
+            <input class="form-check-input" type="checkbox" id="aiTokWrite" disabled>
+            <label class="form-check-label small" for="aiTokWrite"><?= te('account.ai_tokens.write') ?></label>
+          </div>
+          <?php endif; ?>
+          <div class="d-flex align-items-center gap-2 mt-1">
+            <label for="aiTokDays" class="small text-nowrap"><?= te('account.ai_tokens.days') ?></label>
+            <select id="aiTokDays" class="form-select form-select-sm w-auto">
+              <option value="30"><?= te('account.ai_tokens.days_30') ?></option>
+              <option value="90" selected><?= te('account.ai_tokens.days_90') ?></option>
+              <option value="180"><?= te('account.ai_tokens.days_180') ?></option>
+              <option value="365"><?= te('account.ai_tokens.days_365') ?></option>
+              <option value="0"><?= te('account.ai_tokens.days_none') ?></option>
+            </select>
+          </div>
+          <div id="aiTokNew" class="alert alert-success mt-2 d-none" role="status">
+            <div class="small mb-1"><?= te('account.ai_tokens.copy_now') ?></div>
+            <code id="aiTokValue" class="d-block text-break user-select-all"></code>
+            <button type="button" id="aiTokCopy" class="btn btn-sm btn-success mt-2"><?= te('account.ai_tokens.copy') ?></button>
+          </div>
+          <div id="aiTokStatus" class="small mt-1" role="status" aria-live="polite"></div>
+        <?php endif; ?>
+      </section>
+      <?php if ($mcpPerm && !$ssoImpersonating): ?>
+      <!-- Assistenti AI esterni autorizzati con OAuth (claude.ai, ChatGPT, Gemini…): _doc/arch-mcp.md §5.3 -->
+      <section class="border-top pt-3 mt-4" aria-labelledby="oauthTitle">
+        <h2 class="h6" id="oauthTitle"><?= te('account.oauth.title') ?></h2>
+        <p class="small text-secondary"><?= te('account.oauth.intro') ?></p>
+        <ul class="list-group mb-2" id="oauthList"></ul>
+        <div id="oauthStatus" class="small mt-1" role="status" aria-live="polite"></div>
+      </section>
+      <?php endif; ?>
+      <?php endif; ?>
+
     </div>
   </div>
 </div>
 </main>
 <?php require __DIR__ . '/partials/a11y_footer.php'; ?>
+
+<?php if ($mcpPerm && !$ssoImpersonating): ?>
+<script>
+  // Applicazioni autorizzate (api/oauth.php grants / grant_revoke)
+  (() => {
+    const list = document.getElementById('oauthList'), st = document.getElementById('oauthStatus');
+    const fail = (e) => { st.className = 'small mt-1 text-danger'; st.textContent = e.message || String(e); };
+    const call = async (action, body) => {
+      const r = await fetch('api/oauth.php?action=' + action, body
+        ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        : { credentials: 'same-origin', cache: 'no-store' });
+      const j = await r.json().catch(() => null);
+      if (!j?.success) throw new Error(j?.error || t('errors.server_status', { status: r.status }));
+      return j.data;
+    };
+    async function load() {
+      const rows = await call('grants');
+      list.replaceChildren();
+      if (!rows.length) {
+        const li = document.createElement('li');
+        li.className = 'list-group-item small text-secondary';
+        li.textContent = t('account.oauth.none');
+        list.appendChild(li);
+      }
+      for (const r of rows) {
+        const li = document.createElement('li');
+        li.className = 'list-group-item d-flex align-items-center gap-2';
+        const info = document.createElement('span');
+        info.className = 'small flex-grow-1';
+        info.textContent = t('account.oauth.row', {
+          client: r.client_name, provider: r.provider,
+          scopes: t(/\bwrite\b/.test(r.scopes) ? 'oauth.scope_write_short' : 'oauth.scope_read_short'),
+          expires: (r.expires_at || '').slice(0, 16), used: r.last_used_at ? r.last_used_at.slice(0, 16) : '—' });
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm btn-outline-danger';
+        b.textContent = t('account.ai_tokens.revoke');
+        b.addEventListener('click', async () => {
+          if (!confirm(t('account.oauth.confirm_revoke', { client: r.client_name }))) return;
+          try { await call('grant_revoke', { grant_id: r.grant_id }); await load(); } catch (e) { fail(e); }
+        });
+        li.append(info, b);
+        list.appendChild(li);
+      }
+    }
+    load().catch(fail);
+  })();
+</script>
+<?php endif; ?>
+
+<?php if ($aiTokens && !$ssoImpersonating): ?>
+<script>
+  // Token per programmi (api/ai_tokens.php): elenco, crea (mostrato una volta), revoca
+  (() => {
+    const list = document.getElementById('aiTokList'), st = document.getElementById('aiTokStatus');
+    const api = async (action, body) => {
+      const r = await fetch('api/ai_tokens.php?action=' + action, body
+        ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        : { credentials: 'same-origin', cache: 'no-store' });
+      const j = await r.json().catch(() => null);
+      if (!j?.success) throw new Error(j?.error || t('errors.server_status', { status: r.status }));
+      return j.data;
+    };
+    const fail = (e) => { st.className = 'small mt-1 text-danger'; st.textContent = e.message || String(e); };
+    async function load() {
+      const rows = await api('list');
+      list.replaceChildren();
+      if (!rows.length) {
+        const li = document.createElement('li');
+        li.className = 'list-group-item small text-secondary';
+        li.textContent = t('account.ai_tokens.none');
+        list.appendChild(li);
+      }
+      for (const r of rows) {
+        const li = document.createElement('li');
+        li.className = 'list-group-item d-flex align-items-center gap-2';
+        const info = document.createElement('span');
+        info.className = 'small flex-grow-1';
+        info.textContent = `${r.name} (…${r.hint}) — ` + t('account.ai_tokens.used', { date: r.last_used_at ? r.last_used_at.slice(0, 16) : '—' })
+          + ' · ' + (r.expired ? t('account.ai_tokens.expired', { date: r.expires_at.slice(0, 10) })
+                   : r.expires_at ? t('account.ai_tokens.expires', { date: r.expires_at.slice(0, 10) })
+                   : t('account.ai_tokens.no_expiry'));
+        if (r.expired) info.classList.add('text-danger');
+        if (/\bread\b/.test(r.scopes || '')) {
+          const bd = document.createElement('span');
+          const wr = /\bwrite\b/.test(r.scopes || '');
+          bd.className = 'badge ms-2 ' + (wr ? 'text-bg-warning' : 'text-bg-secondary');
+          bd.textContent = t(wr ? 'account.ai_tokens.write_badge' : 'account.ai_tokens.mcp_badge');
+          info.appendChild(bd);
+        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm btn-outline-danger';
+        b.textContent = t('account.ai_tokens.revoke');
+        b.addEventListener('click', async () => {
+          if (!confirm(t('account.ai_tokens.confirm_revoke', { name: r.name }))) return;
+          try { await api('revoke', { token_id: r.token_id }); await load(); } catch (e) { fail(e); }
+        });
+        li.append(info, b);
+        list.appendChild(li);
+      }
+    }
+    document.getElementById('aiTokForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const inp = document.getElementById('aiTokName'), name = inp.value.trim();
+      if (!name) { inp.focus(); return; }
+      try {
+        const mcp = !!document.getElementById('aiTokMcp')?.checked;
+        const write = mcp && !!document.getElementById('aiTokWrite')?.checked;
+        const days = parseInt(document.getElementById('aiTokDays').value, 10);
+        const d = await api('create', { name, mcp, write, days });
+        inp.value = '';
+        document.getElementById('aiTokValue').textContent = d.token;
+        document.getElementById('aiTokNew').classList.remove('d-none');
+        st.textContent = '';
+        await load();
+      } catch (e) { fail(e); }
+    });
+    // la scrittura ha senso solo per gli assistenti (MCP)
+    document.getElementById('aiTokMcp')?.addEventListener('change', (ev) => {
+      const w = document.getElementById('aiTokWrite');
+      w.disabled = !ev.target.checked;
+      if (!ev.target.checked) w.checked = false;
+    });
+    document.getElementById('aiTokCopy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('aiTokValue').textContent);
+        st.className = 'small mt-1 text-success';
+        st.textContent = t('account.ai_tokens.copied');
+      } catch (e) { fail(e); }
+    });
+    load().catch(fail);
+  })();
+</script>
+<?php endif; ?>
 
 <script>
   // Scollega un account esterno (api/sso_identities.php), poi ricarica la pagina

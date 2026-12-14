@@ -74,7 +74,7 @@ export function TJS_createAudio({ onChange = null } = {}) {
     if (p?.then) {
       p.then(() => {
         if (disposed) { el.pause(); return; }
-        blocked = false; errorsInRow = 0; ramp(opts.volume, opts.fadeIn);
+        blocked = false; errorsInRow = 0; ramp(opts.volume * duckK, opts.fadeIn);
         for (const other of LIVE) if (other !== self) other._yield();   // sottofondo unico
         emit();
       })
@@ -166,8 +166,15 @@ export function TJS_createAudio({ onChange = null } = {}) {
 
   function setVolume(v, seconds = 1) {
     opts.volume = clamp01(Number(v));
-    if (!el.paused) ramp(opts.volume, seconds);
+    if (!el.paused) ramp(opts.volume * duckK, seconds);
     emit();
+  }
+
+  /** Abbassa temporaneamente la musica (es. mentre parla una voce): k 0…1, 1 = volume pieno. */
+  let duckK = 1;
+  function duck(k = 1, seconds = 0.4) {
+    duckK = clamp01(Number(k));
+    if (!el.paused) ramp(opts.volume * duckK, seconds);
   }
 
   /** Gesto dell'utente: riprende la riproduzione rimasta in attesa. */
@@ -214,7 +221,7 @@ export function TJS_createAudio({ onChange = null } = {}) {
   }
 
   self = {
-    setPlaylist, setStream, play, pause, toggle, next, setVolume, unlock, setEnabled, dispose, status, _yield,
+    setPlaylist, setStream, play, pause, toggle, next, setVolume, duck, unlock, setEnabled, dispose, status, _yield,
     get enabled() { return enabled; },
     /** acceso e non ceduto a un altro pannello: è quello che il menu "Musica" mostra */
     get on() { return enabled && !yielded; },

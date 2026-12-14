@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 
+// token personale (Bearer rat_…, scope write per i POST): sessione solo per questa richiesta — _doc/arch-mcp.md §18
+require_once __DIR__ . '/../api/auth.php';
 if (session_status() === PHP_SESSION_NONE) {
   session_start();
 }

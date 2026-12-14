@@ -39,6 +39,8 @@
 declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 
+// token personale (Bearer rat_…, scope read): sessione solo per questa richiesta — _doc/arch-mcp.md §5.2
+require_once __DIR__ . '/auth.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -388,6 +390,28 @@ try {
             // Decodifica JSON
             if (is_string($row['dshp_cfg']) && $row['dshp_cfg'] !== '') {
                 $row['dshp_cfg'] = json_decode($row['dshp_cfg'], true) ?? null;
+            }
+            // Pannelli di oggetti che l'utente non vede (2026-12-13): nome e App si tolgono dall'elenco
+            // usato per lo schema (dshp_cfg.panels); l'albero tiene objectId (al caricamento il pannello
+            // resta vuoto: models_by_obj risponde «non visibile»). Stessa regola per browser e token.
+            $anyHidden = false;
+            if (is_array($row['dshp_cfg']) && is_array($row['dshp_cfg']['panels'] ?? null)) {
+                foreach ($row['dshp_cfg']['panels'] as &$pp) {
+                    if (!is_array($pp) || !isset($pp['obj_id'])) continue;
+                    if (!ra_can_see_object($pdo, $user, (int)$pp['obj_id'], $resPerm, $wpPerm)) {
+                        $pp['obj_name'] = '';
+                        $pp['app'] = '';
+                        $pp['hidden'] = true;
+                        $anyHidden = true;
+                    }
+                }
+                unset($pp);
+            }
+            // L'icona salvata è disegnata con nomi e colori di tutti i pannelli: a chi non li vede tutti
+            // non si manda; il browser ridisegna lo schema da dshp_cfg ripulito (app/dashboard_cfg.mjs)
+            if ($anyHidden) {
+                $row['dshp_ico'] = null;
+                $row['ico_redacted'] = true;
             }
             // Thumbnail: converti BLOB → data URL base64
             if ($row['dshp_ico'] !== null) {

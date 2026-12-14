@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReseArch AI Tools</title>
+<style>
+  :root { --verde:#0b6e4f; --testo:#1b1b1b; --tenue:#595959; --bordo:#d0d0d0; }
+  body { font:16px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--testo); max-width:62rem; margin:0 auto; padding:1rem 1.25rem 3rem; }
+  h1 { font-size:1.4rem; margin:.5rem 0 0; } h2 { font-size:1.1rem; margin:2rem 0 .5rem; border-bottom:2px solid var(--verde); padding-bottom:.2rem; }
+  .tenue { color:var(--tenue); font-size:.9rem; }
+  table { border-collapse:collapse; width:100%; } th, td { text-align:left; vertical-align:top; border-bottom:1px solid var(--bordo); padding:.45rem .4rem; }
+  button { font:inherit; padding:.3rem .8rem; border:1px solid var(--verde); background:#fff; color:var(--verde); border-radius:.3rem; cursor:pointer; margin:.1rem 0; }
+  button.primario { background:var(--verde); color:#fff; } button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:3px solid #1f6feb; outline-offset:2px; }
+  label { display:block; font-weight:600; margin-top:.8rem; } input[type=text], input[type=password], input[type=url], input[type=number] { font:inherit; width:100%; max-width:34rem; padding:.3rem .5rem; border:1px solid #8a8a8a; border-radius:.3rem; box-sizing:border-box; }
+  .riga { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; } .riga label { font-weight:400; margin:0; display:inline; }
+  pre { background:#f4f4f4; padding:.6rem; border-radius:.3rem; max-height:18rem; overflow:auto; font-size:.8rem; white-space:pre-wrap; }
+  .avviso { background:#fff4e5; border-left:4px solid #b45309; padding:.6rem .8rem; margin:.8rem 0; }
+  .errore { background:#fde8e8; border-left:4px solid #b91c1c; padding:.6rem .8rem; margin:.8rem 0; }
+  .stato { font-weight:600; } .on { color:var(--verde); } .off { color:#8a1c1c; }
+  nav { margin:.8rem 0 0; } nav a { margin-right:1.2rem; color:var(--verde); font-weight:600; }
+  /* fascia come l'intestazione della WebApp, ma dentro la colonna: non si confonde con la WebApp */
+  .fascia { display:flex; align-items:center; gap:.9rem; background:#1e1e1e; color:#fff; padding:.4rem 1rem; height:60px; box-sizing:border-box; }
+  .fascia img { width:48px; height:48px; } .fascia h1 { margin:0 0 0 30px; font-size:1.25rem; font-weight:400; color:#fff; }
+  .fascia .ver { color:#d0d0d0; font-size:.85rem; font-weight:400; margin-left:.4rem; }
+  td.ver { font-size:.9rem; white-space:nowrap; }
+  .tok { display:flex; gap:.4rem; align-items:center; max-width:34rem; }
+  .tok input:disabled { background:#d7f0e4; border-color:var(--verde); color:#0b4d38; font-weight:600; }
+  .tok .togli { border-color:#8a1c1c; color:#8a1c1c; padding:.25rem .6rem; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <div class="fascia">
+    <img src="" id="logo" alt="ReseArch">
+    <h1>AI Tools <span class="ver" id="versione"></span></h1>
+  </div>
+  <nav aria-label="Sezioni"><a href="#pacchetti">Pacchetti</a><a href="#worker">Worker</a><a href="#comfyui">ComfyUI</a><a href="#impostazioni">Impostazioni</a><a href="#registro">Registro</a></nav>
+</header>
+<main>
+  <div id="messaggio" role="status" aria-live="polite"></div>
+
+  <section aria-labelledby="h-pacchetti">
+    <h2 id="pacchetti"><span id="h-pacchetti">Pacchetti</span></h2>
+    <p class="tenue">Programmi offerti dalla piattaforma (menu AI tools). Installando o aggiornando, i file del pacchetto vengono sostituiti; i file creati da te (per esempio <code>fonti.json</code>, la cartella <code>lavoro</code>) restano.</p>
+    <p><button type="button" id="b-catalogo">Controlla di nuovo il catalogo</button></p>
+    <table>
+      <caption class="tenue" style="text-align:left">Pacchetti disponibili e installati</caption>
+      <thead><tr><th scope="col">Nome</th><th scope="col">Installata</th><th scope="col">Disponibile</th><th scope="col">Azioni</th></tr></thead>
+      <tbody id="t-pacchetti"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="h-worker">
+    <h2 id="worker"><span id="h-worker">Worker</span></h2>
+    <p class="tenue">Il worker presta questa macchina (Ollama) al server AI della piattaforma. Acceso: la macchina prende lavori dalla coda; spento: no.</p>
+    <div id="w-task"></div>
+    <p>Stato: <span id="w-stato" class="stato"></span> <button type="button" id="b-worker"></button></p>
+    <details><summary>Ultime righe del registro del worker</summary><pre id="w-log"></pre>
+      <p><button type="button" data-az="svuota_registro" data-quale="worker">Svuota il registro del worker</button></p></details>
+  </section>
+
+  <section aria-labelledby="h-comfy">
+    <h2 id="comfyui"><span id="h-comfy">ComfyUI</span></h2>
+    <p class="tenue">Pacchetti installati nella cartella <code>custom_nodes</code> di ComfyUI su questo computer: <span id="c-dir"></span>. Dopo un'installazione o un aggiornamento riavviare ComfyUI.</p>
+    <h3 style="font-size:1rem" id="h-bridge">Ponte con ReseArch</h3>
+    <p class="tenue">Necessario per prestare ComfyUI alla piattaforma: i nodi ReseArch Input, Output e Publish.</p>
+    <table aria-labelledby="h-bridge">
+      <thead><tr><th scope="col">Nome</th><th scope="col">Installata</th><th scope="col">Disponibile</th><th scope="col">Azioni</th></tr></thead>
+      <tbody id="t-bridge"></tbody>
+    </table>
+    <h3 style="font-size:1rem;margin-top:1.2rem" id="h-nodi">Nodi per i flussi</h3>
+    <p class="tenue">Nodi personalizzati scritti per ReseArch, necessari solo ai flussi indicati. Quali servono a ogni flusso: sulla piattaforma, AI tools → Flussi ComfyUI → Requisiti.</p>
+    <table aria-labelledby="h-nodi">
+      <thead><tr><th scope="col">Nome</th><th scope="col">Installata</th><th scope="col">Disponibile</th><th scope="col">Azioni</th></tr></thead>
+      <tbody id="t-nodi"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="h-imp">
+    <h2 id="impostazioni"><span id="h-imp">Impostazioni</span></h2>
+    <form id="f-imp" autocomplete="off">
+      <label for="i-url">Indirizzo della piattaforma</label>
+      <input type="url" id="i-url" placeholder="https://www.rappresentazione.net/CARTELLA_DI_RESEARCH" aria-describedby="d-url">
+      <div class="tenue" id="d-url">La cartella che contiene dashboard.php, senza / finale.</div>
+
+      <label for="i-token">Token personale</label>
+      <div class="tok"><input type="password" id="i-token" aria-describedby="d-token s-token">
+        <button type="button" class="togli" data-togli="token" hidden aria-label="Togli il token personale">×</button></div>
+      <div class="tenue" id="d-token">Dalla piattaforma: Profilo utente → Token per programmi.</div><div id="s-token" class="tenue"></div>
+
+      <h3 style="font-size:1rem;margin-top:1.5rem">Macchina (worker)</h3>
+      <label for="i-wnome">Nome della macchina</label>
+      <input type="text" id="i-wnome" aria-describedby="d-wnome">
+      <div class="tenue" id="d-wnome">Dato dall'amministratore della piattaforma, identico a quello scritto sul server.</div>
+      <label for="i-wtoken">Token della macchina</label>
+      <div class="tok"><input type="password" id="i-wtoken" aria-describedby="d-wtoken s-wtoken">
+        <button type="button" class="togli" data-togli="worker_token" hidden aria-label="Togli il token della macchina">×</button></div>
+      <div class="tenue" id="d-wtoken">Dato dall'amministratore (la prima delle due righe).</div><div id="s-wtoken" class="tenue"></div>
+      <fieldset style="border:0;padding:0;margin-top:.8rem"><legend style="font-weight:600">Programmi offerti</legend>
+        <div class="riga"><input type="checkbox" id="i-ollama"><label for="i-ollama">Ollama (modelli linguistici)</label>
+        <input type="checkbox" id="i-comfy"><label for="i-comfy">ComfyUI (flussi forniti da ReseArch)</label></div>
+      </fieldset>
+      <label for="i-comfyurl">Indirizzo di ComfyUI su questo computer</label>
+      <input type="text" id="i-comfyurl" style="max-width:20rem" aria-describedby="d-comfyurl">
+      <div class="tenue" id="d-comfyurl">Di solito http://127.0.0.1:8188. Serve il ponte research_bridge in ComfyUI (sezione ComfyUI). Con tutti e due, un lavoro alla volta sulla scheda: la memoria si libera passando da uno all'altro.</div>
+      <label for="i-comfydir">Cartella di ComfyUI</label>
+      <input type="text" id="i-comfydir" placeholder="C:\AI\ComfyUI_windows_portable\ComfyUI" aria-describedby="d-comfydir">
+      <div class="tenue" id="d-comfydir">Quella che contiene main.py e custom_nodes: qui il gestore installa il ponte e i nodi per i flussi. Vuota = non usata.</div>
+      <fieldset style="border:0;padding:0;margin-top:.8rem"><legend style="font-weight:600">Classi di lavoro</legend>
+        <div class="riga"><input type="checkbox" id="i-batch"><label for="i-batch">batch (lavori lunghi)</label>
+        <input type="checkbox" id="i-realtime"><label for="i-realtime">realtime (Assistente, chat)</label></div>
+      </fieldset>
+      <label for="i-slots">Lavori insieme</label>
+      <input type="number" id="i-slots" min="1" max="8" style="max-width:6rem">
+      <label for="i-modelli">Modelli offerti</label>
+      <input type="text" id="i-modelli" aria-describedby="d-modelli">
+      <div class="tenue" id="d-modelli">Separati da virgola; vuoto = tutti i modelli di Ollama.</div>
+
+      <div class="riga" style="margin-top:1rem"><input type="checkbox" id="i-avvio"><label for="i-avvio">Avvia ReseArch Tools all'accesso a Windows</label></div>
+      <p><button type="submit" class="primario">Salva</button></p>
+    </form>
+    <p class="tenue">I token sono cifrati sul disco con la protezione di Windows legata al tuo utente: copiati su un'altra macchina non si leggono. Un token inserito non si rilegge: con × si toglie e se ne può inserire un altro.</p>
+  </section>
+
+  <section aria-labelledby="h-reg">
+    <h2 id="registro"><span id="h-reg">Registro</span></h2>
+    <p><button type="button" id="b-cartella">Apri la cartella dei dati</button>
+      <button type="button" data-az="svuota_registro" data-quale="gestore">Svuota il registro</button></p>
+    <pre id="g-log"></pre>
+  </section>
+</main>
+
+<script>
+const K = new URLSearchParams(location.search).get('k');
+const $ = (id) => document.getElementById(id);
+document.getElementById('logo').src = '/logo.png?k=' + encodeURIComponent(K);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ultimo = null, occupato = false, formToccato = false;
+
+function messaggio(testo, errore) {
+  $('messaggio').innerHTML = testo ? `<div class="${errore ? 'errore' : 'avviso'}">${esc(testo)}</div>` : '';
+}
+
+async function azione(nome, dati = {}) {
+  occupato = true; disegna();
+  try {
+    const r = await fetch(`/${nome}?k=${encodeURIComponent(K)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dati) });
+    const j = await r.json();
+    if (!j.ok) messaggio(j.errore, true); else messaggio('');
+    return j.ok;
+  } catch (e) { messaggio('Gestore non raggiungibile: ' + e.message, true); return false; }
+  finally { occupato = false; await aggiorna(); }
+}
+
+function disegna() {
+  const s = ultimo; if (!s) return;
+  $('versione').textContent = 'versione ' + s.versione;
+  if (s.lavoro) messaggio(s.lavoro);
+  const riga = (p) => {
+    const nuovo = p.installata && p.version && p.installata !== p.version;
+    const b = [];
+    if (p.id === 'ReseArchTools') {
+      if (p.version && p.version !== s.versione) b.push(`<span>Nuova versione: scaricala dalla piattaforma (AI tools) ed estraila sopra questa cartella.</span>`);
+    } else if (p.version) {
+      const senza = p.target === 'comfyui' && !s.imp.comfy_dir;
+      b.push(`<button type="button" data-az="installa" data-id="${esc(p.id)}" ${occupato || senza ? 'disabled' : ''}${senza ? ' title="Indicare prima la cartella di ComfyUI"' : ''} class="${nuovo || !p.installata ? 'primario' : ''}">${p.installata ? (nuovo ? 'Aggiorna' : 'Reinstalla') : 'Installa'}</button>`);
+    }
+    if (p.installata) b.push(`<button type="button" data-az="apri" data-id="${esc(p.id)}">Apri cartella</button>`);
+    if (p.terminale) b.push(`<button type="button" data-az="terminale" data-id="${esc(p.id)}">Terminale</button>`);
+    const flussi = (p.flows || []).length ? `<div class="tenue" style="font-weight:400">Flussi: ${p.flows.map(esc).join(', ')}</div>` : '';
+    return `<tr><th scope="row">${esc(p.name)}<div class="tenue" style="font-weight:400">${esc(p.description)}</div>${flussi}</th>
+      <td class="ver">${esc(p.id === 'ReseArchTools' ? s.versione : (p.installata || '—'))}</td>
+      <td class="ver">${esc(p.version || '—')}${nuovo ? ' <strong>(nuova)</strong>' : ''}</td><td>${b.join(' ')}</td></tr>`;
+  };
+  const vuota = (t) => `<tr><td colspan="4">${s.errore_catalogo ? '' : t}</td></tr>`;
+  const normali = s.pacchetti.filter(p => p.target !== 'comfyui');
+  $('t-pacchetti').innerHTML = normali.map(riga).join('') || vuota('Nessun pacchetto.');
+  $('t-bridge').innerHTML = s.pacchetti.filter(p => p.target === 'comfyui' && p.role === 'bridge').map(riga).join('') || vuota('Nessuno.');
+  $('t-nodi').innerHTML = s.pacchetti.filter(p => p.target === 'comfyui' && p.role !== 'bridge').map(riga).join('') || vuota('Nessuno.');
+  $('c-dir').innerHTML = s.imp.comfy_dir ? `<code>${esc(s.imp.comfy_dir)}</code>` : '<strong>cartella non indicata</strong> (Impostazioni, Macchina)';
+  if (s.errore_catalogo && !s.lavoro) messaggio('Catalogo non disponibile: ' + s.errore_catalogo, true);
+
+  $('w-stato').textContent = s.worker_attivo ? 'acceso' : 'spento';
+  $('w-stato').className = 'stato ' + (s.worker_attivo ? 'on' : 'off');
+  $('b-worker').textContent = s.worker_attivo ? 'Spegni' : 'Accendi';
+  $('b-worker').disabled = occupato;
+  $('w-task').innerHTML = s.task_vecchio
+    ? `<div class="avviso">Su questa macchina c'è ancora l'attività pianificata «ReseArch AI worker» (installazione a mano della guida): con il gestore partirebbero due worker. <button type="button" data-az="togli_task">Togli l'attività</button></div>` : '';
+  $('w-log').textContent = s.log_worker || '(vuoto)';
+  $('g-log').textContent = s.log || '(vuoto)';
+
+  if (!formToccato) {
+    const i = s.imp;
+    $('i-url').value = i.url; $('i-wnome').value = i.worker_nome;
+    $('i-batch').checked = i.worker_classi.includes('batch'); $('i-realtime').checked = i.worker_classi.includes('realtime');
+    $('i-slots').value = i.worker_slots; $('i-modelli').value = (i.worker_modelli || []).join(', ');
+    $('i-avvio').checked = i.avvio_windows;
+    $('i-ollama').checked = i.worker_ollama; $('i-comfy').checked = i.worker_comfy; $('i-comfyurl').value = i.worker_comfy_url;
+    $('i-comfydir').value = i.comfy_dir || '';
+  }
+  for (const [id, chiave, nota] of [['i-token', 'token', 's-token'], ['i-wtoken', 'worker_token', 's-wtoken']]) {
+    const c = $(id), dentro = !!s.imp[chiave];
+    c.disabled = dentro;
+    if (dentro) c.value = '';
+    c.placeholder = dentro ? '✓ Token inserito' : '';
+    document.querySelector(`[data-togli="${chiave}"]`).hidden = !dentro;
+    $(nota).textContent = dentro ? 'Token inserito e cifrato.' : 'Non ancora inserito.';
+  }
+}
+
+async function aggiorna() {
+  try { ultimo = await (await fetch(`/stato?k=${encodeURIComponent(K)}`)).json(); disegna(); }
+  catch { messaggio('Gestore non raggiungibile: forse è stato chiuso (icona vicino all’orologio).', true); }
+}
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('button[data-togli]');
+  if (t) {
+    const quale = t.dataset.togli === 'token' ? 'il token personale' : 'il token della macchina (il worker si spegne)';
+    if (!confirm(`Togliere ${quale}?`)) return;
+    if (await azione('impostazioni', { [t.dataset.togli + '_togli']: true })) {
+      messaggio('Token tolto: ora se ne può inserire un altro.');
+      $(t.dataset.togli === 'token' ? 'i-token' : 'i-wtoken').focus();
+    }
+    return;
+  }
+  const b = ev.target.closest('button[data-az]'); if (!b) return;
+  if (b.dataset.az === 'svuota_registro' && !confirm('Svuotare il registro?')) return;
+  const ok = await azione(b.dataset.az, b.dataset.id ? { id: b.dataset.id } : (b.dataset.quale ? { quale: b.dataset.quale } : {}));
+  const pk = ultimo?.pacchetti.find(p => p.id === b.dataset.id);
+  if (ok && b.dataset.az === 'installa' && pk?.target === 'comfyui') messaggio(`${pk.name} installato in ComfyUI: riavviare ComfyUI per caricare i nodi.`);
+});
+$('b-catalogo').onclick = () => azione('catalogo');
+$('b-worker').onclick = () => azione('worker', { attivo: !ultimo?.worker_attivo });
+$('b-cartella').onclick = () => azione('apri', {});
+$('f-imp').addEventListener('input', () => { formToccato = true; });
+$('f-imp').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const classi = [$('i-batch').checked && 'batch', $('i-realtime').checked && 'realtime'].filter(Boolean);
+  const ok = await azione('impostazioni', {
+    url: $('i-url').value, token: $('i-token').value, worker_nome: $('i-wnome').value, worker_token: $('i-wtoken').value,
+    worker_classi: classi, worker_slots: $('i-slots').value, worker_modelli: $('i-modelli').value, avvio_windows: $('i-avvio').checked,
+    worker_ollama: $('i-ollama').checked, worker_comfy: $('i-comfy').checked, worker_comfy_url: $('i-comfyurl').value, comfy_dir: $('i-comfydir').value });
+  if (ok) { $('i-token').value = ''; $('i-wtoken').value = ''; formToccato = false; messaggio('Impostazioni salvate.'); await aggiorna(); }
+};
+aggiorna();
+setInterval(aggiorna, 3000);
+</script>
+</body>
+</html>

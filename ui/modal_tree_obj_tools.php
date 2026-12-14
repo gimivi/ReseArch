@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 
+// token personale (Bearer rat_…, scope read): sessione solo per questa richiesta — _doc/arch-mcp.md §5.2
+require_once __DIR__ . '/../api/auth.php';
 if (session_status() === PHP_SESSION_NONE) {
   session_start();
 }
@@ -382,10 +384,11 @@ if ($action === 'models_by_obj') {
     ];
   }
 
-  // flow embedded collegati all'oggetto (flow_type='object') — vedi
-  // api/flows_tool.php e sql/migration_flows.sql. Stesso filtro di
-  // visibilità di modelli/oggetti (flow_show), autore da flows.author_id
-  // direttamente (niente tabella authors_flows collegata per ora).
+  // flow embedded collegati all'oggetto (flow_type='object') — vedi api/flows_tool.php.
+  // (2026-12-13, _doc/arch-mcp.md §15) L'ESECUZIONE segue la visibilità dell'oggetto: qui si
+  // elencano TUTTI i flow che girano con la pagina. Quelli che l'utente non vede secondo
+  // flow_show arrivano solo con id, nome e ruolo (known = false): il dialogo dice che girano
+  // con la pagina, senza descrizione; il sorgente lo decide flows_tool.php load (flow_edit).
   $st = $pdo->prepare("
     SELECT f.flow_id, f.flow_name, f.flow_description, f.flow_show, f.flow_role, f.author_id, f.updated_at
     FROM object_flows_connections ofc
@@ -400,16 +403,15 @@ if ($action === 'models_by_obj') {
   foreach ($flowRows as $r) {
     $flow_show = (int)($r['flow_show'] ?? 4);
     $isAuthor  = $isAdmin ? true : ((int)($r['author_id'] ?? 0) === $user_id && $user_id > 0);
-    if (!is_visible_by_show($flow_show, $isAdmin, $user_id, $user_type, $wp_perm, $res_perm, $isAuthor, true)) {
-      continue;
-    }
+    $known = is_visible_by_show($flow_show, $isAdmin, $user_id, $user_type, $wp_perm, $res_perm, $isAuthor, true);
     $flows[] = [
       'flow_id'          => (int)$r['flow_id'],
       'flow_name'        => (string)$r['flow_name'],
-      'flow_description' => (string)($r['flow_description'] ?? ''),
+      'flow_description' => $known ? (string)($r['flow_description'] ?? '') : '',
       // 'config' = sempre caricato (casella bloccata nel dialogo), 'behavior' = escludibile
       'flow_role'        => (string)($r['flow_role'] ?? 'behavior'),
-      'updated_at'       => (string)($r['updated_at'] ?? ''),
+      'updated_at'       => $known ? (string)($r['updated_at'] ?? '') : '',
+      'known'            => $known,
     ];
   }
 

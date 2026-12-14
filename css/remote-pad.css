@@ -1,0 +1,345 @@
+/* =============================================================================
+   css/remote-pad.css — telecomando dal telefono (remote.php, _doc/arch-iot-dispositivi.md §13.9)
+   =============================================================================
+   Tre temi scelti sul telefono (⚙, salvati in localStorage, <html data-theme>):
+     a  Scuro minimale (predefinito)   b  Chiaro morbido   c  Strumento
+   Carattere della piattaforma (Titillium Web, css/ReseArch.css); il tema C usa il monospaziato
+   di sistema per le etichette. Mano sinistra (<html data-hand="left">): in orizzontale le
+   colonne laterali si scambiano (joystick a destra).
+   Pagina: una griglia (.rp-app) con aree nominate; i contenitori delle schede sono
+   display: contents, così i loro blocchi stanno direttamente nella griglia.
+   ============================================================================= */
+
+/* ── temi ─────────────────────────────────────────────────────────────────── */
+:root, [data-theme="a"] {
+  --rp-bg: #0B0C0E;           --rp-surface: #16181C;     --rp-surface2: #14161A;
+  --rp-line: #2A2D33;         --rp-text: #F2F3F5;        --rp-muted: #9AA0A6;    --rp-muted2: #C4C8CE;
+  --rp-accent: #FFB020;       --rp-on-accent: #0B0C0E;   --rp-halo: rgba(255,176,32,.16);
+  --rp-act-bg: var(--rp-accent);  --rp-act-text: var(--rp-on-accent);  --rp-act-line: transparent;
+  --rp-seg-bg: #16181C;       --rp-seg-on: #2A2D33;      --rp-seg-on-text: #F2F3F5;
+  --rp-tab-on: #F2F3F5;       --rp-tab-on-text: #0B0C0E;
+  --rp-danger: #FF6B6B;       --rp-danger-bg: #1C1214;   --rp-danger-line: #4A2226;
+  --rp-ok: #3DDC84;           --rp-warn: #FFB020;
+  --rp-knob2: #F2F3F5;        --rp-joy-in: #1D2025;      --rp-joy-out: #14161A;
+  --rp-shadow: none;          --rp-r: 12px;  --rp-r-lg: 16px;  --rp-pill: 22px;  --rp-zr: 32px;
+  --rp-label: var(--ra-font-sans);  --rp-case: none;  --rp-track: 0;
+  --rp-hl: #FFB020;
+  color-scheme: dark;
+}
+[data-theme="b"] {
+  --rp-bg: #F4F1EC;           --rp-surface: #FFFFFF;     --rp-surface2: #F1ECE5;
+  --rp-line: #E3DCD2;         --rp-text: #1D1B19;        --rp-muted: #6B645C;    --rp-muted2: #5A544D;
+  --rp-accent: #2457D6;       --rp-on-accent: #FFFFFF;   --rp-halo: rgba(36,87,214,.18);
+  --rp-act-bg: var(--rp-accent);  --rp-act-text: #FFFFFF;  --rp-act-line: transparent;
+  --rp-seg-bg: #E8E2D9;       --rp-seg-on: #FFFFFF;      --rp-seg-on-text: #1D1B19;
+  --rp-tab-on: #FFFFFF;       --rp-tab-on-text: #1D1B19;
+  --rp-danger: #B42318;       --rp-danger-bg: #FBE7E4;   --rp-danger-line: transparent;
+  --rp-ok: #23A455;           --rp-warn: #C2410C;
+  --rp-knob2: #FFFFFF;        --rp-joy-in: #F1ECE5;      --rp-joy-out: #F1ECE5;
+  --rp-shadow: 0 1px 2px rgba(60,40,20,.08), 0 4px 14px rgba(60,40,20,.06);
+  --rp-r: 14px;  --rp-r-lg: 18px;  --rp-pill: 16px;  --rp-zr: 29px;
+  --rp-hl: #C2410C;
+  color-scheme: light;
+}
+[data-theme="c"] {
+  --rp-bg: #0E1216;           --rp-surface: #141A20;     --rp-surface2: #11171C;
+  --rp-line: #2B3540;         --rp-text: #E6EDF2;        --rp-muted: #8C99A6;    --rp-muted2: #B7C2CC;
+  --rp-accent: #3FD1C8;       --rp-on-accent: #0E1216;   --rp-halo: rgba(63,209,200,.18);
+  --rp-act-bg: rgba(63,209,200,.12);  --rp-act-text: #E6EDF2;  --rp-act-line: #3FD1C8;
+  --rp-seg-bg: #141A20;       --rp-seg-on: #22303A;      --rp-seg-on-text: #E6EDF2;
+  --rp-tab-on: #3FD1C8;       --rp-tab-on-text: #0E1216;
+  --rp-danger: #FF7A7A;       --rp-danger-bg: #1A1012;   --rp-danger-line: #6B2A2A;
+  --rp-ok: #3DDC84;           --rp-warn: #FFB020;
+  --rp-knob2: #E6EDF2;        --rp-joy-in: #151C22;      --rp-joy-out: #11171C;
+  --rp-shadow: none;  --rp-r: 6px;  --rp-r-lg: 6px;  --rp-pill: 6px;  --rp-zr: 6px;
+  --rp-label: var(--ra-font-mono);  --rp-case: uppercase;  --rp-track: .06em;
+  --rp-hl: #FFB020;
+  color-scheme: dark;
+}
+
+/* ── pagina ───────────────────────────────────────────────────────────────── */
+html, body.rp-body { background: var(--rp-bg); }
+body.rp-body {
+  margin: 0; min-height: 100dvh; color: var(--rp-text);
+  font-family: var(--ra-font-sans, system-ui, sans-serif);
+  -webkit-tap-highlight-color: transparent;
+}
+[data-theme="c"] body.rp-body {
+  background-image: linear-gradient(rgba(63,209,200,.05) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(63,209,200,.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.rp-muted { color: var(--rp-muted); }
+.rp-contents { display: contents; }
+.rp-touch { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ── pulsanti ─────────────────────────────────────────────────────────────── */
+.rp-b {
+  min-height: 46px; min-width: 44px; padding: 0 14px; box-sizing: border-box;
+  border-radius: var(--rp-r); border: 1px solid var(--rp-line); background: var(--rp-surface);
+  box-shadow: var(--rp-shadow); color: var(--rp-text);
+  font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2;
+  font-family: var(--rp-label); text-transform: var(--rp-case); letter-spacing: var(--rp-track);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  cursor: pointer; text-decoration: none;
+}
+[data-theme="b"] .rp-b { border-color: transparent; }
+.rp-b:focus-visible, .rp-seg input:focus-visible + label, .rp-tabs button:focus-visible, .rp-select:focus-visible {
+  outline: 3px solid var(--rp-accent); outline-offset: 2px;
+}
+.rp-b:disabled { opacity: .5; cursor: default; }
+.rp-b .bi { font-size: 18px; }
+.rp-icon { padding: 0; width: 46px; }
+.rp-big { min-height: 56px; border-radius: var(--rp-r-lg); font-size: 16px; }
+.rp-b--act { background: var(--rp-act-bg); color: var(--rp-act-text); border-color: var(--rp-act-line); }
+[data-theme="b"] .rp-b--act { box-shadow: 0 8px 20px rgba(36,87,214,.28); }
+.rp-b--act[aria-pressed="false"] { background: var(--rp-surface); color: var(--rp-muted2); border-color: var(--rp-line); box-shadow: var(--rp-shadow); }
+.rp-b--danger { background: var(--rp-danger-bg); border-color: var(--rp-danger-line); color: var(--rp-danger); }
+.rp-b--ghost { background: transparent; box-shadow: none; color: var(--rp-muted2); font-size: 13px; letter-spacing: .04em; }
+[data-theme="b"] .rp-b--ghost { border: 1.5px solid #D3CABE; }
+[data-theme="c"] .rp-b--ghost { border-style: dashed; border-color: #3A4652; }
+.rp-held, .rp-b[aria-pressed="true"]:not(.rp-b--act) { background: var(--rp-accent); color: var(--rp-on-accent); border-color: transparent; }
+
+/* ── testata e stato ──────────────────────────────────────────────────────── */
+.rp-head { grid-area: head; display: flex; gap: 8px; align-items: center; }
+.rp-select {
+  flex: 1; min-width: 0; height: 46px; padding: 0 40px 0 16px; box-sizing: border-box;
+  border-radius: var(--rp-pill); border: 1px solid var(--rp-line); background-color: var(--rp-surface);
+  box-shadow: var(--rp-shadow); color: var(--rp-text); font: inherit; font-size: 15px; font-weight: 600;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--rp-muted) 50%), linear-gradient(135deg, var(--rp-muted) 50%, transparent 50%);
+  background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+[data-theme="b"] .rp-select { border-color: transparent; }
+.rp-head .rp-b { border-radius: var(--rp-pill); }
+.rp-stat { grid-area: stat; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--rp-muted); min-height: 28px; }
+.rp-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--rp-muted); flex: none; }
+.rp-dot[data-state="open"] { background: var(--rp-ok); }
+.rp-dot[data-state="lost"] { background: var(--rp-warn); }
+.rp-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-where.d-none + .rp-rtt { margin-left: auto; }
+.rp-rtt { flex: none; font-variant-numeric: tabular-nums; }
+.rp-compass { width: 26px; height: 26px; flex: none; color: var(--rp-muted); }
+.rp-needle { fill: var(--rp-accent); }
+.rp-bubble { fill: var(--rp-text); opacity: .55; }
+#rpNeedle { transform-origin: 50px 50px; transition: transform 60ms linear; }
+.rp-data { display: none; }
+[data-theme="b"] .rp-rtt { padding: 3px 10px; border-radius: 999px; background: #E3F4E8; color: #1E6B3A; font-weight: 700; }
+/* tema C: pannello dati al posto della bussola */
+[data-theme="c"] .rp-compass, [data-theme="c"] .rp-rtt { display: none; }
+[data-theme="c"] .rp-where { font-family: var(--ra-font-mono); text-transform: uppercase; font-size: 12px; }
+[data-theme="c"] .rp-data {
+  grid-area: data; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0;
+  border: 1px solid var(--rp-line); border-radius: 6px; background: var(--rp-surface); font-family: var(--ra-font-mono);
+}
+[data-theme="c"] .rp-data > div { padding: 6px 10px; border-left: 1px solid var(--rp-line); }
+[data-theme="c"] .rp-data > div:first-child { border-left: 0; }
+[data-theme="c"] .rp-data dt { font-size: 10px; color: var(--rp-muted); letter-spacing: .1em; font-weight: 400; }
+[data-theme="c"] .rp-data dd { margin: 0; font-size: 14px; font-weight: 600; }
+[data-theme="c"] #rpRtt2 { color: var(--rp-ok); }
+.rp-msg { grid-area: msg; margin: 0; font-size: 13px; color: var(--rp-muted2); }
+.rp-msg:empty { display: none; }
+.rp-note { grid-area: note; margin: 0; padding: 10px 12px; border-radius: var(--rp-r); background: var(--rp-surface); color: var(--rp-muted2); font-size: 13px; }
+
+/* ── schede ───────────────────────────────────────────────────────────────── */
+.rp-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--rp-seg-bg); border-radius: calc(var(--rp-r) + 2px); }
+.rp-tabs button {
+  height: 40px; border: 0; border-radius: calc(var(--rp-r) - 2px); background: transparent; color: var(--rp-muted2);
+  font: inherit; font-size: 14px; font-weight: 600; font-family: var(--rp-label); text-transform: var(--rp-case); letter-spacing: var(--rp-track); cursor: pointer;
+}
+.rp-tabs button[aria-selected="true"] { background: var(--rp-tab-on); color: var(--rp-tab-on-text); box-shadow: var(--rp-shadow); }
+[data-theme="c"] .rp-tabs { padding: 0; gap: 0; border: 1px solid var(--rp-line); overflow: hidden; }
+[data-theme="c"] .rp-tabs button { border-radius: 0; border-left: 1px solid var(--rp-line); }
+[data-theme="c"] .rp-tabs button:first-child { border-left: 0; }
+
+/* segmenti (Vista/Modello, impostazioni) */
+.rp-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin: 0; border: 0; background: var(--rp-seg-bg); border-radius: calc(var(--rp-r) + 2px); min-width: 0; }
+.rp-seg--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rp-seg label {
+  min-height: 40px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 6px;
+  border-radius: calc(var(--rp-r) - 2px); color: var(--rp-muted2); font-size: 13px; font-weight: 600; cursor: pointer;
+  font-family: var(--rp-label); text-transform: var(--rp-case); letter-spacing: var(--rp-track);
+}
+.rp-seg input:checked + label { background: var(--rp-seg-on); color: var(--rp-seg-on-text); box-shadow: var(--rp-shadow); }
+[data-theme="c"] .rp-seg { border: 1px solid var(--rp-line); padding: 0; gap: 0; }
+[data-theme="c"] .rp-seg label { border-radius: 0; }
+
+/* ── joystick, zoom, comandi (scheda Muovi) ───────────────────────────────── */
+.rp-joywrap { grid-area: joy; display: flex; align-items: center; justify-content: center; padding: 4px 0; }
+.rp-joy {
+  position: relative; width: 196px; height: 196px; border-radius: 50%; box-sizing: border-box;
+  background: radial-gradient(circle, var(--rp-joy-in) 0 34%, var(--rp-joy-out) 35% 100%); border: 1px solid var(--rp-line);
+}
+[data-theme="b"] .rp-joy { border: 0; box-shadow: inset 0 2px 6px rgba(60,40,20,.12); }
+.rp-tick { position: absolute; background: var(--rp-line); border-radius: 1px; }
+.rp-tick--n, .rp-tick--s { left: 50%; width: 2px; height: 10px; margin-left: -1px; }
+.rp-tick--n { top: 14px; } .rp-tick--s { bottom: 14px; }
+.rp-tick--w, .rp-tick--e { top: 50%; height: 2px; width: 10px; margin-top: -1px; }
+.rp-tick--w { left: 14px; } .rp-tick--e { right: 14px; }
+.rp-knob {
+  position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+  background: var(--rp-accent); box-shadow: 0 0 0 8px var(--rp-halo), 0 8px 24px rgba(0,0,0,.35); pointer-events: none;
+}
+[data-theme="c"] .rp-knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: rgba(63,209,200,.18); border: 2px solid var(--rp-accent); box-shadow: 0 0 18px rgba(63,209,200,.45); }
+.rp-zoom {
+  grid-area: zoom; align-self: center; position: relative; width: 64px; height: 196px; box-sizing: border-box;
+  border-radius: var(--rp-zr); background: var(--rp-surface2); border: 1px solid var(--rp-line);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 0;
+  color: var(--rp-muted); font-size: 20px; font-weight: 600; line-height: 1;
+}
+[data-theme="b"] .rp-zoom { border: 0; box-shadow: inset 0 2px 6px rgba(60,40,20,.12); }
+.rp-knob--z { width: 48px; height: 48px; margin: -24px 0 0 -24px; background: var(--rp-knob2); box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+[data-theme="c"] .rp-knob--z { width: 42px; height: 28px; margin: -14px 0 0 -21px; border-radius: 4px; border: 0; background: var(--rp-knob2); box-shadow: none; }
+[data-theme="c"] .rp-zoom-l { font-family: var(--ra-font-mono); font-size: 14px; }
+.rp-ud { grid-area: ud; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rp-views { grid-area: views; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; gap: 8px; }
+.rp-fk { grid-area: fk; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rp-fk .rp-b { padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 44px; }
+.rp-fk .rp-b.rp-unused { opacity: .45; }   /* nessun nodo Remote Button su questo tasto */
+.rp-fill { grid-area: fill; }
+.rp-mz { grid-area: mz; display: flex; gap: 8px; align-items: stretch; }
+.rp-mz .rp-seg { flex: 1; }
+.rp-zero { width: 72px; }
+.rp-act { grid-area: act; display: flex; gap: 8px; }
+.rp-act #rpActive { flex: 1; }
+.rp-short { display: none; }
+.rp-act #rpClose { width: 56px; }
+.rp-info { grid-area: info; margin: 0; font-size: 12px; color: var(--rp-muted); }
+.rp-info:empty { display: none; }
+
+/* ── pannelli: Puntatore e Menu ───────────────────────────────────────────── */
+.rp-panel { grid-area: panel; }
+.rp-pointer { display: grid; gap: 10px; }
+.rp-tpad {
+  min-height: 15rem; border-radius: var(--rp-r-lg); background: var(--rp-surface2); border: 2px dashed var(--rp-line);
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--rp-muted); font-size: 14px;
+}
+.rp-pbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rp-pbtns .rp-wide { grid-column: span 2; }
+.rp-menu { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-chip {
+  min-height: 40px; max-width: 100%; padding: 0 12px; border-radius: var(--rp-pill); border: 1px solid var(--rp-line);
+  background: var(--rp-surface); color: var(--rp-muted2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: var(--rp-shadow);
+  font-family: var(--rp-label); text-transform: var(--rp-case); letter-spacing: var(--rp-track);
+}
+[data-theme="b"] .rp-chip { border-color: transparent; }
+.rp-chip[aria-pressed="true"] { background: var(--rp-tab-on); color: var(--rp-tab-on-text); border-color: transparent; }
+.rp-chip:focus-visible { outline: 3px solid var(--rp-accent); outline-offset: 2px; }
+.rp-menu-list { max-height: 50dvh; overflow-y: auto; border-radius: var(--rp-r); box-shadow: var(--rp-shadow); }
+.rp-menu-list .list-group-item {
+  background: var(--rp-surface); color: var(--rp-text); border-color: var(--rp-line); min-height: 46px; font-size: 15px;
+}
+.rp-menu-list .list-group-item-action:hover, .rp-menu-list .list-group-item-action:focus { background: var(--rp-surface2); color: var(--rp-text); }
+.rp-menu-list .list-group-item.active { background: var(--rp-accent); color: var(--rp-on-accent); border-color: var(--rp-accent); }
+.rp-menu-list .list-group-item:disabled { color: var(--rp-muted); opacity: .6; }
+.rp-menu-list .rp-sub { padding-left: 2.25rem; background: var(--rp-surface2); }
+.rp-menu-list .rp-hl { outline: 3px solid var(--rp-hl); outline-offset: -3px; }
+.rp-menu-list .bi { width: 1.4em; display: inline-block; }
+.rp-menu-list .text-secondary { color: var(--rp-muted) !important; }
+.rp-menu-list .bg-secondary-subtle { background: var(--rp-line) !important; }
+.rp-nav { display: grid; grid-template-columns: 46px 46px minmax(0, 1fr) 72px; gap: 8px; }
+
+/* il tasto Sinistro/Destro: pieno solo mentre è premuto (rp-held) */
+.rp-pbtns .rp-big { background: var(--rp-surface); color: var(--rp-text); }
+.rp-pbtns .rp-big.rp-held { background: var(--rp-accent); color: var(--rp-on-accent); }
+
+/* ── cosa si vede in ogni scheda ──────────────────────────────────────────── */
+/* pannello con i soli menu (nessun movimento): nella scheda Muovi restano F1-F4 */
+.rp-app[data-mode="none"] :is(.rp-joywrap, .rp-zoom, .rp-ud, .rp-views, .rp-mz, #rpActive, .rp-pointer) { display: none; }
+.rp-app[data-mode="none"] .rp-act #rpClose { flex: 1; width: auto; }
+.rp-app[data-tab="pointer"] #rpModeBox, .rp-app[data-tab="menu"] .rp-mz,
+.rp-app:not([data-tab="move"]) #rpActive { display: none; }
+.rp-app:not([data-tab="move"]) .rp-act #rpClose { flex: 1; width: auto; }
+.rp-app[data-tab="pointer"] .rp-mz .rp-zero { flex: 1; }
+
+/* ── verticale ────────────────────────────────────────────────────────────── */
+.rp-app {
+  display: grid; box-sizing: border-box; min-height: 100dvh; max-width: 520px; margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+  grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 0;
+  grid-template-rows: auto auto auto auto auto auto auto auto auto auto auto 1fr auto auto auto;
+  grid-template-areas:
+    "head head" "stat stat" "data data" "msg msg" "note note" "tabs tabs" "panel panel"
+    "joy zoom" "ud ud" "views views" "fk fk" "fill fill" "mz mz" "act act" "info info";
+}
+
+/* spazio fra le righe con i margini: le righe vuote (blocchi nascosti) non lasciano buchi */
+.rp-app > *, .rp-contents > * { margin-block: 0 12px; }
+.rp-panel:has(> .d-none:only-child) { display: none; }
+
+/* ── orizzontale: tre colonne (joystick | comandi | zoom + Su/Giù) ────────── */
+@media (orientation: landscape) and (max-height: 600px) {
+  .rp-app {
+    max-width: none; column-gap: 18px;
+    padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+    grid-template-columns: min(52vh, 13rem) minmax(0, 1fr) 64px 6rem;
+    grid-template-rows: auto auto auto auto auto auto auto auto auto 1fr auto;
+    grid-template-areas:
+      "joy head zoom ud" "joy stat zoom ud" "joy data zoom ud" "joy msg zoom ud" "joy note zoom ud"
+      "joy tabs zoom ud" "joy panel zoom ud" "joy views zoom ud" "joy fk zoom ud" "joy fill zoom ud" "act mz zoom ud";
+  }
+  [data-hand="left"] .rp-app {
+    grid-template-columns: 6rem 64px minmax(0, 1fr) min(52vh, 13rem);
+    grid-template-areas:
+      "ud zoom head joy" "ud zoom stat joy" "ud zoom data joy" "ud zoom msg joy" "ud zoom note joy"
+      "ud zoom tabs joy" "ud zoom panel joy" "ud zoom views joy" "ud zoom fk joy" "ud zoom fill joy" "ud zoom mz act";
+  }
+  .rp-app > *, .rp-contents > * { margin-block: 0 8px; }
+  .rp-joy { width: min(52vh, 13rem); height: min(52vh, 13rem); }
+  .rp-joywrap { align-self: center; }
+  .rp-zoom { height: auto; align-self: stretch; margin: 0; }
+  .rp-ud { grid-template-columns: 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); align-self: stretch; margin: 0; }
+  .rp-ud .rp-b { min-height: 0; height: 100%; }
+  .rp-ud .rp-b { flex-direction: column; gap: 4px; border-radius: var(--rp-r-lg); }
+  .rp-act { align-self: end; }
+  .rp-act .rp-big { min-height: 52px; }
+  .rp-act #rpActive { font-size: 15px; }
+  .rp-act .rp-long { display: none; }
+  .rp-act .rp-short { display: inline; }
+  .rp-info { display: none; }
+  .rp-tabs button { height: 36px; }
+  .rp-b { min-height: 44px; }
+  .rp-stat { min-height: 22px; }
+
+  /* Puntatore e Menu: pannello largo a sinistra (a destra per i mancini), comandi accanto */
+  .rp-app:not([data-tab="move"]) {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 36%);
+    grid-template-rows: auto auto auto auto auto auto 1fr auto auto;
+    grid-template-areas: "panel head" "panel stat" "panel data" "panel msg" "panel note" "panel tabs" "panel fill" "panel mz" "panel act";
+  }
+  [data-hand="left"] .rp-app:not([data-tab="move"]) {
+    grid-template-columns: minmax(15rem, 36%) minmax(0, 1fr);
+    grid-template-areas: "head panel" "stat panel" "data panel" "msg panel" "note panel" "tabs panel" "fill panel" "mz panel" "act panel";
+  }
+  .rp-pointer { grid-template-columns: minmax(0, 1fr) 11rem; align-self: stretch; }
+  .rp-tpad { min-height: 0; height: 100%; }
+  .rp-pbtns { grid-template-columns: 1fr; align-content: start; }
+  .rp-pbtns .rp-wide { grid-column: auto; }
+  .rp-menu-list { max-height: calc(100dvh - 9.5rem); }
+}
+
+/* ── impostazioni (⚙) ─────────────────────────────────────────────────────── */
+.rp-sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.rp-sheet[hidden] { display: none; }
+.rp-sheet-box {
+  width: 100%; max-width: 520px; max-height: 90dvh; overflow-y: auto; box-sizing: border-box; padding: 18px 18px max(22px, env(safe-area-inset-bottom));
+  background: var(--rp-bg); color: var(--rp-text); border-radius: 20px 20px 0 0; border: 1px solid var(--rp-line);
+}
+@media (orientation: landscape) and (max-height: 600px) { .rp-sheet { align-items: center; } .rp-sheet-box { border-radius: 20px; max-width: 460px; } }
+.rp-sheet-title { margin: 0; font-size: 18px; font-weight: 700; }
+.rp-sheet-legend { font-size: 13px; color: var(--rp-muted); margin-bottom: 6px; font-weight: 600; }
+.rp-help summary { cursor: pointer; color: var(--rp-muted2); font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.rp-help p { font-size: 13px; color: var(--rp-muted); }
+
+/* ── accesso e pagina senza codice ────────────────────────────────────────── */
+.rp-entry { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
+.rp-card {
+  width: 100%; max-width: 400px; box-sizing: border-box; padding: 28px 24px; border-radius: 24px;
+  background: var(--rp-surface); border: 1px solid var(--rp-line); box-shadow: var(--rp-shadow);
+}
+.rp-entry-title { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0 0 18px; font-size: 20px; font-weight: 700; text-align: center; }
+.rp-card .form-control { background: var(--rp-surface2); color: var(--rp-text); border-color: var(--rp-line); min-height: 46px; }
+.rp-card .form-label { color: var(--rp-muted2); }

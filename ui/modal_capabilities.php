@@ -82,6 +82,19 @@ require_once __DIR__ . '/../api/i18n.php';
 
                       <h6 class="small fw-bold mt-3 mb-1"><?= te('modal.capabilities.section.perms') ?></h6>
                       <div id="capGrantPerms" class="small"></div>
+
+                      <fieldset class="mt-3" id="capAiLimits" aria-describedby="capAiLimitsHelp">
+                        <legend class="small fw-bold mb-1"><?= te('modal.capabilities.section.ai_limits') ?></legend>
+                        <div id="capAiLimitsHelp" class="form-text mt-0 mb-1"><?= te('modal.capabilities.ai_limits_help') ?></div>
+                        <div class="row g-2 small">
+                          <div class="col-4"><label class="form-label mb-0" for="capAiBatchParallel"><?= te('modal.capabilities.ai_batch_parallel') ?></label>
+                            <input type="number" id="capAiBatchParallel" class="form-control form-control-sm" min="1" max="64" data-ai-limit="batch_parallel"></div>
+                          <div class="col-4"><label class="form-label mb-0" for="capAiMaxActive"><?= te('modal.capabilities.ai_max_active') ?></label>
+                            <input type="number" id="capAiMaxActive" class="form-control form-control-sm" min="1" max="50" data-ai-limit="max_active"></div>
+                          <div class="col-4"><label class="form-label mb-0" for="capAiMaxBatch"><?= te('modal.capabilities.ai_max_batch') ?></label>
+                            <input type="number" id="capAiMaxBatch" class="form-control form-control-sm" min="1" max="100000" data-ai-limit="max_batch"></div>
+                        </div>
+                      </fieldset>
                     </div>
 
                     <div class="col-md-6" id="capMembersBox">

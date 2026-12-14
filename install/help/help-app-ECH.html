@@ -202,7 +202,8 @@
         <thead><tr><th scope="col"><code>template</code></th><th scope="col">Grafico</th><th scope="col">Nomi dei dati (dopo il mapping)</th></tr></thead>
         <tbody>
           <tr><td><code>bar-basic</code></td><td>Barre</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo</td></tr>
-          <tr><td><code>line-basic</code></td><td>Linee</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo</td></tr>
+          <tr><td><code>line-basic</code></td><td>Linee</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo;
+              <code>rotate</code> facoltativo (angolo in gradi, 0 = nord, senso orario): una freccia sul punto, per esempio la direzione del vento</td></tr>
           <tr><td><code>pie-basic</code></td><td>Torta</td><td><code>name</code>, <code>value</code></td></tr>
           <tr><td><code>scatter-basic</code></td><td>Dispersione</td><td><code>x</code>, <code>y</code>; facoltativi <code>name</code>, <code>series</code>, <code>size</code></td></tr>
           <tr><td><code>radar-basic</code></td><td>Radar</td><td><code>indicator</code>, <code>value</code>, <code>series</code> facoltativo</td></tr>
@@ -236,6 +237,16 @@
           <tr><td><code>horizontal</code></td><td>Barre orizzontali (solo barre).</td></tr>
           <tr><td><code>stack</code></td><td>Serie impilate invece che affiancate (barre, linee).</td></tr>
           <tr><td><code>smooth</code></td><td>Linee curve (solo linee).</td></tr>
+          <tr><td><code>area</code>, <code>connectNulls</code></td><td>Colora l'area sotto la linea; unisce la linea sopra i valori mancanti (solo linee).</td></tr>
+          <tr><td><code>step</code></td><td>Linea a <strong>gradini</strong>: <code>"start"</code>, <code>"middle"</code> o <code>"end"</code> dice dove sta il salto (solo linee).</td></tr>
+          <tr><td><code>showSymbol</code></td><td><code>false</code> = linee senza pallini sui punti (solo linee; le frecce di <code>rotate</code> restano).</td></tr>
+          <tr><td><code>arrowEvery</code>, <code>arrowSize</code>, <code>arrowFlip</code></td><td>Con la colonna <code>rotate</code>: una freccia ogni n punti (predefinito 3),
+              grandezza in pixel (12). <code>rotate</code> è la direzione <em>da cui</em> viene il fenomeno, come nei dati meteo: la freccia punta dove va;
+              <code>"arrowFlip": false</code> la fa puntare verso l'angolo indicato.</td></tr>
+          <tr><td><code>polar</code></td><td>Dispersione in <strong>coordinate polari</strong>: <code>x</code> = angolo, <code>y</code> = distanza dal centro
+              (solo dispersione). Con <code>angleMax</code> (predefinito 360) il valore dell'angolo pieno; con <code>compass</code> (predefinito sì)
+              etichette N, NE, E… e 0 in alto in senso orario: per esempio <code>x</code> = direzione del vento, <code>y</code> = velocità.</td></tr>
+          <tr><td><code>symbolSize</code></td><td>Grandezza dei punti della dispersione (predefinito 8); con la colonna <code>size</code> diventa proporzionale.</td></tr>
         </tbody>
       </table>
     </div>

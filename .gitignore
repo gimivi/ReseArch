@@ -27,8 +27,14 @@ cfg/cfg_SMTP.php
 cfg/cfg_google.php
 cfg/grid_schema.php
 cfg/pdf_highlights_schema.php
+cfg/cfg_oauth.php
 cfg/cfg_privacy.php
 cfg/cfg_accessibility.php
 
 # Contenuti propri di HySpace, non distribuiti
 app/HYS_sub_modules/HYS_Schermo.mp4
+
+# Token dei lavoratori del server AI (modello: cfg/cfg_ai_workers.example.php)
+cfg/cfg_ai_workers.php
+# Token in chiaro del lavoratore AI (modello: integrations/ai-worker/worker.example.json)
+integrations/ai-worker/worker.json

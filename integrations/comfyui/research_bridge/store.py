@@ -92,9 +92,82 @@ def _clean(value):
     return value
 
 
-def save(name, prompt):
+# stessi nomi di file dei modelli che ReseArch (api/ai_common.php AI_MODEL_EXT) mette nei requisiti
+MODEL_EXT = re.compile(r"\.(safetensors|ckpt|pt|pth|bin|gguf|onnx|sft)$", re.IGNORECASE)
+_CORE_PARENTS = ("nodes", "comfy_extras", "comfy_api_nodes")
+
+
+def _git_remote(folder):
+    """URL del repository di un pacchetto installato con git (remote origin), altrimenti None."""
+    try:
+        with open(os.path.join(folder, ".git", "config"), "r", encoding="utf-8") as f:
+            m = re.search(r'\[remote "origin"\][^\[]*?url\s*=\s*(\S+)', f.read())
+        return m.group(1) if m else None
+    except OSError:
+        return None
+
+
+def environment(prompt):
+    """Requisiti del workflow letti da questo ComfyUI: versione, pacchetti di nodi personalizzati
+    (con le classi usate e, se c'è, l'URL git) e, per ogni file di modello, cartella e dimensione.
+    Fuori da ComfyUI (prove) restituisce un dizionario vuoto."""
+    try:
+        import folder_paths
+        import nodes as comfy_nodes
+    except Exception:  # noqa: BLE001
+        return {}
+    env = {"comfyui": None, "packs": {}, "core": [], "files": {}}
+    try:
+        from comfyui_version import __version__
+        env["comfyui"] = str(__version__)
+    except Exception:  # noqa: BLE001
+        pass
+    classes, files = set(), set()
+    for node in (prompt or {}).values():
+        if not isinstance(node, dict) or node.get("class_type") == PUBLISH_CLASS:
+            continue
+        classes.add(node.get("class_type"))
+        for v in (node.get("inputs") or {}).values():
+            if isinstance(v, str) and MODEL_EXT.search(v):
+                files.add(v)
+    custom_dirs = folder_paths.get_folder_paths("custom_nodes") if "custom_nodes" in folder_paths.folder_names_and_paths else []
+    for cls in sorted(c for c in classes if c):
+        mod = str(getattr(comfy_nodes.NODE_CLASS_MAPPINGS.get(cls), "RELATIVE_PYTHON_MODULE", "") or "")
+        parent, _, pack = mod.partition(".")
+        if parent != "custom_nodes" or not pack:
+            env["core"].append(cls)
+            continue
+        info = env["packs"].setdefault(pack, {"nodes": [], "repo": None})
+        info["nodes"].append(cls)
+        if info["repo"] is None:
+            for d in custom_dirs:
+                if os.path.isdir(os.path.join(d, pack)):
+                    info["repo"] = _git_remote(os.path.join(d, pack))
+                    break
+    for fn in sorted(files):
+        for folder in sorted(folder_paths.folder_names_and_paths):
+            if folder in ("custom_nodes", "configs"):
+                continue
+            try:
+                if fn not in folder_paths.get_filename_list(folder):
+                    continue
+                full = folder_paths.get_full_path(folder, fn)
+                env["files"][fn] = {"folder": folder, "size": os.path.getsize(full) if full else None}
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        else:
+            env["files"][fn] = {"folder": None, "size": None}
+    return env
+
+
+def save(name, prompt, env=None, workflow=None):
     os.makedirs(WORKFLOWS_DIR, exist_ok=True)
     data = {"name": safe_name(name), "saved": int(time.time()), "prompt": _clean(prompt)}
+    if env:
+        data["env"] = env
+    if isinstance(workflow, dict):
+        data["workflow"] = _clean(workflow)
     tmp = _path(name) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1, allow_nan=False)

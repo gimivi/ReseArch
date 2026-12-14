@@ -7,9 +7,8 @@
 //                             dopo TJS/Geometry/SphereGeometry; le sfere di loadPSH sono già marcate
 //   TJS/Panorama/Set Depth    associa la mappa (URL dell'EXR) alla sfera marcata, con la scala:
 //                             da lì Collima e Misura sulla sfera danno punti 3D
-//   TJS/Panorama/Depth Point  punto 3D di una uv della sfera (es. da Events/OnPick)
-//   TJS/Panorama/Depth Scale  calibrazione: scala da una distanza nota fra due punti;
-//                             con apply la imposta sulla sfera e riscala i punti collimati
+//   (2026-12-08) Depth Point e Depth Scale sono diventati generali: Tools/Survey/Depth Point e
+//   Tools/Survey/Depth Scale (FLE-survey-nodes.mjs), uguali per TJS e PSG; qui resta l'adattatore TJS.
 //
 // Calcoli in TJS-pano-depth.mjs. Registrati da registerTJSFlowNodes() (TJS-flow-nodes.mjs).
 
@@ -17,6 +16,7 @@ import {
     tjsLoadDepthMap, tjsFindPanorama, tjsIsPanorama, tjsMarkPanorama, tjsDepthPoint, tjsDepthScaleFromPair,
     tjsSetPanoramaDepth, tjsGetPanoramaDepth,
 } from './TJS-pano-depth.mjs';
+import { registerDepthAdapter } from '../shared/survey-depth.mjs';
 
 export function registerTJSPanoramaNodes() {
     const LG = window.LiteGraph;
@@ -176,132 +176,52 @@ export function registerTJSPanoramaNodes() {
     };
     LG.registerNodeType('TJS/Panorama/Set Depth', TJSPanoramaSetDepth);
 
-    // ─── TJS/Panorama/Depth Point ────────────────────────────────────────────
-    function TJSPanoramaDepthPoint() {
-        this.addProperty('name', '', 'string');
-        this.addWidget('text', 'sphere name', '', v => { this.properties.name = String(v ?? '').trim(); }, { property: 'name' });
-        this.addInput('trigger', ACTION);
-        this.addInput('uv',      'object');
-        this.addInput('sphere',  0);
-        this.addInput('url',     'string');
-        this.addInput('scale',   'number');
-        this.addOutput('done',     EVENT);
-        this.addOutput('point',    'object');
-        this.addOutput('distance', 'number');
-        this.addOutput('found',    'boolean');
-        this.color = CALCCOLOR; this.bgcolor = CALCBGCOLOR;
-        this.size  = [230, 150];
-    }
-    TJSPanoramaDepthPoint.title = 'Panorama Depth Point';
-    TJSPanoramaDepthPoint.desc  = '3D point of a uv of the panorama sphere, read from the distance map (EXR): center + direction × distance × scale. Without uv it uses the last hit point (Events/OnPick).';
-    TJSPanoramaDepthPoint.portHelp = {
-        inputs: {
-            trigger: 'event — computes the point',
-            uv:      '{u,v} — map coordinates on the sphere (uv output of Events/OnPick, Pick/Get By Label…). Not connected: the uv of the last hit point',
-            sphere:  'THREE.Object3D — the marked panorama sphere. Not connected: "sphere name", else the last hit sphere, else the first marked sphere',
-            url:     'text — URL of an EXR to use instead of the one linked with Panorama Set Depth',
-            scale:   'number — overrides the scale linked to the sphere (default 1)',
-        },
-        outputs: {
-            done:     'event — fired after the computation (also when the pixel is not valid: see found)',
-            point:    '{x,y,z} — world position of the measured point',
-            distance: 'number — distance from the sphere center, in scene units (map value × scale)',
-            found:    'boolean — false if the pixel has no valid distance or the map is missing (point and distance not updated)',
-        },
-        properties: { name: 'name of the sphere object, used when "sphere" is not connected' },
+    // ─── Adattatore per Tools/Survey/Depth Point e Depth Scale (2026-12-08) ──────
+    // I nodi TJS/Panorama/Depth Point e Depth Scale sono diventati generali (FLE-survey-nodes.mjs):
+    // qui solo come si trovano sfera, uv e mappa in TJS.
+    //   point: {u,v}, oppure un punto collimato (Pick: {label, uv}); label = etichetta di un punto
+    //   collimato; nessuno dei due = ultimo punto colpito. target: la sfera (Object3D) o il suo nome.
+    const uvFrom = (ctx, point, label) => uvOf(point) ?? uvOf(point?.uv)
+        ?? uvOf((ctx?.collimatedPoints ?? []).find(p => p.label === label)?.uv)
+        ?? (label ? null : uvOf(ctx?.lastHit?.sceneObject?.uv));
+    const sphereFor = (node, ctx, target, label) => {
+        let input = target?.isObject3D ? target : null;
+        const name = typeof target === 'string' ? target : '';
+        const pc = label ? (ctx?.collimatedPoints ?? []).find(p => p.label === label) : null;
+        if (!input && !name && pc?.panoDepth?.sphere && ctx?.scene) input = ctx.scene.getObjectByProperty('uuid', pc.panoDepth.sphere);
+        return sphereOf(node, input, name);
     };
-    TJSPanoramaDepthPoint.prototype.onAction = function () {
-        const ctx    = ctxOf(this);
-        const uv     = uvOf(this.getInputData(1)) ?? uvOf(ctx?.lastHit?.sceneObject?.uv);
-        const sphere = sphereOf(this, this.getInputData(2), this.properties.name);
-        const url    = urlOf(this.getInputData(3));
-        const finish = (found) => { this.setOutputData(3, found); this.triggerSlot(0); };
-        if (!uv || !sphere) { finish(false); return; }
-        mapOf(sphere, url).then((map) => {
-            if (!map) { finish(false); return; }
-            const info  = tjsGetPanoramaDepth(sphere);
-            const scale = num(this.getInputData(4), info?.scale ?? 1);
-            const r = tjsDepthPoint(sphere, map, uv.u, uv.v, scale);
-            if (!r) { finish(false); return; }
-            this.setOutputData(1, v3(r.point));
-            this.setOutputData(2, r.distance);
-            finish(true);
-        }).catch((e) => { console.warn('[TJS/Panorama/Depth Point]', e?.message ?? e); finish(false); });
-    };
-    LG.registerNodeType('TJS/Panorama/Depth Point', TJSPanoramaDepthPoint);
-
-    // ─── TJS/Panorama/Depth Scale ────────────────────────────────────────────
-    function TJSPanoramaDepthScale() {
-        this.addProperty('labelA',   'P1', 'string');
-        this.addProperty('labelB',   'P2', 'string');
-        this.addProperty('distance', 1,    'number');
-        this.addProperty('apply',    true, 'boolean');
-        this.addWidget('text',   'point A',            'P1', v => { this.properties.labelA = String(v ?? '').trim(); }, { property: 'labelA' });
-        this.addWidget('text',   'point B',            'P2', v => { this.properties.labelB = String(v ?? '').trim(); }, { property: 'labelB' });
-        this.addWidget('number', 'known distance (m)', 1,    v => { this.properties.distance = Math.max(0, num(v, 1)); }, { min: 0, step: 0.1, precision: 3, property: 'distance' });
-        this.addWidget('toggle', 'apply to sphere',    true, v => { this.properties.apply = !!v; }, { property: 'apply' });
-        this.addInput('trigger',  ACTION);
-        this.addInput('uvA',      'object');
-        this.addInput('uvB',      'object');
-        this.addInput('distance', 'number');
-        this.addInput('sphere',   0);
-        this.addOutput('done',      EVENT);
-        this.addOutput('scale',     'number');
-        this.addOutput('rawLength', 'number');
-        this.addOutput('found',     'boolean');
-        this.color = CALCCOLOR; this.bgcolor = CALCBGCOLOR;
-        this.size  = [250, 190];
-    }
-    TJSPanoramaDepthScale.title = 'Panorama Depth Scale';
-    TJSPanoramaDepthScale.desc  = 'Calibration: scale that makes the distance between two points of the panorama equal to a known distance (needed for DA2, whose distances are relative). With "apply to sphere" it becomes the scale of the linked map and the collimated points on that sphere are rescaled.';
-    TJSPanoramaDepthScale.portHelp = {
-        inputs: {
-            trigger:  'event — computes the scale',
-            uvA:      '{u,v} — first point. Not connected: the uv of the collimated point "point A" (e.g. P1)',
-            uvB:      '{u,v} — second point. Not connected: the uv of the collimated point "point B" (e.g. P2)',
-            distance: 'number — real distance between the two points, in meters, overrides the widget',
-            sphere:   'THREE.Object3D — the marked panorama sphere. Not connected: the sphere of point A, else the first marked sphere',
+    registerDepthAdapter({
+        id: 'TJS',
+        accepts: (ctx) => !!ctx && !ctx.psg && !!(ctx.scene || ctx.modelsRoot),
+        async point(node, ctx, { point, label, target, url, scale }) {
+            const uv = uvFrom(ctx, point, label);
+            const sphere = sphereFor(node, ctx, target, label);
+            if (!uv || !sphere) return { found: false };
+            const map = await mapOf(sphere, urlOf(url));
+            if (!map) return { found: false };
+            const info = tjsGetPanoramaDepth(sphere);
+            const r = tjsDepthPoint(sphere, map, uv.u, uv.v, num(scale, info?.scale ?? 1));
+            if (!r) return { found: false };
+            const c = sphere.getWorldPosition(r.point.clone());
+            return { found: true, point: v3(r.point), local: { x: r.point.x - c.x, y: r.point.y - c.y, z: r.point.z - c.z },
+                distance: r.distance, raw: r.raw };
         },
-        outputs: {
-            done:      'event — fired after the computation',
-            scale:     'number — meters per map unit (connect it to Panorama Set Depth, or use "apply to sphere")',
-            rawLength: 'number — distance between the two points in map units (scale 1)',
-            found:     'boolean — false if a point is missing or its pixel has no valid distance',
-        },
-        properties: {
-            labelA:   'label of the collimated point used when uvA is not connected',
-            labelB:   'label of the collimated point used when uvB is not connected',
-            distance: 'known distance in meters',
-            apply:    'true: sets the scale on the sphere and rescales its collimated points',
-        },
-    };
-    TJSPanoramaDepthScale.prototype.onAction = function () {
-        const ctx = ctxOf(this);
-        const pts = ctx?.collimatedPoints ?? [];
-        const pA  = pts.find(p => p.label === this.properties.labelA) ?? null;
-        const pB  = pts.find(p => p.label === this.properties.labelB) ?? null;
-        const uvA = uvOf(this.getInputData(1)) ?? uvOf(pA?.uv);
-        const uvB = uvOf(this.getInputData(2)) ?? uvOf(pB?.uv);
-        const known = num(this.getInputData(3), num(this.properties.distance, 0));
-        let sphereIn = this.getInputData(4);
-        if (!sphereIn && pA?.panoDepth?.sphere && ctx?.scene) sphereIn = ctx.scene.getObjectByProperty('uuid', pA.panoDepth.sphere);
-        const sphere = sphereOf(this, sphereIn, '');
-        const finish = (found) => { this.setOutputData(3, found); this.triggerSlot(0); };
-        if (!uvA || !uvB || !sphere || !(known > 0)) { finish(false); return; }
-        mapOf(sphere, '').then((map) => {
-            if (!map) { finish(false); return; }
+        async scale(node, ctx, { pointA, pointB, labelA, labelB, known, target, apply }) {
+            const uvA = uvFrom(ctx, pointA, labelA), uvB = uvFrom(ctx, pointB, labelB);
+            const sphere = sphereFor(node, ctx, target, labelA);
+            if (!uvA || !uvB || !sphere || !(known > 0)) return { found: false };
+            const map = await mapOf(sphere, '');
+            if (!map) return { found: false };
             const r = tjsDepthScaleFromPair(sphere, map, uvA, uvB, known);
-            if (!r) { finish(false); return; }
-            this.setOutputData(1, r.scale);
-            this.setOutputData(2, r.rawLength);
-            if (this.properties.apply) {
+            if (!r) return { found: false };
+            if (apply) {
                 const info = tjsGetPanoramaDepth(sphere);
                 if (info) info.scale = r.scale;
                 ctx?.pickManager?.rescaleDepthPoints?.(sphere, r.scale);
                 ctx?.markDirty?.();
             }
-            finish(true);
-        }).catch((e) => { console.warn('[TJS/Panorama/Depth Scale]', e?.message ?? e); finish(false); });
-    };
-    LG.registerNodeType('TJS/Panorama/Depth Scale', TJSPanoramaDepthScale);
+            return { found: true, scale: r.scale, rawLength: r.rawLength };
+        },
+    });
 }

@@ -54,6 +54,12 @@ return [
     // (2026-11-04) OLY (cartografia): vettoriali e raster georiferiti. KML e GPX sono XML: RA_Data li
     // serve come application/octet-stream (mai aperti come documento), quindi non stanno in 'sandbox_ext'.
     'geojson', 'kml', 'gpx', 'tif', 'tiff', 'webp',
+    // (2026-12-06) HySpace: environment map delle stanze (mod_spec.hys.envMap, HDR/EXR) e texture
+    // compresse KTX2 dei glTF (KTX2Loader in TJS-loaders.mjs)
+    'hdr', 'exr', 'ktx2',
+    // (2026-12-08) PSG: descrittore DeepZoom .dzi (XML, servito da RA_Data come application/octet-stream:
+    // mai aperto come documento, quindi non in 'sandbox_ext'); la cartella <nome>_files sta accanto
+    'dzi',
   ],
 
   // (2026-10-07) Estensioni che, aperte come documento, possono eseguire script sulla stessa

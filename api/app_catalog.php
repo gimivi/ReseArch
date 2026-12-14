@@ -24,6 +24,8 @@ function app_norm_cod($v): string {
 function cap_perm_labels(): array {
   return [
     'validate_flows' => 'Può validare i flow con nodi critici (nelle ricerche in cui ha un ruolo)',
+    'ai_server'      => 'Può usare il server AI condiviso della piattaforma (chat e lavori sui modelli)',
+    'mcp'            => 'Può collegare assistenti AI esterni (Claude, ChatGPT, Gemini) alla piattaforma (MCP)',
   ];
 }
 

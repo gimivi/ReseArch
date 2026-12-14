@@ -5,7 +5,8 @@
   Fonti: integrations/comfyui/research_bridge/README.md, _doc/integrazione-comfyui.md §9,
   app/FLE_sub_modules/FLE-comfyui-nodes.mjs e FLE-service-nodes.mjs, _doc/esempi/htm-comfyui.html e i suoi flow.
   Nessuno script. Gli schemi sono SVG nella pagina (colori dalle variabili del tema: leggibili anche col tema scuro).
-  Agganci: #rh-help, #rh-sec-how, #rh-sec-need, #rh-sec-install, #rh-sec-start, #rh-sec-check, #rh-sec-comfy,
+  Server AI della piattaforma (mode proxy, catalogo dei flussi, AI tools): _doc/arch-server-ai-spark.md §15.
+  Agganci: #rh-help, #rh-sec-how, #rh-sec-server, #rh-sec-need, #rh-sec-install, #rh-sec-start, #rh-sec-check, #rh-sec-comfy,
   #rh-sec-fle, #rh-sec-htm, #rh-sec-examples, #rh-sec-tips
 -->
 <style>
@@ -99,6 +100,7 @@
   <nav aria-label="Sezioni della guida">
     <ul class="rh-index">
       <li><a href="#rh-sec-how"><i class="bi bi-diagram-2" aria-hidden="true"></i>Come funziona</a></li>
+      <li><a href="#rh-sec-server"><i class="bi bi-hdd-network" aria-hidden="true"></i>Con il server AI</a></li>
       <li><a href="#rh-sec-need"><i class="bi bi-pc-display" aria-hidden="true"></i>Cosa serve</a></li>
       <li><a href="#rh-sec-install"><i class="bi bi-box-seam" aria-hidden="true"></i>Installare il pacchetto</a></li>
       <li><a href="#rh-sec-start"><i class="bi bi-play-circle" aria-hidden="true"></i>Avviare ComfyUI</a></li>
@@ -161,6 +163,45 @@
     </ul>
   </section>
 
+  <!-- 1b ────────────────────────────────────────────────────────────────── -->
+  <section class="rh-sec" id="rh-sec-server" aria-labelledby="rh-sec-server-t">
+    <h3 id="rh-sec-server-t"><i class="bi bi-hdd-network" aria-hidden="true"></i>Due modi: ComfyUI tuo o server AI della piattaforma</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Confronto fra ComfyUI sul proprio computer e server AI della piattaforma</caption>
+        <thead><tr><th scope="col"></th><th scope="col">ComfyUI tuo (<code>mode</code> = direct)</th><th scope="col">Server AI (<code>mode</code> = proxy)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Dove lavora</th><td>sul tuo computer, <code>http://127.0.0.1:8188</code></td><td>sulle macchine della piattaforma (Spark e macchine prestate), attraverso la coda</td></tr>
+          <tr><th scope="row">Workflow</th><td>quelli che pubblichi tu</td><td>solo i <strong>flussi forniti da ReseArch</strong> (AI tools → Flussi ComfyUI)</td></tr>
+          <tr><th scope="row">Cosa serve</th><td>ComfyUI e il ReseArch bridge installati, avvio con <code>--enable-cors-header</code></td><td>il permesso <strong>Server AI</strong> (Abilitazioni); nient'altro sul tuo computer</td></tr>
+          <tr><th scope="row">Risultati</th><td>file in ComfyUI</td><td>file sulla piattaforma, scaricabili solo da te, tenuti <strong>7 giorni</strong> (e-mail 2 giorni prima della scadenza)</td></tr>
+          <tr><th scope="row">Nodi</th><td>tutti i nodi AI/ComfyUI</td><td>Run e Progress; Queue, Jobs, System e Receive solo con ComfyUI tuo</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h4>Usare il server AI</h4>
+    <ol>
+      <li><code>ReseArch/Context/Service</code>: <code>type</code> = comfyui, <code>mode</code> = proxy, <code>name</code> = comfy (l'<code>url</code> non conta).
+          Lo stato diventa «connected — ComfyUI ReseArch AI server — N flows, M machines».</li>
+      <li><code>AI/ComfyUI/Run</code>: <code>service</code> = comfy; il menu <code>workflow</code> elenca i flussi del catalogo. Le porte nascono dalle key, come sempre.</li>
+      <li>Al <code>trigger</code> le immagini vengono caricate sulla piattaforma e il lavoro va in coda: il nodo mostra «queued», poi «running on …» con la macchina, poi «completed».
+          Le uscite di modelli 3D e mappe di profondità sono indirizzi dei file sulla piattaforma, da dare a <code>TJS/Model/Load URL</code> o <code>TJS/Panorama/Set Depth</code>.</li>
+    </ol>
+    <p>Per i lavori lunghi, da lasciare andare anche chiudendo la pagina, si usa <code>AI/Job/Submit</code> con <code>kind</code> = comfy e
+       <code>params</code> = <code>{"flow": "nome", "values": {"key": valore}}</code>; il risultato si legge con <code>AI/Job/Status</code> (<code>result.outputs</code>).
+       Vedi la guida <em>Server AI condiviso</em>.</p>
+    <h4>Pubblicare un flusso per il server AI (amministratore)</h4>
+    <ol>
+      <li>In ComfyUI prepara il grafo con i nodi ReseArch Input/Output e <strong>ReseArch Publish</strong>, poi premi Queue: il file pubblicato è in
+          <code>custom_nodes\research_bridge\published\</code> e contiene anche i <strong>requisiti</strong> (versione di ComfyUI, pacchetti di nodi, cartelle dei modelli) e il workflow completo.</li>
+      <li>In <span class="rh-ui">AI tools</span> → Flussi ComfyUI → <span class="rh-ui">Carica un flusso</span>, scegli quel file. Ricaricandolo, la versione sale di uno.</li>
+      <li>La colonna <strong>Macchine</strong> mostra, per ogni macchina con ComfyUI, ✓ pronta oppure cosa le manca (un nodo, un modello, una versione di ComfyUI più recente).
+          <span class="rh-ui">Requisiti</span> elenca cosa installare, con l'indirizzo da cui scaricare ogni modello e il workflow da aprire in ComfyUI.</li>
+      <li>Sulle macchine Windows il <strong>ReseArch bridge</strong> e i <strong>nodi per i flussi</strong> (per esempio ComfyUI-DA2) si installano e si aggiornano con
+          <strong>ReseArch Tools</strong>, sezione ComfyUI. I modelli si copiano nella cartella indicata nei Requisiti; poi si riavvia ComfyUI.</li>
+    </ol>
+  </section>
+
   <!-- 2 ─────────────────────────────────────────────────────────────────── -->
   <section class="rh-sec" id="rh-sec-need" aria-labelledby="rh-sec-need-t">
     <h3 id="rh-sec-need-t"><i class="bi bi-pc-display" aria-hidden="true"></i>Cosa serve</h3>
@@ -170,7 +211,8 @@
       <li>ComfyUI <strong>sullo stesso computer</strong> da cui apri la piattaforma: il flow lo raggiunge all'indirizzo <code>http://127.0.0.1:8188</code>.</li>
       <li>Il pacchetto <strong>ReseArch Bridge</strong> (cartella <code>integrations/comfyui/research_bridge</code> del progetto): chiedilo all'amministratore.</li>
     </ul>
-    <p class="rh-note">Un ComfyUI su un'altra macchina della rete per ora non si può usare: serve la modalità <code>proxy</code>, ancora da realizzare.</p>
+    <p class="rh-note">Questa sezione e le tre seguenti servono solo per usare un ComfyUI <strong>tuo</strong>. Per i flussi della piattaforma basta il server AI
+       (<a href="#rh-sec-server">Due modi</a>).</p>
   </section>
 
   <!-- 3 ─────────────────────────────────────────────────────────────────── -->
@@ -184,7 +226,9 @@
           c'è la categoria <strong>ReseArch</strong>.</li>
     </ol>
     <p>Non c'è nulla da installare in più: il pacchetto usa solo librerie già presenti in ComfyUI.</p>
-    <h4>Aggiornare il pacchetto</h4>
+    <p>Con <strong>ReseArch Tools</strong> (menu <span class="rh-ui">AI tools</span>), sezione ComfyUI, il pacchetto si installa e si aggiorna da solo,
+       dopo aver indicato la cartella di ComfyUI nelle Impostazioni.</p>
+    <h4>Aggiornare il pacchetto a mano</h4>
     <p>Copia i file nuovi <strong>sopra</strong> quelli esistenti e riavvia ComfyUI. Non cancellare la cartella <code>research_bridge\published\</code>:
        contiene i workflow pubblicati.</p>
   </section>
@@ -279,7 +323,8 @@
         <caption class="visually-hidden">Nodi del flow per ComfyUI</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Impostazioni</th><th scope="col">A cosa serve</th></tr></thead>
         <tbody>
-          <tr><td><code>ReseArch/Context/Service</code></td><td><code>type</code> = comfyui · <code>name</code> = comfy · <code>mode</code> = direct · <code>url</code> = <code>http://127.0.0.1:8188</code></td>
+          <tr><td><code>ReseArch/Context/Service</code></td><td><code>type</code> = comfyui · <code>name</code> = comfy · <code>mode</code> = direct · <code>url</code> = <code>http://127.0.0.1:8188</code>
+              (oppure <code>mode</code> = proxy per il server AI: <a href="#rh-sec-server">Due modi</a>)</td>
               <td>La connessione. Uno per flow; gli altri nodi lo trovano per nome (<code>service</code>).</td></tr>
           <tr><td><code>AI/ComfyUI/Run</code></td><td><code>service</code> = comfy · <code>workflow</code> dal menu</td>
               <td>Esegue un workflow pubblicato. Ingresso <code>trigger</code> più <strong>una porta per ogni Input</strong>; uscita <code>done</code> più <strong>una porta per ogni Output</strong>.</td></tr>
@@ -481,7 +526,7 @@
           e, con un App Bus Receiver <code>comfy:depth</code>, associa alla sfera la mappa delle distanze
           (<code>TJS/Panorama/Set Depth</code>). Nella pagina HTM serve un App Bus Emitter con topic <code>comfy:depth</code> sull'uscita
           <code>depth_exr</code> di Run. Poi Collima e Misura funzionano sul panorama; per avere metri si calibra con
-          <code>TJS/Panorama/Depth Scale</code> e una distanza nota.</li>
+          <code>Tools/Survey/Depth Scale</code> e una distanza nota.</li>
     </ul>
     <p>Per usare un flow: apri il file, copia tutto il testo, fai clic sul canvas del flow e premi <kbd>Ctrl</kbd>+<kbd>V</kbd>.
        Il nodo Run nasce con le porte di <code>ReseArch-Demo</code>: scegli il tuo workflow e controlla i fili.</p>
@@ -507,8 +552,11 @@
           oppure aggiungi alla riga di avvio <code>--max-upload-size 500</code> (in MB).</li>
       <li><strong>Un'immagine presa da un altro sito non parte.</strong> Il sito non permette di leggerla: salvala sul computer e sceglila con il campo file.</li>
       <li><strong>Sul panorama le misure non tornano.</strong> MoGe e DA2 danno distanze relative: calibra con una distanza nota
-          (<code>TJS/Panorama/Depth Scale</code>). Se il punto resta sulla sfera, la sfera non è marcata con <code>TJS/Panorama/Mark</code>
+          (<code>Tools/Survey/Depth Scale</code>). Se il punto resta sulla sfera, la sfera non è marcata con <code>TJS/Panorama/Mark</code>
           o la mappa non è arrivata (topic App Bus diverso, oppure il workflow non ha la key <code>depth_exr</code>).</li>
+      <li><strong>Server AI: «nessuna macchina attiva lo sa eseguire».</strong> Nessuna macchina accesa ha tutto quello che serve al flusso:
+          l'amministratore lo vede in AI tools → Flussi ComfyUI, colonna Macchine, con quello che manca.</li>
+      <li><strong>Server AI: il risultato non si scarica più.</strong> I file dei risultati restano 7 giorni: riesegui il flusso.</li>
       <li><strong>Il lavoro resta "in coda".</strong> ComfyUI ha una sola coda per tutti: se altri lo usano, aspetti il tuo turno. Lo vedi con ComfyUI Queue.</li>
     </ul>
   </section>
