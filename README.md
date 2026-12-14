@@ -20,6 +20,12 @@ Italian and English.*
   e si condividono.
 - **Flow**: un editor visuale a nodi (basato su LiteGraph.js) collega le App tra loro e con
   servizi esterni (mappe, Wikipedia, server AI come Ollama e ComfyUI, dispositivi IoT via MQTT).
+- **Assistente e guide**: guide integrate e un Assistente che risponde sulle guide e sui nodi dei
+  flow (RAG); un server AI facoltativo esegue i compiti da una coda (Ollama, ComfyUI).
+- **Assistenti AI esterni (MCP)**: Claude, ChatGPT e altri assistenti compatibili con il Model
+  Context Protocol possono leggere ricerche, oggetti e flow e preparare bozze di flow e dashboard.
+  Il collegamento passa da un consenso OAuth dato nella finestra di ReseArch, solo per chi ha
+  l'abilitazione «mcp», con gli stessi permessi dell'utente; ogni accesso si revoca dal profilo.
 - **Accesso**: registrazione con verifica dell'email, recupero password, accesso con ORCID,
   Google o GitHub (facoltativo).
 - **Interfaccia** in italiano e inglese, attenta all'accessibilità (WCAG 2.1 AA, linee guida AgID).
@@ -65,11 +71,18 @@ La guida completa è in [`install/Steps2install.txt`](install/Steps2install.txt)
    `04_ReseArch_Templates.sql`.
 4. In `cfg/`, creare i file di configurazione copiando i modelli `*.example.php`
    (`cfg_MYSQL.php`, `cfg_SMTP.php`, `cfg_google.php`, `grid_schema.php`, e se servono
-   `cfg_sso.php`, `cfg_iot.php`) e compilarli.
+   `cfg_sso.php`, `cfg_iot.php`, `cfg_ai_workers.php`, `cfg_oauth.php`) e compilarli.
 5. Registrare il primo utente da `register.php` e renderlo amministratore con la parte B di
    `03_ReseArch_Users.sql`.
 6. Facoltativo: caricare le guide di `install/help/` come modelli ed eseguire
    `05_ReseArch_Help_Pages.sql`.
+7. Facoltativo, per gli assistenti AI esterni (MCP): nella **radice del dominio** aggiungere le
+   regole che pubblicano i metadati OAuth in `/.well-known/`: `install/oauth/web.config-radice.xml`
+   per IIS, `install/oauth/htaccess-radice.txt` per Apache. L'indirizzo da dare all'assistente è
+   `https://<dominio>/<cartella>/api/mcp.php`.
+
+**Aggiornamento** di un'installazione esistente: copiare i file ed eseguire, in ordine di data, gli
+script di `install/upgrade/` successivi all'ultimo già eseguito.
 
 I file di `cfg/` con password e chiavi sono esclusi da git: non vanno mai pubblicati.
 
@@ -86,7 +99,7 @@ I file di `cfg/` con password e chiavi sono esclusi da git: non vanno mai pubbli
 | `lib/` | librerie incluse (vedi [THIRD-PARTY.md](THIRD-PARTY.md)) |
 | `phpmailer/` | PHPMailer, per l'invio delle email |
 | `cfg/` | configurazione (non accessibile dal web) |
-| `install/` | script SQL, guida di installazione, guide di aiuto, file di protezione di `RA_Data` |
+| `install/` | script SQL, guida di installazione, guide di aiuto, file di protezione di `RA_Data`; `upgrade/` script di aggiornamento, `oauth/` regole per la radice del dominio |
 | `integrations/` | estensioni per servizi esterni (nodi per ComfyUI) |
 | `docs/` | immagini del README (loghi del finanziamento) |
 

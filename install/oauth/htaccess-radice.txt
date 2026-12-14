@@ -1,0 +1,10 @@
+# ReseArch — metadati OAuth per i client MCP (equivalente Apache di web.config-radice.xml)
+#
+# Va nel file .htaccess della RADICE DEL DOMINIO, non nella cartella /ReseArch.
+# Richiede mod_rewrite e AllowOverride FileInfo (o All) per la radice.
+# Se la cartella dell'applicazione non si chiama ReseArch, sostituire «/ReseArch/» qui sotto.
+# Le regole non toccano /.well-known/acme-challenge/ (rinnovo dei certificati).
+
+RewriteEngine On
+RewriteRule ^(ReseArch/)?\.well-known/oauth-protected-resource(/.*)?$ /ReseArch/api/oauth.php?action=meta_resource [L,QSD]
+RewriteRule ^(ReseArch/)?\.well-known/(oauth-authorization-server|openid-configuration)(/.*)?$ /ReseArch/api/oauth.php?action=meta_as [L,QSD]
