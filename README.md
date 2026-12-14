@@ -37,7 +37,7 @@ Italian and English.*
 | TJS | Modelli 3D, nuvole di punti, panoramiche | Three.js |
 | IFC | Modelli BIM (IFC) | That Open Engine, web-ifc |
 | OSD | Immagini ad altissima risoluzione, con disegni sovrapposti | OpenSeadragon, Paper.js |
-| PSG | Panoramiche sferiche gigapixel (in sviluppo) | Three.js |
+| PSG | Panoramiche sferiche gigapixel, con punti di interesse e mappe | Photo Sphere Viewer |
 | HYS | Museo virtuale HySpace | Three.js |
 | MPS | Google Maps 2D e 3D | Google Maps JavaScript API |
 | OLY | Cartografia: OSM, WMS/WMTS, GeoJSON, KML, GPX, GeoTIFF | OpenLayers |
