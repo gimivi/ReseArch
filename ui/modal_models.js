@@ -11,6 +11,7 @@
 // Testi da catalogo (chiavi modal.models.*): _doc/arch-i18n-a11y.md §2.
 
 import { t, te } from "../app/shared/i18n.mjs";
+import { openSqliteNewDialog } from "../app/shared/sqlite-new.mjs";
 
 (function () {
   "use strict";
@@ -45,6 +46,21 @@ import { t, te } from "../app/shared/i18n.mjs";
   const btnSpecFormat = document.getElementById("btnSpecFormat");
   const btnSpecSave = document.getElementById("btnSpecSave");
 
+  // Ricerca, filtri, raggruppamento e azioni in blocco (2026-12-25)
+  const searchEl     = document.getElementById("modelsSearch");
+  const folderSelEl  = document.getElementById("modelsFolderFilter");
+  const unusedEl     = document.getElementById("modelsUnusedOnly");
+  const groupEl      = document.getElementById("modelsGroupFolder");
+  const clearFiltEl  = document.getElementById("modelsClearFilters");
+  const countEl      = document.getElementById("modelsCount");
+  const bulkBarEl    = document.getElementById("modelsBulkBar");
+  const bulkCountEl  = document.getElementById("modelsBulkCount");
+  const bulkShowEl   = document.getElementById("modelsBulkShow");
+  const bulkShareEl  = document.getElementById("modelsBulkShare");
+  const bulkDelEl    = document.getElementById("modelsBulkDelete");
+  const bulkClearEl  = document.getElementById("modelsBulkClear");
+  const sqliteNewBtn = document.getElementById("modelsSqliteNew");
+
   if (!modalEl || !tableEl) return;
 
   const API = "ui/modal_models_tools.php";
@@ -65,6 +81,18 @@ import { t, te } from "../app/shared/i18n.mjs";
     }
   })();
   const rowEditable = (data) => rowIsTemp(data) || !!data.can_edit;
+
+  // (2026-12-31) Nuovo database SQLite: file e modello si creano subito sul server (non nel Salva della griglia);
+  // la griglia si ricarica se non ci sono modifiche in sospeso, altrimenti lo dice e aspetta Salva o Annulla.
+  if (sqliteNewBtn && canCreate) {
+    sqliteNewBtn.classList.remove("d-none");
+    sqliteNewBtn.addEventListener("click", () => openSqliteNewDialog({
+      onCreated: (d) => {
+        if (hasDirty) setStatus(t('sqlite_new.created_pending', { file: d.filename }));
+        else reload().then(() => setStatus(t('sqlite_new.created', { file: d.filename })));
+      },
+    }));
+  }
   const cellEditable = (cell) => rowEditable(cell.getRow().getData());
 
   let modelsTable = null;
@@ -83,6 +111,28 @@ import { t, te } from "../app/shared/i18n.mjs";
 
   // Spec editor state
   let specCurrentRow = null;
+
+  // ── Vista: filtri, gruppi, selezione (2026-12-25) ─────────────────────────
+  // I filtri si ricordano per WP in localStorage; l'ordinamento per colonna lo ricorda
+  // Tabulator (persistence). La selezione è una casella nostra (insieme `selected`), non
+  // quella di Tabulator: un clic su una cella per modificarla non seleziona la riga.
+  const NOFOLDER = "\u0000nofile";              // valore del filtro "Nessun file"
+  const natColl = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const natSorter = (a, b) => natColl.compare(String(a ?? ""), String(b ?? ""));
+  const selected = new Set();                    // mod_id (numero) delle righe spuntate
+  const viewKey = () => `ra.models.view.${Number(workpackage?.wp_id || 0)}`;
+
+  function loadView() {
+    try { return JSON.parse(localStorage.getItem(viewKey()) || "{}") || {}; } catch { return {}; }
+  }
+  function saveView() {
+    try {
+      localStorage.setItem(viewKey(), JSON.stringify({
+        search: searchEl?.value || "", folder: folderSelEl?.value || "",
+        unused: !!unusedEl?.checked, group: !!groupEl?.checked,
+      }));
+    } catch { /* spazio pieno o storage disattivato: si resta senza memoria */ }
+  }
 
   // Template caricati da api/cfg_mod_spec.php (tabella mod_spec_templates,
   // già filtrati sulle APP abilitate per l'utente) al primo utilizzo.
@@ -389,6 +439,7 @@ import { t, te } from "../app/shared/i18n.mjs";
           fpCurrentRow.update({
             folder_id: fpRootFolderId,
             mod_folder_id: fpRootFolderId,
+            folder_name: rootName,
             mod_filename: rel,
             __nofile: false,
           });
@@ -409,7 +460,7 @@ import { t, te } from "../app/shared/i18n.mjs";
   // dati da file e il mod_spec continua a configurarla (2026-10-03).
   fpNoneBtn?.addEventListener("click", () => {
     if (!fpCurrentRow) return;
-    fpCurrentRow.update({ folder_id: 0, mod_folder_id: 0, mod_filename: "", __nofile: true, is_missing: 0 });
+    fpCurrentRow.update({ folder_id: 0, mod_folder_id: 0, folder_name: "", mod_filename: "", __nofile: true, is_missing: 0 });
     const d = normalizeRow(fpCurrentRow.getData());
     markUpdated(getRowKey(d));
     validateRow(d);
@@ -460,7 +511,31 @@ import { t, te } from "../app/shared/i18n.mjs";
       }
     };
 
+    const selCol = {
+      title: `<input type="checkbox" class="form-check-input mod-sel-all" aria-label="${te('modal.models.bulk.select_all')}" title="${te('modal.models.bulk.select_all')}">`,
+      field: "__sel",
+      width: 40,
+      headerSort: false,
+      hozAlign: "center",
+      headerClick: (e) => { if (e.target.closest(".mod-sel-all")) toggleSelectAll(); },
+      formatter: (cell) => {
+        const d = cell.getRow().getData();
+        if (rowIsTemp(d)) return "";
+        const on = selected.has(Number(d.mod_id));
+        return `<input type="checkbox" class="form-check-input" aria-label="${te('modal.models.bulk.select_row', { name: d.mod_name || d.mod_id })}" ${on ? "checked" : ""}>`;
+      },
+      cellClick: (e, cell) => {
+        const d = cell.getRow().getData();
+        if (rowIsTemp(d)) return;
+        const id = Number(d.mod_id);
+        if (selected.has(id)) selected.delete(id); else selected.add(id);
+        cell.getRow().reformat();
+        refreshBulkBar();
+      },
+    };
+
     return [
+      selCol,
       actionsCol,
       { title: t('common.id'), field: "mod_id", width: 60, hozAlign: "right", editor: false },
 
@@ -469,6 +544,7 @@ import { t, te } from "../app/shared/i18n.mjs";
         field: "mod_name",
         editor: "input",
         editable: cellEditable,
+        sorter: natSorter,
       },
 
       {
@@ -476,12 +552,23 @@ import { t, te } from "../app/shared/i18n.mjs";
         field: "mod_description",
         editor: "input",
         editable: cellEditable,
+        sorter: natSorter,
+      },
+
+      {
+        title: t('common.folder'),
+        field: "folder_name",
+        width: 130,
+        editor: false,
+        sorter: natSorter,
+        formatter: (cell) => escapeHtml(cell.getValue() || ""),
       },
 
       {
         title: t('modal.models.col.filename'),
         field: "mod_filename",
         editor: false,
+        sorter: natSorter,
         formatter: (cell) => {
           const v = cell.getValue();
           if (v) return escapeHtml(v);
@@ -557,6 +644,26 @@ import { t, te } from "../app/shared/i18n.mjs";
       },
 
       {
+        // Oggetti che usano il modello: nomi di questo WP nel suggerimento, poi quanti altrove
+        title: t('modal.models.col.used_by.@'),
+        field: "used_count",
+        width: 90,
+        hozAlign: "center",
+        editor: false,
+        sorter: "number",
+        formatter: (cell) => {
+          const d = cell.getRow().getData();
+          if (rowIsTemp(d)) return "";
+          const n = Number(cell.getValue()) || 0;
+          if (!n) return `<span class="text-muted" title="${te('modal.models.used_by.none.@')}">—</span>`;
+          const names = (d.used_here || []).map(o => o.obj_name);
+          if (d.used_elsewhere) names.push(t('modal.models.used_by.elsewhere.@', { n: d.used_elsewhere }));
+          const tip = escapeHtml(names.join("\n"));
+          return `<span class="badge text-bg-light border" title="${tip}" aria-label="${te('modal.models.used_by.aria.@', { n })}: ${tip}">${n}</span>`;
+        },
+      },
+
+      {
         title: t('modal.models.col.file_check'),
         field: "is_missing",
         width: 80,
@@ -587,11 +694,14 @@ import { t, te } from "../app/shared/i18n.mjs";
         modelsTable = new Tabulator(tableEl, {
           layout: "fitColumns",
           height: "60vh",
-          selectable: false,
           index: "mod_id",
           columns: buildColumns(),
           data: data,
           placeholder: t('modal.models.empty.@'),
+          persistence: { sort: true },
+          persistenceID: "raModels",
+          groupHeader: (value, count) =>
+            `${escapeHtml(value || t('modal.models.nofile_badge'))} <span class="text-muted small ms-1">(${count})</span>`,
 
           rowFormatter: function (row) {
             const d = row.getData();
@@ -620,10 +730,17 @@ import { t, te } from "../app/shared/i18n.mjs";
           modelsTable.getRows().forEach(r => r.reformat());
         });
 
+        modelsTable.on("dataFiltered", (filters, rows) => updateCount(rows.length));
+        await new Promise(res => modelsTable.on("tableBuilt", res));
       } else {
         modelsTable.setColumns(buildColumns());
-        modelsTable.replaceData(data);
+        await modelsTable.replaceData(data);
       }
+
+      selected.clear();
+      buildFolderOptions(data);
+      applyView();
+      refreshBulkBar();
 
       resetTracking();
       data.forEach(r => validateRow(normalizeRow(r)));
@@ -633,6 +750,177 @@ import { t, te } from "../app/shared/i18n.mjs";
       setStatus(t('modal.models.load_error', { msg: e.message }));
     }
   }
+
+  // -------- Vista: filtri, gruppi, conteggio --------
+  function buildFolderOptions(data) {
+    if (!folderSelEl) return;
+    const names = [...new Set(data.filter(r => Number(r.folder_id) > 0).map(r => r.folder_name || ""))].sort(natSorter);
+    const hasNoFile = data.some(r => !(Number(r.folder_id) > 0));
+    const opts = [`<option value="">${te('modal.models.tools.all_folders')}</option>`]
+      .concat(names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`));
+    if (hasNoFile) opts.push(`<option value="${NOFOLDER}">${te('modal.models.nofile_badge')}</option>`);
+    folderSelEl.innerHTML = opts.join("");
+  }
+
+  /** Applica alla tabella i filtri salvati per questo WP (o quelli dei controlli). */
+  function applyView(fromControls = false) {
+    if (!modelsTable) return;
+    if (!fromControls) {
+      const v = loadView();
+      if (searchEl) searchEl.value = v.search || "";
+      if (unusedEl) unusedEl.checked = !!v.unused;
+      if (groupEl) groupEl.checked = !!v.group;
+      if (folderSelEl) {
+        folderSelEl.value = v.folder || "";
+        if (folderSelEl.value !== (v.folder || "")) folderSelEl.value = "";   // cartella sparita
+      }
+    }
+    const q = (searchEl?.value || "").trim().toLocaleLowerCase();
+    const folder = folderSelEl?.value || "";
+    const unused = !!unusedEl?.checked;
+
+    const active = q || folder || unused;
+    if (active) {
+      modelsTable.setFilter((d) => {
+        if (rowIsTemp(d)) return true;   // le righe nuove restano sempre visibili
+        if (unused && Number(d.used_count) > 0) return false;
+        if (folder === NOFOLDER) { if (Number(d.folder_id) > 0) return false; }
+        else if (folder && (d.folder_name || "") !== folder) return false;
+        if (q) {
+          const hay = `${d.mod_name || ""} ${d.mod_description || ""} ${d.mod_filename || ""} ${d.mod_id}`.toLocaleLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    } else {
+      modelsTable.clearFilter();
+    }
+    modelsTable.setGroupBy(groupEl?.checked ? "folder_name" : false);
+    if (fromControls) saveView();
+    updateCount();
+  }
+
+  function updateCount(nVisible) {
+    if (!countEl || !modelsTable) return;
+    const total = modelsTable.getDataCount();
+    const shown = nVisible ?? modelsTable.getDataCount("active");
+    countEl.textContent = shown === total
+      ? t('modal.models.tools.count', { n: total })
+      : t('modal.models.tools.count_filtered', { shown, n: total });
+  }
+
+  let searchTimer = null;
+  searchEl?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => applyView(true), 200);
+  });
+  [folderSelEl, unusedEl, groupEl].forEach(el => el?.addEventListener("change", () => applyView(true)));
+  clearFiltEl?.addEventListener("click", () => {
+    if (searchEl) searchEl.value = "";
+    if (folderSelEl) folderSelEl.value = "";
+    if (unusedEl) unusedEl.checked = false;
+    if (groupEl) groupEl.checked = false;
+    applyView(true);
+  });
+
+  // -------- Selezione e azioni in blocco --------
+  function selectedRows() {
+    return [...selected].map(id => modelsTable?.getRow(id)).filter(Boolean);
+  }
+
+  function refreshBulkBar() {
+    // tolte dalla selezione le righe che non ci sono più (eliminate)
+    for (const id of [...selected]) if (!modelsTable?.getRow(id)) selected.delete(id);
+    const n = selected.size;
+    bulkBarEl?.classList.toggle("d-none", n === 0);
+    bulkBarEl?.classList.toggle("d-flex", n > 0);
+    if (bulkCountEl) bulkCountEl.textContent = t('modal.models.bulk.count', { n });
+    // casella in testata: spuntata se tutte le righe visibili salvate sono selezionate
+    const all = tableEl.querySelector(".mod-sel-all");
+    if (all && modelsTable) {
+      const vis = modelsTable.getRows("active").map(r => r.getData()).filter(d => !rowIsTemp(d));
+      const k = vis.filter(d => selected.has(Number(d.mod_id))).length;
+      all.checked = vis.length > 0 && k === vis.length;
+      all.indeterminate = k > 0 && k < vis.length;
+    }
+  }
+
+  function toggleSelectAll() {
+    if (!modelsTable) return;
+    const vis = modelsTable.getRows("active").filter(r => !rowIsTemp(r.getData()));
+    const allOn = vis.length > 0 && vis.every(r => selected.has(Number(r.getData().mod_id)));
+    vis.forEach(r => {
+      const id = Number(r.getData().mod_id);
+      if (allOn) selected.delete(id); else selected.add(id);
+      r.reformat();
+    });
+    refreshBulkBar();
+  }
+
+  function fillBulkSelect(el, values, labelKey) {
+    if (!el) return;
+    el.innerHTML = `<option value="">${te(labelKey)}</option>` +
+      values.map(v => `<option value="${v}">${escapeHtml(t(SCALE_KEYS[v]))}</option>`).join("");
+  }
+  fillBulkSelect(bulkShowEl, MOD_SHOW_VALUES, 'modal.models.bulk.set_show');
+  fillBulkSelect(bulkShareEl, MOD_SHARE_VALUES, 'modal.models.bulk.set_share');
+
+  /** Stesso valore su tutte le righe selezionate modificabili; le altre si saltano. */
+  function bulkSet(field, value) {
+    const rows = selectedRows();
+    let done = 0, skipped = 0;
+    rows.forEach(row => {
+      const d = row.getData();
+      if (!rowEditable(d)) { skipped++; return; }
+      if (Number(d[field]) === value) return;
+      row.update({ [field]: value });
+      markUpdated(getRowKey(d));
+      row.reformat();
+      done++;
+    });
+    setStatus(skipped
+      ? t('modal.models.bulk.applied_skipped', { done, skipped })
+      : t('modal.models.bulk.applied', { done }));
+  }
+
+  bulkShowEl?.addEventListener("change", () => {
+    if (bulkShowEl.value === "") return;
+    bulkSet("mod_show", normalizeShow(bulkShowEl.value));
+    bulkShowEl.value = "";
+  });
+  bulkShareEl?.addEventListener("change", () => {
+    if (bulkShareEl.value === "") return;
+    bulkSet("mod_share", normalizeShare(bulkShareEl.value));
+    bulkShareEl.value = "";
+  });
+
+  bulkDelEl?.addEventListener("click", () => {
+    const rows = selectedRows();
+    const editable = rows.filter(r => rowEditable(r.getData()));
+    const skipped = rows.length - editable.length;
+    if (!editable.length) { setStatus(t('modal.models.bulk.none_editable')); return; }
+    const used = editable.filter(r => Number(r.getData().used_count) > 0).length;
+    let question = t('modal.models.bulk.confirm_delete.@', { n: editable.length });
+    if (used) question += "\n" + t('modal.models.bulk.confirm_delete_used.@', { n: used });
+    if (skipped) question += "\n" + t('modal.models.bulk.confirm_delete_skipped', { n: skipped });
+    if (!confirm(question)) return;
+    editable.forEach(r => {
+      const key = getRowKey(r.getData());
+      selected.delete(Number(key));
+      markDeleted(key);
+      r.delete();
+    });
+    refreshBulkBar();
+    updateCount();
+    setStatus(t('modal.models.bulk.deleted', { n: editable.length }));
+  });
+
+  bulkClearEl?.addEventListener("click", () => {
+    const rows = selectedRows();
+    selected.clear();
+    rows.forEach(r => r.reformat());
+    refreshBulkBar();
+  });
 
   // -------- Nuovo / Duplica / Elimina --------
   async function insertNewRowAtTop() {
@@ -648,6 +936,7 @@ import { t, te } from "../app/shared/i18n.mjs";
       mod_description: "",
       mod_filename: "",
       folder_id: 0,
+      folder_name: "",
       mod_spec: defaultSpec,
       mod_show: 1,
       mod_share: 1,
@@ -674,6 +963,7 @@ import { t, te } from "../app/shared/i18n.mjs";
       mod_description: src.mod_description || "",
       mod_filename: src.mod_filename || "",
       folder_id: src.folder_id || 0,
+      folder_name: src.folder_name || "",
       mod_spec: src.mod_spec,
       mod_show: src.mod_show,
       mod_share: src.mod_share,
@@ -702,6 +992,9 @@ import { t, te } from "../app/shared/i18n.mjs";
 
     markDeleted(key);
     row.delete();
+    selected.delete(Number(key));
+    refreshBulkBar();
+    updateCount();
     setStatus(t('modal.models.row_deleted'));
   }
 
@@ -725,13 +1018,13 @@ import { t, te } from "../app/shared/i18n.mjs";
       const key = getRowKey(r);
 
       if (rowIsTemp(r) && insertedTempIds.has(key)) {
-        const { mod_id, is_missing, wp_id, __nofile, can_edit, authors, ...rest } = r;
+        const { mod_id, is_missing, wp_id, __nofile, can_edit, authors, folder_name, used_here, used_elsewhere, used_count, ...rest } = r;
         inserts.push(rest);
         continue;
       }
 
       if (dirtyKeys.has(key) && !rowIsTemp(r) && rowEditable(r)) {
-        const { is_missing, wp_id, __nofile, can_edit, authors, ...rest } = r;
+        const { is_missing, wp_id, __nofile, can_edit, authors, folder_name, used_here, used_elsewhere, used_count, ...rest } = r;
         updates.push(rest);
       }
     }

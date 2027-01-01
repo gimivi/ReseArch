@@ -1,12 +1,19 @@
 <?php
 // api/flow_validation.php
 // Validazione dei flow che contengono nodi critici (step 5 di
-// _doc/arch-abilitazioni.md §5). Solo funzioni: niente output, niente sessione.
+// _doc/arch-abilitazioni.md §5) e dei flow salvati da un Investigator
+// (2026-12-30, _doc/arch-permessi.md §8quater). Solo funzioni: niente output, niente sessione.
 //
 // Regole (riassunto):
 //   - un flow con nodi critici gira per gli altri utenti solo nella versione
 //     PUBBLICATA (flows.flow_fle_published), e solo se quella versione ha una
 //     validazione non revocata in flow_validations;
+//   - un flow salvato da un Investigator (non W/P/X) va in attesa anche senza nodi
+//     critici: gira per gli altri solo dopo la validazione (WP Leader o PI del WP,
+//     amministratore, chi ha validate_flows);
+//   - una versione pubblicata CON validazione (flow_hash_published non NULL) si
+//     ricontrolla sempre: se la validazione è revocata non gira più, con o senza
+//     nodi critici;
 //   - l'autore riceve sempre la propria BOZZA (flows.flow_fle);
 //   - la validazione riguarda l'INTERO grafo normalizzato (hash senza
 //     posizioni/aspetto grafico), non il singolo codice: conta anche il
@@ -133,8 +140,10 @@ function fv_record_validation(PDO $pdo, int $flowId, string $hash, $fle, int $va
  * Dopo un salvataggio della bozza: decide se la bozza diventa anche la
  * versione pubblicata. Aggiorna flow_fle_published / flow_hash_published /
  * flow_review. Ritorna lo stato: 'none' | 'approved' | 'pending'.
+ * $needsReview: chi salva è un Investigator del WP (non W, P, X): la bozza va
+ * validata anche senza nodi critici.
  *
- *   - nessun nodo critico              → pubblicata subito ('none');
+ *   - nessun nodo critico e chi salva non è Investigator → pubblicata subito ('none');
  *   - chi salva è amministratore       → validata e pubblicata in automatico;
  *   - contenuto già validato per questo flow (es. spostati solo nodi)
  *                                       → pubblicata ('approved');
@@ -147,13 +156,13 @@ function fv_record_validation(PDO $pdo, int $flowId, string $hash, $fle, int $va
  * due hash diversi dello stesso flow lo renderebbero "non validato".
  * Da chiamare dentro una transazione, dopo aver scritto flows.flow_fle.
  */
-function fv_after_save(PDO $pdo, int $flowId, bool $saverIsAdmin, int $userId): string {
+function fv_after_save(PDO $pdo, int $flowId, bool $saverIsAdmin, int $userId, bool $needsReview): string {
   $st = $pdo->prepare("SELECT flow_fle FROM flows WHERE flow_id = ? FOR UPDATE");
   $st->execute([$flowId]);
   $raw  = $st->fetchColumn();
   $data = fv_decode($raw === false ? null : $raw);
 
-  if (!fv_critical_nodes($data)) {
+  if (!fv_critical_nodes($data) && !$needsReview) {
     $pdo->prepare("UPDATE flows SET flow_fle_published = flow_fle, flow_hash_published = NULL, flow_review = 'none'
                    WHERE flow_id = ?")->execute([$flowId]);
     return 'none';
@@ -177,9 +186,10 @@ function fv_after_save(PDO $pdo, int $flowId, bool $saverIsAdmin, int $userId): 
  * Quale versione del flow può ricevere $userId?
  * Ritorna ['fle' => array|null, 'version' => 'draft'|'published'|'none', 'reason' => string].
  *   - autore → la bozza;
- *   - altri (amministratore compreso) → la versione pubblicata, se non contiene
- *     nodi critici oppure se il suo contenuto ha una validazione non revocata;
- *     altrimenti nulla.
+ *   - altri (amministratore compreso) → la versione pubblicata, se è stata
+ *     pubblicata senza validazione (nessun nodo critico, salvata da W/P/X) oppure
+ *     se il suo contenuto ha una validazione non revocata; altrimenti nulla.
+ *     $row deve contenere flow_fle, flow_fle_published, flow_hash_published, author_id, flow_id.
  */
 function fv_version_for(PDO $pdo, array $row, int $userId): array {
   if ($userId > 0 && (int)($row['author_id'] ?? 0) === $userId) {
@@ -189,7 +199,8 @@ function fv_version_for(PDO $pdo, array $row, int $userId): array {
   if ($pub === null) {
     return ['fle' => null, 'version' => 'none', 'reason' => 'Flow in attesa di validazione: non ancora eseguibile per gli altri utenti.'];
   }
-  if (fv_critical_nodes($pub) && !fv_is_validated($pdo, (int)$row['flow_id'], fv_hash($pub))) {
+  $validata = ($row['flow_hash_published'] ?? null) !== null;   // pubblicata da una validazione
+  if (($validata || fv_critical_nodes($pub)) && !fv_is_validated($pdo, (int)$row['flow_id'], fv_hash($pub))) {
     return ['fle' => null, 'version' => 'none', 'reason' => 'Validazione del flow revocata o mancante: non eseguibile per gli altri utenti.'];
   }
   return ['fle' => $pub, 'version' => 'published', 'reason' => ''];
@@ -209,5 +220,28 @@ function fv_user_has_role_in_research(PDO $pdo, int $userId, int $wpId): bool {
            )
     LIMIT 1");
   $st->execute([':wp' => $wpId, ':u1' => $userId, ':u2' => $userId]);
+  return (bool)$st->fetchColumn();
+}
+
+/** L'utente è WP Leader (W) del workpackage $wpId o PI (P) della sua ricerca? (2026-12-30) */
+function fv_user_is_wp_editor(PDO $pdo, int $userId, int $wpId): bool {
+  $st = $pdo->prepare("
+    SELECT 1
+    FROM   workpackages w
+    WHERE  w.wp_id = :wp AND (
+             EXISTS (SELECT 1 FROM users_wp_permissions p WHERE p.user_id = :u1 AND p.wp_id = w.wp_id AND p.perm = 'W')
+          OR EXISTS (SELECT 1 FROM users_res_permissions r WHERE r.user_id = :u2 AND r.res_id = w.res_id AND r.perm = 'P')
+           )
+    LIMIT 1");
+  $st->execute([':wp' => $wpId, ':u1' => $userId, ':u2' => $userId]);
+  return (bool)$st->fetchColumn();
+}
+
+/** L'utente è WP Leader o PI da qualche parte? (voce «Validazione flow» del menu) */
+function fv_user_is_any_wp_editor(PDO $pdo, int $userId): bool {
+  $st = $pdo->prepare("
+    SELECT (EXISTS (SELECT 1 FROM users_wp_permissions  WHERE user_id = :u1 AND perm = 'W')
+         OR EXISTS (SELECT 1 FROM users_res_permissions WHERE user_id = :u2 AND perm = 'P'))");
+  $st->execute([':u1' => $userId, ':u2' => $userId]);
   return (bool)$st->fetchColumn();
 }

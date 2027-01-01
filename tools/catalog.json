@@ -1,10 +1,13 @@
 {
-  "_info": "Pacchetti scaricabili dal menu AI tools (api/ai_tools.php). files: nome nello zip → percorso nel repository (solo sotto tools/packages/ o integrations/); un percorso che finisce con / include la cartella intera. Cambiando i file, alzare version. target \"comfyui\": il gestore lo installa in ComfyUI/custom_nodes/<id>/ (role bridge = ponte, nodes = nodi per i flussi elencati in flows); le cartelle published/ e __pycache__/ restano fuori dallo zip.",
+  "_info": "tab \"ollama\": il pacchetto compare nella scheda Ollama di AI tools (i pacchetti role nodes nella scheda ComfyUI, gli altri in Programmi). Pacchetti scaricabili dal menu AI tools (api/ai_tools.php). files: nome nello zip → percorso nel repository (solo sotto tools/packages/ o integrations/); un percorso che finisce con / include la cartella intera. Cambiando i file, alzare version. target \"comfyui\": il gestore lo installa in ComfyUI/custom_nodes/<id>/ (os: sistemi operativi su cui gira, per le icone di AI tools) (role bridge = ponte, nodes = nodi per i flussi elencati in flows); le cartelle published/ e __pycache__/ restano fuori dallo zip. target \"procedure\": procedura certificata (_doc/arch-server-ai-spark.md §6), con procedure.json; la installa il worker in procedure/<id>/ su richiesta del proprietario della macchina (AI tools → Ollama), non si scarica dai Programmi.",
   "packages": [
     {
       "id": "ReseArchTools",
-      "name": "ReseArch Tools (Windows)",
-      "version": "2026-12-14",
+      "name": "ReseArch Tools",
+      "os": [
+        "windows"
+      ],
+      "version": "2026-12-30e",
       "description": {
         "it": "Gestore dei programmi della piattaforma: icona vicino all'orologio, installa e aggiorna i pacchetti di questo elenco, accende e spegne il worker. Portable: tutto in una cartella, con un Python suo. Si scarica e si aggiorna da qui; istruzioni in LEGGIMI.md.",
         "en": "Manager of the platform programs: icon next to the clock, installs and updates the packages of this list, turns the worker on and off. Portable: everything in one folder, with its own Python. Download and update it from here; instructions in LEGGIMI.md (Italian)."
@@ -22,7 +25,13 @@
     {
       "id": "lettore",
       "name": "Lettore",
-      "version": "2026-12-12c",
+      "os": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "tab": "ollama",
+      "version": "2026-12-31",
       "description": {
         "it": "Legge i PDF delle fonti con il server AI e propone voci di glossario (persone, spazi, macchine, eventi…), con verifica e trascrizione. Richiede Python 3.10+ e un token personale (Profilo utente → Token per programmi). Istruzioni in LEGGIMI.md.",
         "en": "Reads the PDF sources through the AI server and proposes glossary entries (people, spaces, machines, events…), with verification and transcription. Needs Python 3.10+ and a personal token (User profile → Tokens for programs). Instructions in LEGGIMI.md (Italian)."
@@ -40,22 +49,32 @@
     },
     {
       "id": "worker",
-      "name": "AI worker",
-      "version": "2026-12-14",
+      "name": "ReseArch Worker",
+      "os": [
+        "windows",
+        "linux"
+      ],
+      "version": "2026-12-31d",
       "description": {
-        "it": "Presta una macchina con Ollama al server AI della piattaforma: prende i lavori dalla coda e li esegue. Serve un nome e un token della macchina, dati dall'amministratore. Solo libreria standard di Python.",
-        "en": "Lends a machine running Ollama to the platform AI server: takes jobs from the queue and runs them. Needs a machine name and token from the administrator. Python standard library only."
+        "it": "Collega un computer alla rete AI di ReseArch: prende dalla coda i lavori per Ollama (chat, testo, embedding) e per ComfyUI (flussi di ReseArch) e li esegue. Serve un nome e un token della macchina, dati dall'amministratore. Solo libreria standard di Python.",
+        "en": "Connects a computer to the ReseArch AI network: takes from the queue the jobs for Ollama (chat, text, embeddings) and for ComfyUI (ReseArch flows) and runs them. Needs a machine name and token from the administrator. Python standard library only."
       },
       "files": {
         "worker.py": "integrations/ai-worker/worker.py",
         "worker.example.json": "integrations/ai-worker/worker.example.json",
         "ai-worker.service": "integrations/ai-worker/ai-worker.service",
+        "research-admin": "integrations/ai-worker/research-admin",
+        "installa-admin.sh": "integrations/ai-worker/installa-admin.sh",
         "README.md": "integrations/ai-worker/README.md"
       }
     },
     {
       "id": "research_bridge",
-      "name": "ReseArch bridge",
+      "name": "ReseArch Bridge",
+      "os": [
+        "windows",
+        "linux"
+      ],
       "version": "2026-12-14",
       "target": "comfyui",
       "role": "bridge",
@@ -76,6 +95,10 @@
     {
       "id": "ComfyUI-DA2",
       "name": "ComfyUI-DA2",
+      "os": [
+        "windows",
+        "linux"
+      ],
       "version": "2026-12-14",
       "target": "comfyui",
       "role": "nodes",
@@ -95,6 +118,45 @@
         "README.md": "integrations/comfyui/ComfyUI-DA2/README.md",
         "da2_model/": "integrations/comfyui/ComfyUI-DA2/da2_model/",
         "example_workflows/": "integrations/comfyui/ComfyUI-DA2/example_workflows/"
+      }
+    },
+    {
+      "id": "persone_wikidata",
+      "name": "Persone e Wikidata",
+      "os": [
+        "windows",
+        "linux"
+      ],
+      "version": "2026-12-31",
+      "target": "procedure",
+      "description": {
+        "it": "Riconosce le persone nominate nelle fonti: il modello di Ollama interpreta ogni nome con il suo contesto, Wikidata dà i candidati, il modello sceglie e dice quanto è sicuro. Ingresso: CSV dei nomi con contesto; uscita: CSV da rivedere. Wikidata riceve solo i nomi cercati.",
+        "en": "Recognises the people named in the sources: the Ollama model reads each name with its context, Wikidata gives the candidates, the model picks one and says how sure it is. Input: CSV of names with context; output: CSV to review. Wikidata only receives the names searched."
+      },
+      "files": {
+        "procedure.json": "tools/packages/persone_wikidata/procedure.json",
+        "persone_wikidata.py": "tools/packages/persone_wikidata/persone_wikidata.py"
+      }
+    },
+    {
+      "id": "lettura_fonti",
+      "name": "Lettura delle fonti",
+      "os": [
+        "windows",
+        "linux"
+      ],
+      "version": "2026-12-31b",
+      "target": "procedure",
+      "description": {
+        "it": "Legge una fonte (modello PDF) pagina per pagina con i modelli di Ollama della macchina, seguendo il profilo del file di lettura (letture, classi, relazioni, regole): propone affermazioni con la citazione esatta, le fa verificare da un secondo modello e alla fine le aggiunge al file di lettura, da rivedere con l'App SQT e nel PDF. Riprende da dove si era fermata. Richiede PyMuPDF nel Python del worker.",
+        "en": "Reads a source (PDF model) page by page with the machine's Ollama models, following the profile of the reading file (readings, classes, relations, rules): proposes statements with the exact quote, has them verified by a second model and finally adds them to the reading file, to review with the SQT App and in the PDF. Resumes where it stopped. Needs PyMuPDF in the worker's Python."
+      },
+      "files": {
+        "procedure.json": "tools/packages/lettore/procedure.json",
+        "procedura.py": "tools/packages/lettore/procedura.py",
+        "lettore.py": "tools/packages/lettore/lettore.py",
+        "schema/": "tools/packages/lettore/schema/",
+        "requirements.txt": "tools/packages/lettore/requirements.txt"
       }
     }
   ]

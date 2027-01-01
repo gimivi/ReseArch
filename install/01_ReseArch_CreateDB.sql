@@ -377,6 +377,7 @@ CREATE TABLE `objects` (
   `obj_description` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `obj_type_A` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `obj_type_B` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `obj_order` int NOT NULL DEFAULT '0',
   `obj_app` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL,
   `obj_show` tinyint NOT NULL DEFAULT '0',
   `obj_share` tinyint DEFAULT '0'
@@ -404,7 +405,8 @@ CREATE TABLE `object_flows_connections` (
 CREATE TABLE `object_models_connections` (
   `id` int NOT NULL,
   `obj_id` int NOT NULL,
-  `mod_id` int NOT NULL
+  `mod_id` int NOT NULL,
+  `sort_order` int NOT NULL DEFAULT '0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -467,14 +469,41 @@ CREATE TABLE `ai_jobs` (
   `result`        mediumtext   COLLATE utf8mb4_unicode_ci DEFAULT NULL,                 -- JSON finale
   `message`       varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',         -- stato leggibile o errore
   `worker`        varchar(64)  COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `workers_ok`    varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL,                -- vincoli di chi lancia sulle macchine (elenco); NULL = qualunque (2026-12-30)
   `attempts`      tinyint unsigned NOT NULL DEFAULT 0,                                  -- prese in carico (ripresa dopo un lavoratore caduto)
   `created_at`    datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `started_at`    datetime(3) DEFAULT NULL,
   `heartbeat_at`  datetime(3) DEFAULT NULL,
   `finished_at`   datetime(3) DEFAULT NULL,
+  `group_id`      int DEFAULT NULL,                                                     -- gruppo di lotti (ai_job_groups), NULL = lavoro singolo (2026-12-31)
+  `lot`           int DEFAULT NULL,                                                     -- numero del lotto nel gruppo, da 1
   PRIMARY KEY (`job_id`),
   KEY `idx_ai_jobs_queue` (`status`, `job_class`, `job_id`),
-  KEY `idx_ai_jobs_user` (`user_id`, `job_id`)
+  KEY `idx_ai_jobs_user` (`user_id`, `job_id`),
+  KEY `idx_ai_jobs_group` (`group_id`, `lot`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Procedure divise in lotti: un gruppo di lavori, uno per lotto; a fine gruppo i CSV d'uscita si uniscono
+-- (install/upgrade/2026-12-31_ai_lotti.sql, _doc/arch-server-ai-spark.md §6)
+--
+
+CREATE TABLE `ai_job_groups` (
+  `group_id`       int          NOT NULL AUTO_INCREMENT,
+  `user_id`        int          NOT NULL,
+  `model`          varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,                    -- proc:<procedura>
+  `total`          int          NOT NULL,                                               -- lotti
+  `rows_total`     int          NOT NULL DEFAULT 0,                                     -- righe del file diviso
+  `out_key`        varchar(80)  COLLATE utf8mb4_unicode_ci NOT NULL,                    -- uscita da unire (chiave del manifesto)
+  `out_name`       varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,                    -- nome del file unito
+  `result_file_id` int          DEFAULT NULL,                                           -- file unito (ai_files), a lotti finiti
+  `merged_lots`    int          NOT NULL DEFAULT 0,                                     -- lotti riusciti nel file unito
+  `status`         enum('running','done','partial','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'running',
+  `message`        varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `created_at`     datetime(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `finished_at`    datetime(3)  DEFAULT NULL,
+  PRIMARY KEY (`group_id`),
+  KEY `idx_ai_groups_user` (`user_id`, `group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ai_workers` (
@@ -485,6 +514,63 @@ CREATE TABLE `ai_workers` (
   `info`          text         COLLATE utf8mb4_unicode_ci,                      -- JSON: versione, macchina…
   `last_seen_at`  datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`worker`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Macchine del server AI: proprietario, pausa, comandi da remoto, disponibilità offerte
+-- (install/upgrade/2026-12-30_ai_macchine.sql, _ai_pausa_macchina.sql, _ai_offerte.sql, _ai_offerte_stato.sql;
+--  _doc/arch-server-ai-spark.md §4-6). Solo il proprietario comanda la sua macchina; l'amministratore vede lo stato.
+--
+
+CREATE TABLE `ai_machines` (
+  `worker`         varchar(64)  COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'nome del lavoratore (cfg_ai_workers.php)',
+  `owner_user_id`  int          DEFAULT NULL COMMENT 'chi presta la macchina: solo lui la comanda',
+  `note`           varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at`     timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`     timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `paused`         tinyint(1)   NOT NULL DEFAULT 0 COMMENT '1 = non prende lavori nuovi',
+  `paused_at`      datetime(3)  DEFAULT NULL,
+  `paused_by`      int          DEFAULT NULL,
+  PRIMARY KEY (`worker`),
+  KEY `idx_ai_machines_owner` (`owner_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Macchine del server AI e loro proprietario';
+
+CREATE TABLE `ai_machine_cmds` (
+  `cmd_id`       int          NOT NULL AUTO_INCREMENT,
+  `worker`       varchar(64)  COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id`      int          NOT NULL COMMENT 'chi ha dato il comando',
+  `cmd`          varchar(32)  COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'elenco chiuso, nessuna shell (ollama_pull, ollama_rm, update, restart, log…)',
+  `args`         text         COLLATE utf8mb4_unicode_ci COMMENT 'JSON',
+  `status`       enum('queued','running','done','error','expired','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
+  `progress`     tinyint      DEFAULT NULL COMMENT '0-100, se noto',
+  `message`      varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `result`       mediumtext   COLLATE utf8mb4_unicode_ci COMMENT 'JSON (es. righe del registro)',
+  `created_at`   datetime(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `expires_at`   datetime(3)  NOT NULL COMMENT 'non preso entro questa ora → expired',
+  `taken_at`     datetime(3)  DEFAULT NULL,
+  `updated_at`   datetime(3)  DEFAULT NULL,
+  `finished_at`  datetime(3)  DEFAULT NULL,
+  PRIMARY KEY (`cmd_id`),
+  KEY `idx_ai_cmds_worker` (`worker`, `status`),
+  KEY `idx_ai_cmds_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Comandi da remoto alle macchine del server AI';
+
+-- Procedure (kind proc) e flussi ComfyUI (kind comfy) che il proprietario offre sulla sua macchina:
+-- scope owner (scope_id 0) · wp (wp_id) · research (res_id) · platform (0). Vale solo con active = 1 e suspended = 0.
+CREATE TABLE `ai_machine_offers` (
+  `offer_id`   int          NOT NULL AUTO_INCREMENT,
+  `worker`     varchar(64)  COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kind`       enum('proc','comfy') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name`       varchar(80)  COLLATE utf8mb4_unicode_ci NOT NULL,
+  `scope`      enum('owner','wp','research','platform') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `scope_id`   int          NOT NULL DEFAULT 0,
+  `active`     tinyint(1)   NOT NULL DEFAULT 1 COMMENT 'icona del tipo accesa',
+  `suspended`  tinyint(1)   NOT NULL DEFAULT 0 COMMENT 'interruttore della riga spento',
+  `created_by` int          NOT NULL,
+  `created_at` datetime(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`offer_id`),
+  UNIQUE KEY `uq_ai_offer` (`worker`, `kind`, `name`, `scope`, `scope_id`),
+  KEY `idx_ai_offer_name` (`kind`, `name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ai_calls` (
@@ -656,7 +742,7 @@ CREATE TABLE `fle_node_catalog` (
   KEY `idx_fle_node_catalog_family` (`family`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Flussi ComfyUI forniti da ReseArch e file dei lavori della coda AI (_doc/arch-server-ai-spark.md §15)
+-- Flussi ComfyUI forniti da ReseArch e file dei lavori della coda AI (_doc/arch-server-ai-spark.md §5)
 CREATE TABLE `ai_flows` (
   `flow_id`     int NOT NULL AUTO_INCREMENT,
   `name`        varchar(80)  COLLATE utf8mb4_unicode_ci NOT NULL,          -- nome di ReseArch Publish
@@ -790,7 +876,12 @@ CREATE TABLE `users` (
   `is_verified` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `user_type` varchar(1) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'V',
-  `user_lang` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  `user_lang` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `u_request_at` datetime DEFAULT NULL COMMENT 'richiesta di passaggio a U (vuota = nessuna)',
+  `locked_at` datetime DEFAULT NULL COMMENT 'sospeso da (vuota = attivo)',
+  `locked_until` datetime DEFAULT NULL COMMENT 'fine della sospensione (vuota = finché non si riattiva)',
+  `locked_by` int DEFAULT NULL COMMENT 'amministratore che ha sospeso',
+  `locked_reason` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'motivo, visibile solo agli amministratori'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------

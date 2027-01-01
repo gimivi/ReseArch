@@ -1,4 +1,4 @@
-/* Esempio di CSS per una timeline TML (_doc/module-tml-timeline.md §11).
+/* Esempio di CSS per una timeline TML (_doc/module-tml-timeline.md §5).
    Va nella stessa cartella del file JSON del modello e si indica nel mod_spec:
        "css": ["tml-esempio.css"]
    Vale solo nel pannello della timeline: .tml-root (o :root) è la radice del pannello. */

@@ -24,6 +24,16 @@ require_once __DIR__ . '/../api/i18n.php';
             <i class="bi bi-trash" aria-hidden="true"></i> <?= te('common.delete') ?>
           </button>
 
+          <!-- Cambia WP Leader: amministratore o PI (modal_workpackages.js lo nasconde agli altri) -->
+          <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnWpSetWpl" disabled>
+            <i class="bi bi-person-badge" aria-hidden="true"></i> <?= te('modal.workpackages.wpl.button.@') ?>
+          </button>
+
+          <!-- Sposta in…: solo amministratore o PI (modal_workpackages.js lo nasconde agli altri) -->
+          <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnWpMove" disabled>
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i> <?= te('modal.workpackages.move.button') ?>
+          </button>
+
           <div class="ms-auto small text-muted">
             <?= te('modal.workpackages.help') ?>
           </div>
@@ -125,6 +135,73 @@ require_once __DIR__ . '/../api/i18n.php';
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= te('common.cancel') ?></button>
         <button type="button" class="btn btn-primary" id="btnCreateWp"><?= te('common.create') ?></button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Cambia WP Leader -->
+<div class="modal fade" id="modalWpSetWpl" tabindex="-1" aria-labelledby="modalWpSetWplTitle" aria-hidden="true">
+  <div class="modal-dialog modal-fullscreen-md-down modal-dialog-scrollable">
+    <div class="modal-content text-body">
+
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalWpSetWplTitle"><?= te('modal.workpackages.wpl.title.@') ?></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= te('common.close') ?>"></button>
+      </div>
+
+      <div class="modal-body">
+        <p class="mb-1"><strong id="setWplWpTitle"></strong></p>
+        <p class="small mb-3"><?= te('modal.workpackages.wpl.current.@') ?> <span id="setWplCurrent"></span></p>
+
+        <label class="form-label" for="setWplUser"><?= te('modal.workpackages.wpl.new.@') ?></label>
+        <select class="form-select" id="setWplUser" aria-describedby="setWplHelp"></select>
+        <div class="form-text" id="setWplHelp"><?= te('modal.workpackages.wpl.help.@') ?></div>
+
+        <div class="alert alert-danger mt-3 d-none" id="setWplError" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= te('common.cancel') ?></button>
+        <button type="button" class="btn btn-primary" id="btnSetWplSave" disabled><?= te('common.save') ?></button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Sposta il WP in un'altra ricerca -->
+<div class="modal fade" id="modalWpMove" tabindex="-1" aria-labelledby="modalWpMoveTitle" aria-hidden="true">
+  <div class="modal-dialog modal-fullscreen-md-down modal-lg modal-dialog-scrollable">
+    <div class="modal-content text-body">
+
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalWpMoveTitle"><?= te('modal.workpackages.move.title.@') ?></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= te('common.close') ?>"></button>
+      </div>
+
+      <div class="modal-body">
+        <p class="mb-2"><strong id="wpMoveWpName"></strong></p>
+
+        <label class="form-label" for="wpMoveTarget"><?= te('modal.workpackages.move.target.@') ?></label>
+        <div class="d-flex gap-2 mb-2">
+          <select class="form-select" id="wpMoveTarget"></select>
+          <button type="button" class="btn btn-outline-secondary text-nowrap" id="btnWpMoveRecheck" disabled>
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> <?= te('modal.workpackages.move.recheck') ?>
+          </button>
+        </div>
+        <div class="form-text mb-3"><?= te('modal.workpackages.move.intro.@') ?></div>
+
+        <div id="wpMoveChecks" aria-live="polite"></div>
+        <div class="alert alert-danger mt-3 d-none" id="wpMoveError" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= te('common.cancel') ?></button>
+        <button type="button" class="btn btn-primary" id="btnWpMoveDo" disabled>
+          <i class="bi bi-box-arrow-right" aria-hidden="true"></i> <?= te('modal.workpackages.move.do') ?>
+        </button>
       </div>
 
     </div>

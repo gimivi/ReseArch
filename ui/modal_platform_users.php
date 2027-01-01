@@ -48,6 +48,26 @@ require_once __DIR__ . '/../api/i18n.php';
           <div class="small mt-2" id="platformUsersEmailStatus" role="status" aria-live="polite"></div>
         </div>
 
+        <!-- Sospensione di un utente: ruolo e permessi restano, sessioni e chiavi si fermano (api/user_status.php) -->
+        <div id="platformUsersLockCompose" class="border rounded p-2 mb-2" style="display:none;" role="group" aria-labelledby="platformUsersLockTitle">
+          <div class="fw-semibold small mb-1" id="platformUsersLockTitle"></div>
+          <p class="small text-secondary mb-2"><?= te('modal.platform_users.lock.intro') ?></p>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="platformUsersLockReason"><?= te('modal.platform_users.lock.reason') ?></label>
+            <input type="text" class="form-control form-control-sm" id="platformUsersLockReason" maxlength="500">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="platformUsersLockUntil"><?= te('modal.platform_users.lock.until') ?></label>
+            <input type="date" class="form-control form-control-sm w-auto" id="platformUsersLockUntil" aria-describedby="platformUsersLockUntilHelp">
+            <div class="form-text" id="platformUsersLockUntilHelp"><?= te('modal.platform_users.lock.until_help') ?></div>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-danger btn-sm" id="btnPlatformUsersLockConfirm"><?= te('modal.platform_users.lock.confirm') ?></button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnPlatformUsersLockCancel"><?= te('common.cancel') ?></button>
+          </div>
+          <div class="small mt-2" id="platformUsersLockStatus" role="status" aria-live="polite"></div>
+        </div>
+
         <div id="platformUsersTable"></div>
 
         <div class="mt-2">

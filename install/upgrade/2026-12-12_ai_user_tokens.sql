@@ -2,7 +2,7 @@
 -- ReseArch - Token personali per i programmi che usano il server AI - 2026-12-12
 -- =============================================================================
 -- Da eseguire PRIMA di caricare api/ai_tokens.php e il nuovo api/ai_common.php. Si può rieseguire.
--- Documentazione: _doc/arch-server-ai-spark.md §13
+-- Documentazione: _doc/arch-server-ai-spark.md §8
 --
 --   ai_user_tokens  token di un utente per programmi (es. lettore.py): danno accesso SOLO alla
 --                   coda AI (api/ai_jobs.php, api/stream/ai_job.php), con l'abilitazione ai_server

@@ -29,11 +29,13 @@ function read_json_body(): array {
 }
 
 // Ruoli assegnabili (_doc/arch-permessi.md §11.2):
-// - ricerca: utente I della piattaforma → W, I o C; utente U → solo C (collaboratore)
+// - ricerca: utente I o P della piattaforma → W, I o C; utente U → solo C (collaboratore)
 // - WP: chi è W o I sulla ricerca → I o C; chi è C sulla ricerca → solo C
+// Il PI della ricerca (P) e il WP Leader del WP (W) non si assegnano qui: P solo dall'amministratore
+// (Gestione ricerche, «Cambia PI»), W dalla Gestione work package («Cambia WP Leader»).
 function valid_res_perm(string $p, string $userType = 'I'): bool {
   if ($p === '') return true;
-  return $userType === 'U' ? $p === 'C' : in_array($p, ['W', 'I', 'C'], true);
+  return $userType === 'U' ? $p === 'C' : in_array($p, ['W', 'I', 'C'], true);   // I e P (es. un PI sostituito)
 }
 function valid_wp_perm(string $p, string $resPerm = 'I'): bool {
   if ($p === '') return true;
@@ -99,7 +101,7 @@ try {
       FROM users u
       LEFT JOIN users_res_permissions urp
         ON urp.user_id = u.id AND urp.res_id = ?
-      WHERE u.user_type IN ('I','U') AND u.is_verified = 1
+      WHERE u.user_type IN ('I','U','P') AND u.is_verified = 1
       ORDER BY u.last_name ASC, u.first_name ASC
     ";
     $st = $pdo->prepare($sql);
@@ -132,7 +134,7 @@ try {
        AND urp.perm IN ('I','W','C')
       LEFT JOIN users_wp_permissions uwp
         ON uwp.user_id = u.id AND uwp.wp_id = ?
-      WHERE u.user_type IN ('I','U') AND u.is_verified = 1
+      WHERE u.user_type IN ('I','U','P') AND u.is_verified = 1
       ORDER BY u.last_name ASC, u.first_name ASC
     ";
     $st = $pdo->prepare($sql);
@@ -172,6 +174,7 @@ try {
           WHERE uwp.user_id = ? AND wp.res_id = ?
         ");
         $typ = $pdo->prepare("SELECT user_type FROM users WHERE id=? AND is_verified=1");
+        $curRes = $pdo->prepare("SELECT perm FROM users_res_permissions WHERE user_id=? AND res_id=? LIMIT 1");
         $toCollab = $pdo->prepare("
           UPDATE users_wp_permissions uwp
           JOIN workpackages wp ON wp.wp_id = uwp.wp_id
@@ -184,6 +187,10 @@ try {
           $now = (string)($ch['now'] ?? '');
           if ($user_id <= 0) continue;
 
+          // Il PI non si tocca da qui (né togliere né cambiare): solo «Cambia PI» dell'amministratore
+          $curRes->execute([$user_id, $res_id]);
+          if ((string)$curRes->fetchColumn() === 'P') json_err(t('modal.permits.err.pi_locked.@'), 403);
+
           if ($now === '') {
             $del->execute([$user_id, $res_id]);
             $delWp->execute([$user_id, $res_id]);
@@ -191,7 +198,7 @@ try {
           }
           $typ->execute([$user_id]);
           $userType = (string)$typ->fetchColumn();
-          if (!in_array($userType, ['I', 'U'], true) || !valid_res_perm($now, $userType)) {
+          if (!in_array($userType, ['I', 'U', 'P'], true) || !valid_res_perm($now, $userType)) {
             json_err(t('modal.permits.err.invalid_res_perm.@', ['perm' => $now]));
           }
           $ins->execute([$user_id, $res_id, $now]); // 'W', 'I' o 'C'
@@ -224,6 +231,7 @@ try {
           ON DUPLICATE KEY UPDATE perm = VALUES(perm)
         ");
         $del = $pdo->prepare("DELETE FROM users_wp_permissions WHERE user_id=? AND wp_id=?");
+        $curWp = $pdo->prepare("SELECT perm FROM users_wp_permissions WHERE user_id=? AND wp_id=? LIMIT 1");
 
         // Enforcement: l’utente deve essere eleggibile (perm ricerca I, W o C sul res_id)
         $chk = $pdo->prepare("
@@ -237,6 +245,10 @@ try {
           $user_id = (int)($ch['user_id'] ?? 0);
           $now = (string)($ch['now'] ?? '');
           if ($user_id <= 0) continue;
+
+          // Il WP Leader non si tocca da qui: solo «Cambia WP Leader» nella Gestione work package
+          $curWp->execute([$user_id, $wp_id]);
+          if ((string)$curWp->fetchColumn() === 'W') json_err(t('modal.permits.err.wpl_locked.@'), 403);
 
           $chk->execute([$user_id, $res_id]);
           $resPermOf = (string)$chk->fetchColumn();

@@ -97,6 +97,13 @@ try {
         send_json(403, false, t('auth.login.not_verified'));
     }
 
+    // 6b) Utente sospeso dall'amministratore (api/user_status.php, _doc/arch-permessi.md §11.10)
+    require_once __DIR__ . '/user_status.php';
+    $lock = ra_user_lock($pdo, (int)$user['id']);
+    if ($lock) {
+        send_json(403, false, ra_user_lock_message($lock));
+    }
+
     // 7) Login OK → salviamo in sessione
     $displayName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
     if ($displayName === '') {

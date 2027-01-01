@@ -3,7 +3,7 @@
 // CRUD per flows + object_flows_connections — sostituisce wp_flows_tool.php
 // (flow_type='dashboard') e la lettura/scrittura di models.mod_fle
 // (flow_type='object') con un'unica tabella + associazione N:N.
-// Vedi sql/migration_flows.sql e _doc/module-fle-architettura.md §9.
+// Vedi sql/migration_flows.sql e _doc/module-fle-architettura.md §7.
 //
 // Actions GET:
 //   ?action=list&flow_type=dashboard|object   → catalogo flow del WP corrente (senza flow_fle),
@@ -53,7 +53,11 @@
 //   Limite tecnico: per l'ESECUZIONE (list_for_object, list_for_dashboard) il grafo arriva
 //   comunque al browser di chi vede la pagina: flow_show e flow_edit non rendono segreto un
 //   flow. Dati riservati (chiavi, indirizzi interni) stanno sul server (servizi via proxy).
-//   Scrittura → W (WPL), P (PI), X (admin) — stesso criterio di wp_flows_tool.php/mod_spec_tool.php
+//   Scrittura → W (WPL), P (PI), X (admin) e (2026-12-30, _doc/arch-permessi.md §8quater) I (Investigator
+//     del WP): l'Investigator crea e modifica i propri flow, ma ogni sua bozza va in attesa di validazione
+//     anche senza nodi critici (fv_after_save $needsReview): finché non è validata gira solo per lui.
+//     Collegare subito il nuovo flow (create con dshp_id, create_for_object) richiede gli stessi diritti
+//     della finestra Link: configurazione propria (o W/P/X), oggetto che accetta collegamenti dall'utente.
 //   Modifica di un flow esistente (contenuto, nome, descrizione, show, share, ruolo, eliminazione):
 //     SOLO l'autore (author_id) o l'admin — regola unica, _doc/arch-permessi.md §8ter.
 //     Restano regole del WP: creare, collegare/scollegare (Links) a oggetti e Dashboard Config.
@@ -89,7 +93,8 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/log_tool.php';
 require_once __DIR__ . '/flow_validation.php';
-require_once __DIR__ . '/visibility.php';   // ra_session_user_ok, ra_is_guest (ospiti, id 0)
+require_once __DIR__ . '/visibility.php';
+require_once __DIR__ . '/edit_rights.php';   // ra_session_user_ok, ra_is_guest (ospiti, id 0)
 
 // --- Helpers ----------------------------------------------------------------
 
@@ -150,6 +155,12 @@ $isAdmin   = ($user['user_type'] ?? '') === 'X';
 $isPI      = ($research['res_perm']    ?? '') === 'P';
 $isWPL     = ($workpackage['wp_perm'] ?? '') === 'W';
 $CAN_WRITE = ($isAdmin || $isPI || $isWPL);
+// Investigator del WP (2026-12-30, arch-permessi.md §8quater): scrive i propri flow, che restano in
+// attesa di validazione (anche senza nodi critici) finché W/P del WP, l'admin o chi ha validate_flows
+// non li valida (api/flow_review_tool.php).
+$isFlowInv         = !$CAN_WRITE && (($workpackage['wp_perm'] ?? '') === 'I');
+$CAN_WRITE_FLOW    = $CAN_WRITE || $isFlowInv;
+$FLOW_NEEDS_REVIEW = $isFlowInv;
 $resPerm   = $research['res_perm'] ?? null;
 $wpPerm    = $workpackage['wp_perm'] ?? null;
 
@@ -197,6 +208,25 @@ function ft_assert_dshp_in_wp(PDO $pdo, int $dshpId, int $wpId): void {
     $st = $pdo->prepare("SELECT 1 FROM wp_dashboard_configs WHERE dshp_id = ? AND dshp_wp = ? LIMIT 1");
     $st->execute([$dshpId, $wpId]);
     if (!$st->fetchColumn()) ft_err('Configurazione dashboard non trovata o non appartenente al WP corrente.', 404);
+}
+
+/** Collegare un flow alla configurazione: X, P, W o il suo autore (come la finestra Link). */
+function ft_assert_can_link_dshp(PDO $pdo, array $user, int $dshpId, int $userId, int $wpId, int $resId): void {
+    $st = $pdo->prepare("SELECT dshp_usr FROM wp_dashboard_configs WHERE dshp_id = ? LIMIT 1");
+    $st->execute([$dshpId]);
+    if (!ra_dshp_can_edit(ra_edit_scope($pdo, $user), (int)$st->fetchColumn(), $userId, $wpId, $resId)) {
+        ft_err('Non puoi collegare flow a questa configurazione della dashboard.', 403);
+    }
+}
+
+/** Collegare un flow all'oggetto: chi lo modifica, o un membro del WP se obj_share lo consente (finestra Link). */
+function ft_assert_can_link_object(PDO $pdo, array $user, int $objId, int $wpId, int $resId, ?string $resPerm, ?string $wpPerm): void {
+    $st = $pdo->prepare("SELECT obj_share FROM objects WHERE obj_id = ? LIMIT 1");
+    $st->execute([$objId]);
+    $canEdit = ra_scope_can_edit(ra_edit_scope($pdo, $user), 'object', $objId, $wpId, $resId);
+    if (!ra_obj_accepts_link($canEdit, (int)$st->fetchColumn(), $resPerm, $wpPerm)) {
+        ft_err('Non puoi collegare flow a questo oggetto.', 403);
+    }
 }
 
 /** Verifica che flow_id appartenga al wp_id di sessione (via flow_wp). */
@@ -425,7 +455,7 @@ try {
             // Flow di configurazione per primi: impostano l'oggetto prima che quelli
             // di comportamento reagiscano (vedi FLE-api.mjs::filterSelectedFlows).
             $st = $pdo->prepare("
-                SELECT f.flow_id, f.flow_name, f.flow_description, f.flow_fle, f.flow_fle_published,
+                SELECT f.flow_id, f.flow_name, f.flow_description, f.flow_fle, f.flow_fle_published, f.flow_hash_published,
                        f.flow_show, f.flow_role, f.flow_review, f.author_id
                 FROM   object_flows_connections ofc
                 JOIN   flows f ON f.flow_id = ofc.flow_id
@@ -468,7 +498,7 @@ try {
 
             $st = $pdo->prepare("
                 SELECT f.flow_id, f.flow_wp, f.flow_name, f.flow_description, f.flow_fle, f.flow_fle_published,
-                       f.flow_show, f.flow_role, f.flow_review, f.flow_edit, f.author_id
+                       f.flow_hash_published, f.flow_show, f.flow_role, f.flow_review, f.flow_edit, f.author_id
                 FROM   object_flows_connections ofc
                 JOIN   flows f ON f.flow_id = ofc.flow_id
                 WHERE  ofc.flow_type = 'dashboard' AND ofc.target_id = ?
@@ -499,7 +529,7 @@ try {
             $flowId = filter_input(INPUT_GET, 'flow_id', FILTER_VALIDATE_INT);
             $scope  = (string)($_GET['scope'] ?? 'wp');
             if (!$flowId || $flowId <= 0) ft_err('flow_id mancante o non valido.', 400);
-            // (2026-10-04) anche flow dashboard come sorgente (_doc/arch-flow-dashboard.md §3.5)
+            // (2026-10-04) anche flow dashboard come sorgente (_doc/arch-flow-dashboard.md §4)
             $srcType = ($_GET['flow_type'] ?? 'object') === 'dashboard' ? 'dashboard' : 'object';
 
             if ($scope === 'wp') {
@@ -551,7 +581,7 @@ try {
     // POST
     // =========================================================================
     if ($method === 'POST') {
-        if (!$CAN_WRITE) ft_err('Permesso negato. Richiesto ruolo WPL, PI o Admin.', 403);
+        if (!$CAN_WRITE_FLOW) ft_err('Permesso negato. Richiesto ruolo Investigator, WPL, PI o Admin del WP.', 403);
 
         $body   = ft_body();
         $action = (string)($body['action'] ?? '');
@@ -569,11 +599,14 @@ try {
 
             // Connessione: per 'object' il flow nasce volutamente orfano (si collega
             // da ui/modal_objmod_links.js, o si usa create_for_object). Per
-            // 'dashboard' (2026-10-04, _doc/arch-flow-dashboard.md §3.4) dshp_id
+            // 'dashboard' (2026-10-04, _doc/arch-flow-dashboard.md §4) dshp_id
             // opzionale = "nuovo" dall'editor in pannello con una Config caricata.
             $dshpId = ($flowType === 'dashboard' && isset($body['dshp_id']) && is_numeric($body['dshp_id']))
                 ? (int)$body['dshp_id'] : 0;
-            if ($dshpId > 0) ft_assert_dshp_in_wp($pdo, $dshpId, $wpId);
+            if ($dshpId > 0) {
+                ft_assert_dshp_in_wp($pdo, $dshpId, $wpId);
+                ft_assert_can_link_dshp($pdo, $user, $dshpId, $userId, $wpId, (int)($research['res_id'] ?? 0));
+            }
 
             $review = null;
             $pdo->beginTransaction();
@@ -593,7 +626,7 @@ try {
                     $pdo->prepare("INSERT INTO object_flows_connections (flow_id, flow_type, target_id) VALUES (?, 'dashboard', ?)")
                         ->execute([$newId, $dshpId]);
                 }
-                if ($fle !== null) $review = fv_after_save($pdo, $newId, $isAdmin, $userId);
+                if ($fle !== null) $review = fv_after_save($pdo, $newId, $isAdmin, $userId, $FLOW_NEEDS_REVIEW);
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -609,6 +642,7 @@ try {
             $objId = isset($body['obj_id']) && is_numeric($body['obj_id']) ? (int)$body['obj_id'] : 0;
             if ($objId <= 0) ft_err('obj_id mancante o non valido.', 400);
             ft_assert_object_in_wp($pdo, $objId, $wpId);
+            ft_assert_can_link_object($pdo, $user, $objId, $wpId, (int)($research['res_id'] ?? 0), $resPerm, $wpPerm);
 
             $name = trim((string)($body['flow_name'] ?? 'Nuovo flow embedded'));
             if ($name === '') $name = 'Nuovo flow embedded';
@@ -630,7 +664,7 @@ try {
                 ");
                 $st->execute([$newId, $objId]);
 
-                $review = fv_after_save($pdo, $newId, $isAdmin, $userId);
+                $review = fv_after_save($pdo, $newId, $isAdmin, $userId, $FLOW_NEEDS_REVIEW);
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -779,13 +813,13 @@ try {
                 $newId = (int)$pdo->lastInsertId();
                 // La copia è un flow nuovo: la validazione dell'originale non vale
                 // per lei (salvo autore amministratore).
-                fv_after_save($pdo, $newId, $isAdmin, $userId);
+                fv_after_save($pdo, $newId, $isAdmin, $userId, $FLOW_NEEDS_REVIEW);
 
                 // Connessioni: nessuna. La copia nasce scollegata e con ruolo
                 // "comportamento" (default della colonna): altrimenti girerebbe
                 // accanto all'originale sugli stessi oggetti / nella stessa Config —
                 // si collega dalla modale Link. Fino al 2026-10-04 la copia di un
-                // flow dashboard ereditava il legame alla Config (_doc/arch-flow-dashboard.md §3.5).
+                // flow dashboard ereditava il legame alla Config (_doc/arch-flow-dashboard.md §4).
 
                 $pdo->commit();
             } catch (Throwable $e) {
@@ -844,7 +878,7 @@ try {
                     // critici). Chi salva è l'autore o l'admin (ft_assert_can_edit):
                     // il salvataggio di un amministratore vale come validazione.
                     if (array_key_exists('flow_fle', $body)) {
-                        $review = fv_after_save($pdo, $flowId, $isAdmin, $userId);
+                        $review = fv_after_save($pdo, $flowId, $isAdmin, $userId, $FLOW_NEEDS_REVIEW);
                     }
                     $pdo->commit();
                 } catch (Throwable $e) {

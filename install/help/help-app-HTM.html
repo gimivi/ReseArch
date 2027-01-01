@@ -4,7 +4,9 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Pagine HTML (HTM)" }
   Fonti: app/model_HTM.mjs (modi iframe/flow, iframe con flow e Frame/Navigate, inject = flow, pulizia in HTM-sanitize.mjs, <style> conservato), api/mod_spec_tool.php e
   ui/modal_models_tools.php (srcdoc non vuoto = solo amministratore), template HTM di mod_spec_templates, _doc/module-htm-html.md.
-  Nessuno script. Agganci: #rh-help, #rh-sec-modes, #rh-tpl-iframe, #rh-tpl-flow, #rh-sec-write, #rh-sec-nodes, #rh-sec-hys, #rh-sec-tips
+  Copre: app/model_HTM.mjs, app/HTM_sub_modules/* (nodi HTM/DOM/*)
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-modes, #rh-tpl-iframe, #rh-tpl-flow, #rh-sec-write, #rh-sec-nodes, #rh-sec-settings, #rh-sec-hys, #rh-sec-tips
 -->
 <style>
   .rh-help {
@@ -91,8 +93,10 @@
       <li><a href="#rh-tpl-flow"><i class="bi bi-diagram-3" aria-hidden="true"></i>Pagina + flow</a></li>
       <li><a href="#rh-sec-write"><i class="bi bi-pencil" aria-hidden="true"></i>Scrivere la pagina</a></li>
       <li><a href="#rh-sec-nodes"><i class="bi bi-puzzle" aria-hidden="true"></i>Renderla interattiva</a></li>
+      <li><a href="#rh-sec-settings"><i class="bi bi-sliders" aria-hidden="true"></i>Pannello di impostazioni</a></li>
       <li><a href="#rh-sec-hys"><i class="bi bi-bank" aria-hidden="true"></i>Template HySpace</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -202,6 +206,9 @@
           <tr><td><code>DOM Query</code></td><td>Trova un elemento della pagina (es. <code>#risultato</code>).</td></tr>
           <tr><td><code>On Event</code></td><td>Reagisce a clic, invio di un modulo, tasti.</td></tr>
           <tr><td><code>Get Value</code> / <code>Set Value</code></td><td>Legge o scrive il valore di un campo.</td></tr>
+          <tr><td><code>Get Form</code></td><td>Legge insieme tutti i campi con un <code>name</code> dentro un elemento e dà un oggetto <code>{name: valore}</code> (caselle vero/falso, campi numerici come numero).</td></tr>
+          <tr><td><code>Check List</code></td><td>Una casella per ogni voce di un elenco (per esempio i PDF trovati da <code>ReseArch/Model/Find</code>), con «tutti · nessuno»: dà i valori scelti.</td></tr>
+          <tr><td><code>Slider List</code></td><td>Un cursore per ogni voce di un elenco (per esempio i parametri di una scena).</td></tr>
           <tr><td><code>Set Text</code></td><td>Scrive un testo, anche in Markdown.</td></tr>
           <tr><td><code>Set Class</code> / <code>Set Attr</code></td><td>Aggiunge o toglie classi e attributi (es. evidenziare un passo).</td></tr>
           <tr><td><code>Set Options</code></td><td>Riempie un menu a tendina.</td></tr>
@@ -216,6 +223,26 @@
       </table>
     </div>
     <p>Con i nodi <code>App Bus</code> la pagina può comandare gli altri pannelli: un pulsante "mostra la facciata" che sposta la camera del 3D accanto.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-settings" aria-labelledby="rh-sec-settings-t">
+    <h3 id="rh-sec-settings-t"><i class="bi bi-sliders" aria-hidden="true"></i>Esempio: un pannello di impostazioni</h3>
+    <p>Per lanciare un lavoro con delle scelte (come il pannello <em>Avvio</em> della lettura delle fonti): nella pagina i campi hanno un <code>name</code> uguale agli
+       ingressi della procedura, in un riquadro vuoto vanno le caselle, un pulsante avvia.</p>
+    <pre class="rh-json">&lt;div class="mio-form"&gt;
+  &lt;select name="lettura" id="f-lettura"&gt;&lt;/select&gt;
+  &lt;div id="f-fonti"&gt;&lt;/div&gt;
+  &lt;input name="pagine" placeholder="140-150"&gt;
+  &lt;input name="termini_nuovi" type="checkbox"&gt;
+  &lt;button id="f-avvia" type="button"&gt;Avvia&lt;/button&gt;
+&lt;/div&gt;</pre>
+    <ol>
+      <li><code>Flow/Events/OnStart</code> → <code>ReseArch/Model/Find</code> (estensione <code>sqlite</code>) → <code>Set Options</code> su <code>#f-lettura</code>;</li>
+      <li><code>OnStart</code> → <code>Model/Find</code> (<code>pdf</code>) → <code>Check List</code> in <code>#f-fonti</code>;</li>
+      <li><code>On Event</code> (clic su <code>#f-avvia</code>) → <code>Get Form</code> su <code>.mio-form</code> → <code>values</code> di <code>AI/Procedure/Run</code>;
+          <code>selected</code> di Check List → <code>items</code> (un lavoro per fonte).</li>
+    </ol>
+    <p class="rh-where">Le caselle create da Check List non hanno <code>name</code>: Get Form non le legge, restano separate.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-hys" aria-labelledby="rh-sec-hys-t">
@@ -238,5 +265,21 @@
       <li><strong>Un pulsante <code>onclick</code> non fa nulla.</strong> Gli attributi <code>on…</code> vengono tolti: usa un flow con <code>On Event</code>.</li>
       <li><strong>"Salvataggio rifiutato" sulla spec.</strong> Hai messo HTML in <code>srcdoc</code> senza essere amministratore: usa un file.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-HTM">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-HTM">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-flow" data-help="help-nodes-Flow">
+        <i class="bi bi-lightning" aria-hidden="true"></i> Eventi, logica, cicli
+      </button>
+    </div>
   </section>
 </div>

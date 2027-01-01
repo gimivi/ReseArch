@@ -8,7 +8,7 @@
 //   getCurrentDshp()       — { dshpId, dshpName } della Config caricata, o null
 //   listConfigs()          — configurazioni caricabili (telecomando, app/shared/remote-hub.mjs)
 //
-// Config caricata (2026-10-04, _doc/arch-flow-dashboard.md §3.1): si imposta solo
+// Config caricata (2026-10-04, _doc/arch-flow-dashboard.md §2): si imposta solo
 // quando una Config viene applicata (Applica, predefinita all'apertura), resta
 // valida se poi si spostano o aggiungono pannelli. A ogni cambio dispatcha su
 // window CustomEvent 'dcfg:loaded' { dshpId, dshpName } (dshpId null = nessuna):
@@ -248,7 +248,7 @@ async function _refreshTable() {
         columns: [
             {
                 // Config predefinita del WP: caricata all'apertura della dashboard,
-                // i suoi flow girano per tutti (_doc/arch-flow-dashboard.md §3.2).
+                // i suoi flow girano per tutti (_doc/arch-flow-dashboard.md §2).
                 // Una sola per WP: cliccare la stella la sposta qui, o la toglie.
                 title: `<i class="bi bi-star-fill" role="img" aria-label="${te('app.dcfg.col.default')}"></i>`, field: 'is_default', width: 44,
                 hozAlign: 'center', headerSort: false,
@@ -439,7 +439,7 @@ function _updateButtons(row) {
 
 // ── Link: flow dashboard della configurazione selezionata ─────
 // Apre la modale Link (ui/modal_objmod_links.js) sul bersaglio "Dashboard" con
-// questa Config già selezionata (_doc/arch-flow-dashboard.md §7).
+// questa Config già selezionata (_doc/arch-flow-dashboard.md §5).
 
 function _onLink() {
     if (!_selectedRow) return;

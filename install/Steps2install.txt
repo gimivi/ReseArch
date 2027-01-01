@@ -1,7 +1,7 @@
 ===============================================================================
  ReseArch - Istruzioni di installazione e accortezze per server diversi
 ===============================================================================
- Aggiornato: 2026-11-14
+ Aggiornato: 2027-01-01 (requisiti: PHP 8.1, estensioni pdo_sqlite, zip, dom)
 
  L'app funziona con due tipi di server, provati entrambi:
    - IIS     (es. hosting condiviso Windows)          config: Web.config
@@ -28,8 +28,10 @@
  1. REQUISITI
 -------------------------------------------------------------------------------
  - Web server: IIS oppure Apache 2.4
- - PHP 8.0 o superiore (il codice usa sintassi PHP 8: match, str_contains, ...)
-   estensioni: pdo_mysql, mbstring, curl, openssl (invio email SMTPS), json
+ - PHP 8.1 o superiore (il codice usa il tipo di ritorno «never», che c'è da PHP 8.1)
+   estensioni: pdo_mysql, mbstring, curl, openssl (invio email SMTPS), json,
+   pdo_sqlite (App SQT, letture delle fonti), zip (programmi scaricabili da AI tools),
+   dom (indice dell'Assistente; informazioni sulle particelle catastali nella Cartografia)
  - MySQL 8.x oppure MariaDB >= 10.5, charset utf8mb4
  - phpMyAdmin (o altro client MySQL) per eseguire gli script SQL
 
@@ -109,12 +111,17 @@
      i file di help/ in una cartella dei modelli, poi impostare i PARAMETRI in
      testa allo script (workpackage, cartella, visibilità).
 
- Database aggiuntivi (facoltativi, stesso utente MySQL, chiavi in cfg_MYSQL.php):
-   db_data     tabelle di dati dei singoli progetti, mostrate dagli oggetti MYS
-               (api/grid.php, elenco in cfg/grid_schema.php). Non fanno parte
-               dell'installazione: tenerle separate dal database principale.
-   db_HySpace  dati del museo HySpace (api/hys_*.php); la struttura NON è
-               creata da questi script.
+ Database aggiuntivi (facoltativi, stesso utente MySQL): registro in cfg_MYSQL.php
+ (api/db_registry.php). I nomi fisici stanno SOLO lì; gli altri file di cfg/ usano
+ il nome logico.
+   databases    nome logico → database, es. 'scaenae' => 'nome_db', 'hyspace' => …
+                Dati dei progetti mostrati dagli oggetti MYS (api/grid.php, elenco
+                in cfg/grid_schema.php), annotazioni PDF per ricerca, profili di
+                lettura; 'hyspace' = dati del museo HySpace (api/hys_*.php).
+                Non fanno parte dell'installazione: tenerli separati dal database
+                principale; la struttura NON è creata da questi script.
+   research_db  ricerca (res_id) → nome logico del suo database: una tabella MYS
+                senza "db" usa il database della ricerca del WP.
 
 
 -------------------------------------------------------------------------------

@@ -51,8 +51,11 @@ foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'REMOTE_ADDR'] as $key) {
 
 $sendTo = null;   // [userId, email, link] se c'è da inviare
 try {
-    $stmt = $pdo->prepare("SELECT id, email FROM users
-                           WHERE email = :email AND password_hash IS NOT NULL AND password_hash <> ''
+    // utente sospeso (api/user_status.php): nessun link, la risposta resta la stessa per tutti
+    require_once __DIR__ . '/user_status.php';
+    $stmt = $pdo->prepare("SELECT u.id, u.email FROM users u
+                           WHERE u.email = :email AND u.password_hash IS NOT NULL AND u.password_hash <> ''
+                             AND NOT " . ra_sql_locked('u') . "
                            LIMIT 1");
     $stmt->execute([':email' => $email]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);

@@ -1,0 +1,52 @@
+#!/bin/bash
+# =============================================================================
+# research-admin — i soli comandi da amministratore che il worker di ReseArch può eseguire (Linux)
+# =============================================================================
+# Lo installa il proprietario della macchina, se vuole, con installa-admin.sh: va in
+# /usr/local/lib/research/ (di root, non modificabile dal worker) e una regola sudoers permette
+# all'utente del worker di eseguirlo senza password, e nient'altro. Senza installazione il worker
+# non può aggiornare Ollama né riavviare ComfyUI: si fa a mano.
+#
+#   research-admin check                     → «ok» (il worker controlla così che la regola c'è)
+#   research-admin ollama-update [versione]  → installazione ufficiale di Ollama (ollama.com/install.sh),
+#                                              anche una versione precisa (es. 0.40.20, per tornare indietro);
+#                                              le impostazioni in /etc/systemd/system/ollama.service.d/ restano
+#   research-admin comfyui-restart           → systemctl restart del servizio di ComfyUI
+#
+# _doc/arch-server-ai-spark.md §19.12
+# =============================================================================
+set -euo pipefail
+COMFY_SERVICE="comfyui"          # scritto da installa-admin.sh (--comfyui-service)
+
+case "${1:-}" in
+  check)
+    echo ok
+    ;;
+  ollama-update)
+    ver="${2:-}"
+    if [ -n "$ver" ] && ! [[ "$ver" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(-rc[0-9]{1,3})?$ ]]; then
+      echo "versione non valida: $ver" >&2
+      exit 2
+    fi
+    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsSL https://ollama.com/install.sh -o "$tmp"
+    if [ -n "$ver" ]; then
+      OLLAMA_VERSION="$ver" sh "$tmp"
+    else
+      sh "$tmp"
+    fi
+    systemctl restart ollama || true
+    sleep 3
+    ollama -v || true
+    ;;
+  comfyui-restart)
+    systemctl restart "$COMFY_SERVICE"
+    sleep 3
+    systemctl is-active "$COMFY_SERVICE"
+    ;;
+  *)
+    echo "uso: research-admin check | ollama-update [versione] | comfyui-restart" >&2
+    exit 2
+    ;;
+esac

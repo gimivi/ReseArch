@@ -11,6 +11,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Pagine HTML, i nodi" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-ui, #rh-go-spec
+  Copre: app/HTM_sub_modules/* (nodi HTM/*)
+  Aggiornata: 2027-01-01 (Get Form e Check List)
 -->
 <style>
   .rh-help {
@@ -127,6 +129,7 @@
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
           <tr><td><code>DOM/Get Value</code> · <code>DOM/Set Value</code></td><td>Legge · scrive il valore di un campo o di una casella.</td></tr>
+          <tr><td><code>DOM/Get Form</code></td><td>Legge insieme tutti i campi con un <code>name</code> dentro un elemento e dà un oggetto <code>{name: valore}</code> (caselle vero/falso, campi numerici come numero): con i nomi uguali agli ingressi di una procedura va dritto in <code>values</code> di <code>AI/Procedure/Run</code>.</td></tr>
           <tr><td><code>DOM/Set Text</code></td><td>Scrive un testo in un elemento (anche formattato in Markdown).</td></tr>
           <tr><td><code>DOM/Set HTML</code></td><td>Scrive un pezzo di HTML, per esempio un articolo di Wikipedia, dopo aver tolto tutto ciò che potrebbe eseguire codice.</td></tr>
           <tr><td><code>DOM/Set Class</code> · <code>DOM/Set Attr</code></td><td>Cambia l'aspetto (classi) · un attributo di un elemento, per esempio per mostrarlo o nasconderlo.</td></tr>
@@ -148,6 +151,7 @@
         <tbody>
           <tr><td><code>DOM/Container</code> · <code>DOM/Label</code> · <code>DOM/Button</code> · <code>DOM/Input</code></td><td>Creano un riquadro · un testo · un pulsante · un campo.</td></tr>
           <tr><td><code>DOM/Slider List</code></td><td>Crea un cursore con campo numerico per ogni voce di un elenco (nome, valore, limiti) e dà tutti i valori insieme, a ogni modifica.</td></tr>
+          <tr><td><code>DOM/Check List</code></td><td>Crea una casella per ogni voce di un elenco (testi, oppure oggetti con etichetta e valore, per esempio i PDF trovati da <code>ReseArch/Model/Find</code>), con i collegamenti «tutti · nessuno», e dà i valori scelti.</td></tr>
           <tr><td><code>DOM/Button Row</code></td><td>Crea una fila di pulsanti da un elenco (testi, oppure oggetti con etichetta, valore, icona) e la rifà a ogni elenco nuovo. Al clic dà il valore del pulsante: menu di scelte, filtri, schede, collegamenti.</td></tr>
           <tr><td><code>Script</code></td><td>Codice JavaScript che lavora sulla pagina; contiene codice, quindi passa dalla validazione dei flow.</td></tr>
         </tbody>

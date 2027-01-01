@@ -112,7 +112,7 @@ function attachResizeObserver(bodyEl, lgCanvas, state) {
 /**
  * Flow aperto in questo pannello: lo comunica al runtime della dashboard, che
  * non esegue un flow mentre è aperto nell'editor e lo riavvia, riletto dal
- * database, alla chiusura (_doc/arch-flow-dashboard.md §3.4). Va chiamata a ogni
+ * database, alla chiusura (_doc/arch-flow-dashboard.md §4). Va chiamata a ogni
  * cambio di currentFlowId (apertura, primo salvataggio, cambio/rimozione target)
  * e con null alla chiusura del pannello.
  */
@@ -134,7 +134,7 @@ function _setEditingFlow(st, flowId) {
 }
 
 /**
- * Salvataggio di un flow DASHBOARD (_doc/arch-flow-dashboard.md §3.4, §8.1).
+ * Salvataggio di un flow DASHBOARD (_doc/arch-flow-dashboard.md §4, §8.1).
  * Aggiorna il flow aperto, oppure ne crea uno nuovo collegato alla Config del
  * pannello (st.dashTarget). La copia — chi non è autore salva, o "Salva con
  * nome" su un flow esistente — PRENDE IL POSTO dell'originale nella Config:
@@ -441,6 +441,7 @@ async function _injectTestContext(graph, targetBodyEl, targetApp) {
         DBJ: '__DBJ_STATE__',
         GSH: '__GSH_STATE__',
         MYS: '__MYS_STATE__',
+        SQT: '__MYS_STATE__',   // SQT usa il motore e lo stato di MYS (model_SQT.mjs)
         PDF: '__PDF_RENDER_STATE__',
         HTM: '__HTM_STATE__',
         HYS: '__HYS_STATE__',
@@ -521,7 +522,7 @@ async function _injectTestContext(graph, targetBodyEl, targetApp) {
         } catch (e) {
             console.warn('[FLE] Registrazione nodi GSH:', e);
         }
-    } else if (targetApp === 'MYS') {
+    } else if (targetApp === 'MYS' || targetApp === 'SQT') {
         const { buildMYSAppContext } = await import('./MYS_sub_modules/MYS-flow-runner.mjs');
         graph._appContext = { ...buildMYSAppContext(st, st.object), signal: baseSignal };
         modId = st.mod_id ?? null;
@@ -756,7 +757,7 @@ function _showTestPanelPicker(state) {
     // Rimuove eventuale modal precedente
     document.getElementById('fle-test-panel-modal')?.remove();
 
-    const COLORS = { TJS: 'primary', ECH: 'success', MPS: 'warning', PSG: 'info', DBJ: 'secondary', GSH: 'secondary', MYS: 'secondary', PDF: 'danger' };
+    const COLORS = { TJS: 'primary', ECH: 'success', MPS: 'warning', PSG: 'info', DBJ: 'secondary', GSH: 'secondary', MYS: 'secondary', SQT: 'secondary', PDF: 'danger' };
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     // (2026-10-06) pannello già collegato: evidenziato nell'elenco e indicato per nome e numero
     // dell'oggetto in "Attivo" (prima solo [APP] e mod_id: con una scena senza modelli caricati non
@@ -986,7 +987,7 @@ export default {
         // (2026-10-04) Rimossa la lettura del grafo da models[0].mod_spec per
         // gli oggetti con obj_app='FLE': i grafi stanno solo nella tabella flows.
         const embeddedTarget = object?.__embeddedTarget ?? null;
-        // Flow DASHBOARD (2026-10-04, _doc/arch-flow-dashboard.md §3.4): bersaglio
+        // Flow DASHBOARD (2026-10-04, _doc/arch-flow-dashboard.md §4): bersaglio
         // = Dashboard Config (dshpId), non un oggetto — niente "Testa su panel" né
         // obj_id; i nodi App Bus Emitter/Receiver si collegano al bus da soli.
         const isDashFlow = embeddedTarget?.kind === 'dashboard';

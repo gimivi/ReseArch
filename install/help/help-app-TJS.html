@@ -10,6 +10,8 @@
   Nessuno script. Pulsanti "Apri …" = modali vere (data-bs-toggle). Agganci per un flow:
     #rh-help, #rh-sec-formats, #rh-sec-templates, #rh-tpl-gltf, #rh-tpl-obj, #rh-tpl-drc, #rh-tpl-pano,
     #rh-sec-saved, #rh-sec-tips   (DOM Query → Set Class "rh-current" per evidenziare)
+  Copre: app/model_TJS.mjs, app/TJS_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: campi dei template mod_spec attivi e funzioni del modulo)
 -->
 <style>
   .rh-help {
@@ -97,6 +99,7 @@
       <li><a href="#rh-sec-transform"><i class="bi bi-arrows-move" aria-hidden="true"></i>Posizione e rotazione</a></li>
       <li><a href="#rh-sec-saved"><i class="bi bi-floppy" aria-hidden="true"></i>Salvati dal pannello</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -311,5 +314,21 @@
       <li><strong>Avvisi.</strong> Il menu <i class="bi bi-list" aria-hidden="true"></i><span class="visually-hidden">del pannello</span> a destra
           → <span class="rh-ui">Avvisi modelli</span> elenca le correzioni fatte in automatico (per esempio normali mancanti, che impediscono le ombre).</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-TJS">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-TJS">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

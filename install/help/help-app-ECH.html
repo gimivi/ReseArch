@@ -4,7 +4,9 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Grafici (ECH)" }
   Fonti: app/model_ECH.mjs, app/ECH_sub_modules/* (data-loader: inline = array o oggetto; mysql via api/ech_data.php solo X),
   template "Grafico — dati JSON inline" e "Grafico — query MySQL", _doc/module-ech-charts.md.
-  Nessuno script. Agganci: #rh-help, #rh-sec-ui, #rh-sec-source, #rh-sec-types, #rh-sec-look, #rh-sec-style, #rh-sec-bus, #rh-sec-tips
+  Copre: app/model_ECH.mjs, app/ECH_sub_modules/* (template in ECH-templates/)
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-ui, #rh-sec-source, #rh-sec-types, #rh-sec-look, #rh-sec-style, #rh-sec-flow, #rh-sec-bus, #rh-sec-tips, #rh-sec-guides
 -->
 <style>
   .rh-help {
@@ -91,8 +93,10 @@
       <li><a href="#rh-sec-types"><i class="bi bi-pie-chart" aria-hidden="true"></i>Tipi di grafico</a></li>
       <li><a href="#rh-sec-look"><i class="bi bi-palette" aria-hidden="true"></i>Aspetto</a></li>
       <li><a href="#rh-sec-style"><i class="bi bi-brush" aria-hidden="true"></i>Stile del grafico</a></li>
+      <li><a href="#rh-sec-flow"><i class="bi bi-diagram-3" aria-hidden="true"></i>Dati da un flow</a></li>
       <li><a href="#rh-sec-bus"><i class="bi bi-broadcast" aria-hidden="true"></i>Altri pannelli</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -201,7 +205,9 @@
         <caption class="visually-hidden">Tipi di grafico e nomi dei dati attesi</caption>
         <thead><tr><th scope="col"><code>template</code></th><th scope="col">Grafico</th><th scope="col">Nomi dei dati (dopo il mapping)</th></tr></thead>
         <tbody>
-          <tr><td><code>bar-basic</code></td><td>Barre</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo</td></tr>
+          <tr><td><code>bar-basic</code></td><td>Barre</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo;
+              <code>label</code> facoltativo (testo scritto sulla barra, per esempio tempi o quantità); <code>color</code> facoltativo (colore di quella barra,
+              <code>#rrggbb</code> o <code>rgb()</code>: prevale sulla palette)</td></tr>
           <tr><td><code>line-basic</code></td><td>Linee</td><td><code>category</code>, <code>value</code>, <code>series</code> facoltativo;
               <code>rotate</code> facoltativo (angolo in gradi, 0 = nord, senso orario): una freccia sul punto, per esempio la direzione del vento</td></tr>
           <tr><td><code>pie-basic</code></td><td>Torta</td><td><code>name</code>, <code>value</code></td></tr>
@@ -234,7 +240,10 @@
           <tr><td><code>showLegend</code>, <code>showTooltip</code></td><td>Legenda; etichetta al passaggio del mouse.</td></tr>
           <tr><td><code>showDataZoom</code></td><td>Barra per zoomare su una parte dell'asse, dove il grafico lo permette.</td></tr>
           <tr><td><code>dark</code></td><td>Tema scuro.</td></tr>
-          <tr><td><code>horizontal</code></td><td>Barre orizzontali (solo barre).</td></tr>
+          <tr><td><code>horizontal</code></td><td>Barre orizzontali (solo barre). ECharts mette la prima categoria in basso: per leggerle dall'alto aggiungi
+              <code>"optionOverrides": { "yAxis": { "inverse": true } }</code>.</td></tr>
+          <tr><td><code>labelPosition</code></td><td>Dove scrivere il testo del campo <code>label</code>: <code>"insideLeft"</code> (predefinito: dentro la barra, a sinistra;
+              se la barra è corta continua oltre), <code>"inside"</code>, <code>"right"</code>, <code>"top"</code>… (solo barre).</td></tr>
           <tr><td><code>stack</code></td><td>Serie impilate invece che affiancate (barre, linee).</td></tr>
           <tr><td><code>smooth</code></td><td>Linee curve (solo linee).</td></tr>
           <tr><td><code>area</code>, <code>connectNulls</code></td><td>Colora l'area sotto la linea; unisce la linea sopra i valori mancanti (solo linee).</td></tr>
@@ -317,6 +326,8 @@
           <tr><td>Titolo centrato e colorato</td><td><code>"title": { "left": "center", "textStyle": { "color": "#0066cc" } }</code></td></tr>
           <tr><td>Legenda in basso</td><td><code>"legend": { "bottom": 10 }</code></td></tr>
           <tr><td>Etichette dell'asse X inclinate</td><td><code>"xAxis": { "axisLabel": { "rotate": 45 } }</code></td></tr>
+          <tr><td>Etichette lunghe tagliate con i puntini (barre orizzontali)</td><td><code>"yAxis": { "axisLabel": { "width": 170, "overflow": "truncate" } }</code>; con
+              <code>"grid": { "containLabel": true }</code> il grafico lascia loro lo spazio</td></tr>
           <tr><td>Margini attorno al grafico</td><td><code>"grid": { "left": 60, "right": 20, "bottom": 80 }</code></td></tr>
           <tr><td>Un colore per ogni barra (serie unica)</td><td><code>"series": [ { "colorBy": "data" } ]</code></td></tr>
           <tr><td>Valore scritto sulle barre</td><td><code>"series": [ { "label": { "show": true, "position": "top" } } ]</code></td></tr>
@@ -329,6 +340,16 @@
        I colori scritti in <code>optionOverrides</code> valgono sopra la palette e sopra il tema scuro.</p>
     <p class="rh-where">Dai flow si può solo passare dal tema chiaro a quello scuro (<code>ECH/Chart/ToggleTheme</code>, senza salvare):
        non c'è un nodo che cambi lo stile.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-flow" aria-labelledby="rh-sec-flow-t">
+    <h3 id="rh-sec-flow-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>Grafici alimentati da un flow</h3>
+    <p>I dati possono arrivare da un flow invece che dalla sorgente: <code>ECH/Chart/SetData</code> sostituisce i dati con le righe ricevute. Con il suo interruttore
+       <code>mapping</code> acceso le righe passano dal <code>mapping</code> della spec, così il flow manda i campi come sono. Per esempio il grafico
+       <em>I miei lavori AI</em>: ogni 10 secondi <code>Flow/Events/Every</code> → <code>AI/Job/Mine</code> → <code>SetData</code>, con
+       <code>"mapping": {"category": "title", "value": "progress", "label": "bar_label", "color": "color"}</code>.</p>
+    <p>Un clic su un elemento arriva al flow con <code>ECH/Events/OnClick</code> (categoria, valore, serie e posizione <code>dataIndex</code>): con la posizione si ritrova
+       la riga mandata a SetData e si agisce su quella.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-bus" aria-labelledby="rh-sec-bus-t">
@@ -348,5 +369,18 @@
       <li><strong>Errore con un indirizzo esterno.</strong> Il sito non permette la lettura da altre pagine (CORS), oppure il foglio Google non è pubblico.</li>
       <li><strong>Esportare l'immagine.</strong> Pulsante <span class="rh-ui"><i class="bi bi-download" aria-hidden="true"></i> Esporta PNG</span>: l'immagine è a doppia risoluzione.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-ECH">
+        <i class="bi bi-bar-chart" aria-hidden="true"></i> Usare il pannello dei grafici
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-ECH">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+    </div>
   </section>
 </div>

@@ -46,13 +46,14 @@ function hys_columns(PDO $pdo, string $table): array {
   return $cache[$table];
 }
 
-// Connessione PDO al database di HySpace (cfg_MYSQL.php → db_HySpace)
+// Connessione PDO al database di HySpace (registro di cfg_MYSQL.php → 'databases' → 'hyspace', api/db_registry.php)
 function hys_pdo(): PDO {
   static $pdo = null;
   if ($pdo) return $pdo;
-  $db = require __DIR__ . '/../cfg/cfg_MYSQL.php';
+  require_once __DIR__ . '/db_registry.php';
+  $db = ra_db_cfg();
   $pdo = new PDO(
-    sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $db['host'], (int)$db['port'], $db['db_HySpace'], $db['charset']),
+    sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $db['host'], (int)$db['port'], ra_db_physical('hyspace'), $db['charset']),
     $db['user'], $db['pass'],
     [
       PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

@@ -53,6 +53,7 @@ const SPEC_REGISTRY = {
   GSH: () => import("./model_GSH.mjs"), // Google Sheets viewer
   JSX: () => import("./model_JSX.mjs"), // JSXGraph (grafici geometrici/matematici interattivi)
   MYS: () => import("./model_MYS.mjs"), // Database MySql
+  SQT: () => import("./model_SQT.mjs"), // Database SQLite di un oggetto (motore MYS, api/sqlite_grid.php)
   OLY: () => import("./model_OLY.mjs"), // Cartografia OpenLayers — _doc/module-oly-openlayers.md
   OSD: () => import("./model_OSD.mjs"), // OpensSeaDragon
   OWL: () => import("./model_OWL.mjs"), // OWL Web Ontology Language (Cytoscape.js)
@@ -236,7 +237,7 @@ export async function render(container, object, models) {
       // un flowId (appena creato, mai salvato) non c'è nulla da ricostruire.
       const et = object?.__embeddedTarget;
       // kind/dshpId (2026-10-04): 'dashboard' = flow dashboard della Config
-      // dshpId (_doc/arch-flow-dashboard.md §3.4). model_FLE.mjs aggiorna poi
+      // dshpId (_doc/arch-flow-dashboard.md §4). model_FLE.mjs aggiorna poi
       // flowId a ogni cambio del flow aperto (_setEditingFlow).
       panel._wmLeaf.savedState.embeddedFlow = (et && et.flowId != null)
         ? { kind: et.kind === 'dashboard' ? 'dashboard' : 'object', objId: et.objId ?? null,
@@ -439,7 +440,8 @@ function rebuildOnOpen(dropdownRootEl, buildMenu) {
  * No-op (con warning) per pannelli senza un oggetto reale in DB (es. flow
  * embedded in editing, object.__embeddedTarget — objectId è sempre null).
  */
-async function reloadObjectPanel(panel) {
+// esportata (2026-12-31) per le App che cambiano i modelli dell'oggetto (model_SQT.mjs: «Nuovo database…»)
+export async function reloadObjectPanel(panel) {
   const leaf  = panel?._wmLeaf;
   const objId = leaf?.savedState?.objectId;
   if (objId == null) {

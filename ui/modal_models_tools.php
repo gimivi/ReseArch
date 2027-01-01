@@ -16,6 +16,8 @@ require_once __DIR__ . '/../api/folders_tools.php';
 require_once __DIR__ . '/../api/log_tool.php';
 require_once __DIR__ . '/../api/edit_rights.php';
 require_once __DIR__ . '/../api/pdf_highlights_tables.php';
+require_once __DIR__ . '/../api/sqlite_lib.php';     // database SQLite nuovo (action sqlite_new, App SQT)
+require_once __DIR__ . '/../api/order_tools.php';    // ra_link_next_sort
 
 function json_ok($data = null): void {
   echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
@@ -191,10 +193,28 @@ try {
   // ---------------- GET: list_models ----------------
   if ($method === 'GET' && $action === 'list_models') {
     // Nuova tabella: niente res_id
-    $st = $pdo->prepare("SELECT * FROM models WHERE wp_id=? ORDER BY mod_id DESC");
+    $st = $pdo->prepare("SELECT m.*, f.folder_name FROM models m
+                         LEFT JOIN folders f ON f.folder_id = m.mod_folder_id
+                         WHERE m.wp_id=? ORDER BY m.mod_id DESC");
     $st->execute([$wp_id]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
     $authorsBy = ra_authors_by_item($pdo, 'model', $wp_id);   // colonna "Autori" (passo 7)
+
+    // Colonna "Usato da" (2026-12-25): oggetti che usano il modello. Di questo WP si danno
+    // i nomi; degli altri WP solo quanti sono (i loro nomi non sono affare di questo WP).
+    $usedBy = [];
+    $st = $pdo->prepare("SELECT c.mod_id, o.obj_id, o.obj_name, o.wp_id
+                         FROM object_models_connections c
+                         INNER JOIN models m ON m.mod_id = c.mod_id
+                         INNER JOIN objects o ON o.obj_id = c.obj_id
+                         WHERE m.wp_id = ?");
+    $st->execute([$wp_id]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) ?: [] as $u) {
+      $mid = (int)$u['mod_id'];
+      $usedBy[$mid] ??= ['here' => [], 'elsewhere' => 0];
+      if ((int)$u['wp_id'] === $wp_id) $usedBy[$mid]['here'][] = ['obj_id' => (int)$u['obj_id'], 'obj_name' => (string)$u['obj_name']];
+      else $usedBy[$mid]['elsewhere']++;
+    }
 
     foreach ($rows as &$r) {
       $subfolder_id = (int)($r['mod_folder_id'] ?? 0);
@@ -204,6 +224,11 @@ try {
 
       // Compatibilità JS: se il client usa ancora folder_id, lo forniamo
       $r['folder_id'] = $subfolder_id;
+      $r['folder_name'] = $subfolder_id > 0 ? (string)($r['folder_name'] ?? '') : '';
+      $u = $usedBy[(int)$r['mod_id']] ?? ['here' => [], 'elsewhere' => 0];
+      $r['used_here'] = $u['here'];
+      $r['used_elsewhere'] = $u['elsewhere'];
+      $r['used_count'] = count($u['here']) + $u['elsewhere'];
       $r['can_edit'] = $canEditMod((int)$r['mod_id']);
       $r['authors']  = $authorsBy[(int)$r['mod_id']] ?? [];
     }
@@ -383,9 +408,10 @@ try {
         $mod_id = (int)$mod_id;
         if ($mod_id <= 0) continue;
 
-        $st = $pdo->prepare("SELECT mod_id FROM models WHERE mod_id=? AND wp_id=?");
+        $st = $pdo->prepare("SELECT mod_id, mod_name FROM models WHERE mod_id=? AND wp_id=?");
         $st->execute([$mod_id, $wp_id]);
-        if (!$st->fetch(PDO::FETCH_ASSOC)) continue;
+        $delRow = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$delRow) continue;
         if (!$canEditMod($mod_id)) json_err(t('errors.item_not_editable', ['id' => $mod_id]), 403);
 
         // object_models_connections e' MyISAM senza FK: nessun cascade,
@@ -399,7 +425,7 @@ try {
         // annotazioni PDF: tabelle scelte dal mod_spec (api/pdf_highlights_tables.php), lette prima di eliminare il modello
         $pdo->prepare("DELETE FROM {$hlTables[$mod_id]['hl']} WHERE mod_id=?")->execute([$mod_id]);
 
-        $logEntries[] = ['model:delete', $mod_id, null];
+        $logEntries[] = ['model:delete', $mod_id, (string)$delRow['mod_name']];
       }
 
       $pdo->commit();
@@ -413,6 +439,67 @@ try {
       if ($pdo->inTransaction()) $pdo->rollBack();
       throw $e;
     }
+  }
+
+  // sqlite_new (2026-12-31, App SQT — _doc/module-sqt-sqlite.md §6): crea nella sottocartella un database SQLite
+  // da un file di partenza (lettura, glossario) o vuoto, e il suo modello; con obj_id lo collega all'oggetto.
+  // Permessi: come la creazione di un modello (e, per il collegamento, come api/saved_models.php).
+  if ($actionPost === 'sqlite_new') {
+    if (!$CAN_CREATE) json_err(t('errors.not_authorized'), 403);
+    $type = (string)($body['type'] ?? '');
+    if (!isset(SQT_NEW_TYPES[$type])) json_err(t('modal.models.sqlite.err.type'), 400);
+    $mod_name = trim((string)($body['mod_name'] ?? ''));
+    if ($mod_name === '') json_err(t('modal.models.err.name_required', ['ctx' => '']), 400);
+    $folder_id = (int)($body['folder_id'] ?? 0);
+    $filename = trim((string)($body['filename'] ?? ''));
+    if (!preg_match('/\.(sqlite|sqlite3|db)$/i', $filename)) $filename .= '.sqlite';
+    if (!preg_match('/^[A-Za-z0-9_\-\.]{1,120}$/', $filename) || str_starts_with($filename, '.')) {
+      json_err(t('modal.models.sqlite.err.filename'), 400);
+    }
+    $objId = (int)($body['obj_id'] ?? 0);
+    if ($objId > 0) {
+      $st = $pdo->prepare("SELECT obj_share FROM objects WHERE obj_id = ? AND wp_id = ? LIMIT 1");
+      $st->execute([$objId, $wp_id]);
+      $objShare = $st->fetchColumn();
+      $resPerm = $research['res_perm'] ?? $research['perm'] ?? null;
+      $wpPerm  = $workpackage['wp_perm'] ?? $workpackage['perm'] ?? null;
+      if ($wpPerm === 'V') $wpPerm = null;
+      if ($objShare === false || !ra_obj_accepts_link(ra_scope_can_edit($editScope, 'object', $objId, $wp_id, $res_id),
+                                                       (int)$objShare, $resPerm, $wpPerm)) {
+        json_err(t('modal.models.sqlite.err.object'), 403);
+      }
+    }
+    $root = resolve_subfolder_abs_path($pdo, $BASE_FS, $res_folder_id, $wp_folder_id, $folder_id);
+    if (!is_dir($root['abs'])) json_err(t('modal.models.sqlite.err.folder'), 404);
+    $fs = rtrim($root['abs'], DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $filename;
+    if (file_exists($fs)) json_err(t('modal.models.sqlite.err.exists', ['file' => $filename]), 409);
+
+    try {
+      $spec = sqt_new_file($fs, $type);
+    } catch (Throwable $e) {
+      error_log('[modal_models_tools.php] sqlite_new: ' . $e->getMessage());
+      json_err(t('modal.models.sqlite.err.create', ['msg' => $e->getMessage()]), 500);
+    }
+    $pdo->beginTransaction();
+    try {
+      $pdo->prepare("INSERT INTO models (wp_id, mod_folder_id, mod_name, mod_description, mod_filename, mod_spec, mod_show, mod_share)
+                     VALUES (?, ?, ?, ?, ?, ?, 1, 1)")
+          ->execute([$wp_id, $folder_id, $mod_name, (string)($body['mod_description'] ?? ''), $filename,
+                     json_encode($spec, JSON_UNESCAPED_UNICODE)]);
+      $newId = (int)$pdo->lastInsertId();
+      ra_add_author($pdo, 'model', $newId, $userId);
+      if ($objId > 0) {
+        $pdo->prepare("INSERT INTO object_models_connections (obj_id, mod_id, sort_order) VALUES (?, ?, ?)")
+            ->execute([$objId, $newId, ra_link_next_sort($pdo, $objId)]);
+      }
+      $pdo->commit();
+    } catch (Throwable $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      @unlink($fs);
+      throw $e;
+    }
+    log_activity('model:create', 'model', $newId, $mod_name, ['sqlite' => $type, 'file' => $filename, 'obj_id' => $objId ?: null]);
+    json_ok(['mod_id' => $newId, 'filename' => $filename, 'linked' => $objId > 0]);
   }
 
   json_err(t('errors.invalid_request'), 400);

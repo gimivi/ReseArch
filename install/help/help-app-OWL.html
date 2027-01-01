@@ -5,6 +5,8 @@
   Fonti: app/model_OWL.mjs (legge format, layout, filter dal primo modello), OWL_sub_modules/OWL-parser.mjs
   (detectFormat; json-ld supportato), template "OWL", cfg/cfg_Upload.php (formati RDF ammessi dal 2026-10-13; owl/rdf solo con RA_Data protetta).
   Nessuno script. Agganci: #rh-help, #rh-sec-file, #rh-tpl-owl, #rh-sec-read, #rh-sec-tips
+  Copre: app/model_OWL.mjs, app/OWL_sub_modules/*
+  Aggiornata: 2026-11-14
 -->
 <style>
   .rh-help {
@@ -90,6 +92,7 @@
       <li><a href="#rh-tpl-owl"><i class="bi bi-braces" aria-hidden="true"></i>Il template</a></li>
       <li><a href="#rh-sec-read"><i class="bi bi-eye" aria-hidden="true"></i>Leggere il grafo</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -175,5 +178,18 @@
       <li><strong>"Nessun elemento OWL trovato".</strong> Il file è RDF ma non dichiara classi, proprietà o individui OWL/RDFS.</li>
       <li><strong>Grafo illeggibile.</strong> Nascondi gli individui, prova <code>"cose"</code>, oppure dividi l'ontologia in più file e più oggetti.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-OWL">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

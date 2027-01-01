@@ -20,7 +20,7 @@ require_once __DIR__ . '/../api/i18n.php';
 
 
       <!--
-        Bersaglio (2026-10-04, _doc/arch-flow-dashboard.md §7): in cima si sceglie
+        Bersaglio (2026-10-04, _doc/arch-flow-dashboard.md §5): in cima si sceglie
         A COSA si aggancia — Oggetti (predefinito) o Dashboard (le Dashboard Config
         del WP) —; sotto CHE COSA si aggancia (Models/Flows per gli oggetti, solo
         flow dashboard per le Config).

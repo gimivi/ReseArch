@@ -55,6 +55,9 @@ $email           = isset($_POST['email']) ? trim($_POST['email']) : '';
 $confirmEmail    = isset($_POST['confirm_email']) ? trim($_POST['confirm_email']) : '';
 $password        = isset($_POST['password']) ? $_POST['password'] : '';
 $confirmPassword = isset($_POST['confirm_password']) ? $_POST['confirm_password'] : '';
+// richiesta di passaggio a Utente (U): la mail agli amministratori parte alla conferma dell'email
+// (verify_email.php → api/user_status.php, _doc/arch-sso-ospiti.md §3.5)
+$requestU        = (isset($_POST['request_u']) ? $_POST['request_u'] : '') === '1';
 
 // Validazioni base lato server
 if ($email === '' || $confirmEmail === '' || $password === '' || $confirmPassword === '') {
@@ -92,8 +95,8 @@ try {
     $pdo->beginTransaction();
 
     $stmtInsert = $pdo->prepare('
-        INSERT INTO users (first_name, last_name, user_name, email, password_hash, is_verified, created_at)
-        VALUES (:first_name, :last_name, :user_name, :email, :password_hash, 0, NOW())
+        INSERT INTO users (first_name, last_name, user_name, email, password_hash, is_verified, created_at, u_request_at)
+        VALUES (:first_name, :last_name, :user_name, :email, :password_hash, 0, NOW(), ' . ($requestU ? 'NOW()' : 'NULL') . ')
     ');
     $stmtInsert->execute([
         ':first_name'    => $firstName !== '' ? $firstName : null,

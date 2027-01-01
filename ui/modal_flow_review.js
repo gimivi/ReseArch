@@ -81,7 +81,8 @@ import { t } from "../app/shared/i18n.mjs";
       box.appendChild(make("div", "opacity-75",
         q.flow_review === "approved"
           ? `${typeLabel} · ${t("modal.flow_review.approved")}`
-          : `${typeLabel} · ${q.has_published ? t("modal.flow_review.changed_published") : t("modal.flow_review.never_published")}`));
+          : `${typeLabel} · ${q.has_published ? t("modal.flow_review.changed_published") : t("modal.flow_review.never_published")}`
+            + (q.has_code ? "" : ` · ${t("modal.flow_review.no_code")}`)));
       row.appendChild(box);
       row.addEventListener("click", () => openDetail(q));
       // Tastiera (WCAG 2.1.1): la riga si raggiunge col Tab e si apre con Invio o Spazio
@@ -179,6 +180,22 @@ import { t } from "../app/shared/i18n.mjs";
     if (detail.removed?.length) {
       el.removed.appendChild(make("div", "small text-muted",
         t("modal.flow_review.removed", { list: detail.removed.map(r => `${r.title || r.type} #${r.id}`).join(", ") })));
+    }
+
+    // Nodi della bozza (2026-12-30): per i flow senza codice, in attesa perché salvati da un
+    // Investigator, è l'unica cosa da leggere; +n / −n = differenza dalla versione pubblicata
+    if (detail.nodes?.length) {
+      const box = make("details", "small mt-2");
+      box.open = !detail.critical.length;
+      box.appendChild(make("summary", "", t("modal.flow_review.nodes_title", { n: detail.nodes_draft })));
+      const ul = make("ul", "mb-1 ps-3");
+      for (const n of detail.nodes) {
+        const diff = n.diff > 0 ? ` (+${n.diff})` : n.diff < 0 ? ` (−${-n.diff})` : "";
+        const li = make("li", n.diff ? "fw-semibold" : "", `${n.count} × ${n.node}${diff}`);
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      el.removed.appendChild(box);
     }
 
     // Già validato: niente da validare (resta lo storico, con la revoca per l'admin)

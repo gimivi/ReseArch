@@ -7,9 +7,13 @@
 // Chi può validare:
 //   - l'amministratore (X): tutti i flow;
 //   - chi ha il permesso di profilo 'validate_flows': solo i flow delle
-//     ricerche in cui ha un ruolo (P/W/I), e MAI i propri.
+//     ricerche in cui ha un ruolo (P/W/I), e MAI i propri;
+//   - (2026-12-30, _doc/arch-permessi.md §8quater) il WP Leader del WP del flow e il PI
+//     della sua ricerca: i flow SENZA nodi critici in attesa perché salvati da un
+//     Investigator; mai i propri.
 // La revisione non esegue nulla: mostra il codice dei nodi critici, il confronto
-// con la versione pubblicata e i collegamenti di ogni nodo critico.
+// con la versione pubblicata e i collegamenti di ogni nodo critico; e l'elenco dei
+// nodi della bozza con le differenze dalla versione pubblicata (per i flow senza codice).
 //
 // GET  ?action=queue[&include_approved=1] → { items: flow in attesa (e validati), can_bulk }
 // GET  ?action=detail&flow_id=N      → dettaglio per la revisione (+ hash della bozza)
@@ -46,15 +50,38 @@ if (!is_array($user) || empty($user['id'])) fr_err('Utente non autenticato.', 40
 $userId  = (int)$user['id'];
 $caps    = user_caps($pdo, $user);
 $isAdmin = $caps['is_admin'];
-if (!user_has_perm($caps, 'validate_flows')) {
-  fr_err('Permesso negato: serve il permesso di validare i flow (profilo) o il ruolo di amministratore.', 403);
+$canValidateCode = user_has_perm($caps, 'validate_flows');
+if (!$canValidateCode && !fv_user_is_any_wp_editor($pdo, $userId)) {
+  fr_err('Permesso negato: serve il permesso di validare i flow (profilo), il ruolo di WP Leader o PI, o di amministratore.', 403);
 }
 
-/** Il flow (riga completa) può essere revisionato da questo utente? */
+/**
+ * Il flow (riga completa, con flow_fle) può essere revisionato da questo utente?
+ * Con nodi critici: admin, o validate_flows con un ruolo nella ricerca. Senza (bozza di un
+ * Investigator): anche il WP Leader del WP o il PI della ricerca. Mai i propri.
+ */
 function fr_can_review(PDO $pdo, array $row, int $userId, bool $isAdmin): bool {
+  global $canValidateCode;
   if ($isAdmin) return true;
   if ((int)($row['author_id'] ?? 0) === $userId) return false;       // mai i propri
-  return fv_user_has_role_in_research($pdo, $userId, (int)$row['flow_wp']);
+  $wpId = (int)$row['flow_wp'];
+  if ($canValidateCode && fv_user_has_role_in_research($pdo, $userId, $wpId)) return true;
+  if (fv_critical_nodes(fv_decode($row['flow_fle'] ?? null))) return false;
+  return fv_user_is_wp_editor($pdo, $userId, $wpId);
+}
+
+/** Nodi di un grafo (anche nei sottografi) come «tipo · titolo», contati. */
+function fr_node_labels(?array $data): array {
+  $out = [];
+  foreach (fr_graphs($data) as $g) {
+    foreach ($g['nodes'] as $n) {
+      if (!is_array($n)) continue;
+      $k = (string)($n['type'] ?? '?') . (($n['title'] ?? '') !== '' ? ' · ' . $n['title'] : '');
+      $out[$k] = ($out[$k] ?? 0) + 1;
+    }
+  }
+  ksort($out);
+  return $out;
 }
 
 function fr_load_flow(PDO $pdo, int $flowId): array {
@@ -126,7 +153,7 @@ try {
     // include_approved=1: anche i flow già validati (per rileggerli o revocarli)
     $states = !empty($_GET['include_approved']) ? "('pending','approved')" : "('pending')";
     $rows = $pdo->query("
-      SELECT f.flow_id, f.flow_name, f.flow_type, f.flow_role, f.flow_review, f.flow_wp, f.author_id, f.updated_at,
+      SELECT f.flow_id, f.flow_name, f.flow_type, f.flow_role, f.flow_review, f.flow_wp, f.author_id, f.updated_at, f.flow_fle,
              (f.flow_fle_published IS NOT NULL) AS has_published,
              w.wp_title, r.res_title,
              u.first_name, u.last_name, u.user_name
@@ -151,6 +178,7 @@ try {
         'author_name'   => $name !== '' ? $name : (string)($r['user_name'] ?? ''),
         'author_is_me'  => (int)$r['author_id'] === $userId,
         'has_published' => (bool)$r['has_published'],
+        'has_code'      => (bool)fv_critical_nodes(fv_decode($r['flow_fle'])),
         'updated_at'    => (string)$r['updated_at'],
       ];
     }
@@ -182,6 +210,16 @@ try {
     unset($c);
 
     $countNodes = fn($d) => array_sum(array_map(fn($g) => count($g['nodes']), fr_graphs($d)));
+    // Nodi della bozza e differenze dalla versione pubblicata (per i flow senza codice
+    // non c'è altro da leggere): +n aggiunti, -n tolti, per «tipo · titolo»
+    $nd = fr_node_labels($draft);
+    $np = fr_node_labels($pub);
+    $nodes = [];
+    foreach ($nd + $np as $k => $_) {
+      $a = $nd[$k] ?? 0; $b = $np[$k] ?? 0;
+      $nodes[] = ['node' => $k, 'count' => $a, 'diff' => $pub === null ? 0 : $a - $b];
+    }
+    usort($nodes, fn($x, $y) => strcmp($x['node'], $y['node']));
     fr_ok([
       'flow_id'        => (int)$row['flow_id'],
       'flow_name'      => (string)$row['flow_name'],
@@ -190,6 +228,7 @@ try {
       'nodes_draft'    => $countNodes($draft),
       'nodes_published'=> $pub === null ? null : $countNodes($pub),
       'critical'       => $draftCrit,
+      'nodes'          => $nodes,
       'removed'        => array_values($pubCrit),   // nodi critici pubblicati non più presenti nella bozza
     ]);
   }

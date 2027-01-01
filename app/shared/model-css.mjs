@@ -1,6 +1,6 @@
 // app/shared/model-css.mjs
 // Fogli di stile di un modello (mod_spec.css) — regola di piattaforma, primo uso: TML.
-// Progetto: _doc/module-tml-timeline.md §11, regola generale in _doc/arch-css.md.
+// Progetto: _doc/module-tml-timeline.md §5, regola generale in _doc/arch-css.md.
 //
 // Tre forme di voce, applicate nell'ordine dell'array (deciso 2026-10-20):
 //   - "nome.css"            → file nella cartella del modello (baseUrl, vedi modelFolderUrl);

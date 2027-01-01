@@ -32,7 +32,29 @@ try {
 }
 $ssoImpersonating = isset($_SESSION['impersonator']);
 
-// Token per programmi (server AI, _doc/arch-server-ai-spark.md §13): solo con l'abilitazione ai_server
+// Password, ruolo e richiesta di U dal database (la sessione non ha password_hash)
+$acUid = (int)$_SESSION['user']['id'];
+$hasPassword = true;
+$acUserType = (string)($_SESSION['user']['user_type'] ?? '');
+$acRequestAt = '';
+try {
+    $st = $pdo->prepare("SELECT password_hash, user_type, u_request_at FROM users WHERE id = ?");
+    $st->execute([$acUid]);
+    if ($r = $st->fetch(PDO::FETCH_ASSOC)) {
+        $hasPassword = trim((string)$r['password_hash']) !== '';
+        $acUserType  = (string)$r['user_type'];
+        $acRequestAt = (string)($r['u_request_at'] ?? '');
+    }
+} catch (Throwable $e) {
+    // colonna u_request_at non ancora creata (migrazione 2027-01-01)
+}
+// Senza password: cambio email e nuova password si confermano con un account esterno collegato
+// (api/sso_start.php?mode=reauth, valida 10 minuti — _doc/arch-sso-ospiti.md §3.6)
+$reauth = $_SESSION['sso_reauth'] ?? null;
+$reauthOk = is_array($reauth) && (int)($reauth['uid'] ?? 0) === $acUid && time() - (int)($reauth['t'] ?? 0) <= 600;
+$reauthUntil = $reauthOk ? date('H:i', (int)$reauth['t'] + 600) : '';
+
+// Token per programmi (server AI, _doc/arch-server-ai-spark.md §8): solo con l'abilitazione ai_server
 $aiTokens = false;
 try {
     require_once __DIR__ . '/api/app_catalog.php';
@@ -45,7 +67,10 @@ try {
     $mcpPerm = false;
 }
 $ssoMsg = ($_GET['sso'] ?? '') === 'linked' ? 'linked' : '';
+$reauthMsg = ($_GET['sso'] ?? '') === 'reauth' && $reauthOk;
 $ssoErr = preg_replace('/[^a-z_]/', '', (string)($_GET['sso_error'] ?? ''));
+// embed=1: dentro la modale del profilo (ui/header.php), senza logo, piè di pagina né «Indietro»
+$embed = ($_GET['embed'] ?? '') === '1';
 $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.err.$ssoErr"
            : (in_array($ssoErr, ['provider', 'state', 'denied', 'token', 'provider_error'], true) ? "auth.sso.err.$ssoErr" : '');
 ?>
@@ -54,19 +79,28 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
 <head>
 <?php require __DIR__ . '/partials/head.php'; ?>
 </head>
-<body class="bg-light">
+<body class="<?= $embed ? 'bg-white' : 'bg-light' ?>">
 
 <main class="flex-grow-1 d-flex">
+<?php if ($embed): ?>
+<div class="container py-3">
+  <div class="position-relative" style="width: 100%;">
+    <div>
+      <?php $raLangFloat = true; require __DIR__ . '/partials/lang_switch.php'; ?>
+      <h1 class="visually-hidden"><?= te('account.page_title') ?></h1>
+<?php else: ?>
 <div class="container d-flex align-items-center justify-content-center py-4">
   <div class="card shadow-sm position-relative" style="max-width: 520px; width: 100%;">
     <div class="card-body">
 
+      <a class="btn btn-sm btn-outline-secondary mb-2" href="researches.php">&larr; <?= te('account.back_to_researches') ?></a>
       <?php $raLangFloat = true; require __DIR__ . '/partials/lang_switch.php'; ?>
 
       <h1 class="text-center mb-2">
         <img src="img/Logo_Research.svg" alt="<?= te('app.name') ?>" width="128" height="128">
       </h1>
       <h2 class="h6 text-center mb-3"><?= te('account.page_title') ?></h2>
+<?php endif; ?>
 
       <form id="accountForm" novalidate>
 
@@ -105,7 +139,8 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
         </fieldset>
 
         <fieldset class="border-top pt-3 mt-4">
-          <legend class="h6"><?= te('account.change_password') ?></legend>
+          <legend class="h6"><?= te($hasPassword ? 'account.change_password' : 'account.set_password') ?></legend>
+          <?php if (!$hasPassword): ?><p class="small text-secondary"><?= te('account.set_password_help') ?></p><?php endif; ?>
 
           <div class="mb-3">
             <label class="form-label" for="newPassword"><?= te('account.new_password') ?></label>
@@ -122,24 +157,55 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
 
         <fieldset class="border-top pt-3 mt-4">
           <legend class="h6"><?= te('account.confirm_changes') ?></legend>
+          <?php if ($hasPassword): ?>
           <div class="mb-3">
             <label class="form-label" for="currentPassword"><?= te('account.current_password') ?></label>
             <input type="password" class="form-control" id="currentPassword" name="current_password"
                    autocomplete="current-password" aria-describedby="currentPasswordHelp">
             <div id="currentPasswordHelp" class="form-text"><?= te('account.current_password_help') ?></div>
           </div>
+          <?php else: ?>
+          <!-- Senza password: conferma con un account esterno collegato (_doc/arch-sso-ospiti.md §3.6) -->
+          <?php if ($ssoErr === 'reauth_other'): ?><div class="alert alert-danger py-2" role="alert"><?= te('account.sso.err.reauth_other') ?></div><?php endif; ?>
+          <?php if ($reauthOk): ?>
+            <div class="alert alert-success py-2" role="status"<?= $reauthMsg ? ' tabindex="-1" id="reauthDone"' : '' ?>>
+              <?= te('account.reauth.done', ['until' => $reauthUntil]) ?>
+            </div>
+          <?php elseif ($ssoImpersonating): ?>
+            <div class="alert alert-warning py-2" role="note"><?= te('account.sso.err.impersonating') ?></div>
+          <?php else: ?>
+            <p class="small" id="reauthHelp"><?= te('account.reauth.help') ?></p>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <?php foreach ($ssoLinked as $pKey => $lnk): if (!isset(RA_SSO_PROVIDERS[$pKey]) || !isset($ssoEnabled[$pKey])) continue; ?>
+                <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" target="_top" aria-describedby="reauthHelp"
+                   href="api/sso_start.php?provider=<?= htmlspecialchars($pKey) ?>&amp;mode=reauth"><?= ra_sso_icon($pKey, 16) ?>
+                  <?= te('account.reauth.with', ['provider' => RA_SSO_PROVIDERS[$pKey]['label']]) ?></a>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+          <?php endif; ?>
         </fieldset>
 
         <button type="submit" class="btn btn-primary w-100" id="saveBtn">
           <?= te('account.submit') ?>
         </button>
 
+        <?php if (!$embed): ?>
         <div class="text-center mt-3">
           <a href="researches.php"><?= te('common.back') ?></a>
         </div>
+        <?php endif; ?>
       </form>
 
       <div id="message" class="alert d-none mt-3" role="alert"></div>
+
+      <?php if ($acUserType === 'V' && !$ssoImpersonating): ?>
+      <!-- Livelli di fruizione e richiesta di passaggio a Utente (partials/role_levels.php, api/role_request.php) -->
+      <section class="border-top pt-3 mt-4" aria-labelledby="roleLevelsTitle">
+        <h2 class="h6" id="roleLevelsTitle"><?= te('roles.levels.your_role', ['role' => t('role.V.@')]) ?></h2>
+        <?php $raRoleMode = 'account'; $raRoleRequestAt = $acRequestAt; require __DIR__ . '/partials/role_levels.php'; ?>
+      </section>
+      <?php endif; ?>
 
       <?php if ($ssoEnabled || $ssoLinked): ?>
       <!-- Account esterni collegati: entrare anche con ORCID / Google / GitHub (_doc/arch-sso-ospiti.md §3.2) -->
@@ -169,7 +235,7 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
               <?php else: ?>
                 <span class="small text-secondary flex-grow-1"><?= te('account.sso.not_linked') ?></span>
                 <?php if (!$ssoImpersonating): ?>
-                  <a class="btn btn-sm btn-outline-primary" href="api/sso_start.php?provider=<?= htmlspecialchars($pKey) ?>&amp;mode=link"><?= te('account.sso.link', ['provider' => $pDef['label']]) ?></a>
+                  <a class="btn btn-sm btn-outline-primary" target="_top" href="api/sso_start.php?provider=<?= htmlspecialchars($pKey) ?>&amp;mode=link"><?= te('account.sso.link', ['provider' => $pDef['label']]) ?></a>
                 <?php endif; ?>
               <?php endif; ?>
             </li>
@@ -237,7 +303,19 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
   </div>
 </div>
 </main>
-<?php require __DIR__ . '/partials/a11y_footer.php'; ?>
+<?php if (!$embed) require __DIR__ . '/partials/a11y_footer.php'; ?>
+<?php if ($embed): ?>
+<script>
+  // Nella modale: cambio lingua → la pagina sotto si ricarica alla chiusura;
+  // uscite verso l'accesso (sessione scaduta, e-mail cambiata) → finestra intera.
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('.ra-lang-option')) parent.postMessage({ raAccount: 'reload' }, location.origin);
+  }, true);
+</script>
+<?php endif; ?>
+<script>const RA_ACCOUNT_SELF = <?= json_encode($embed ? 'account.php?embed=1' : 'account.php') ?>;
+  const RA_REAUTH_OK = <?= json_encode($reauthOk) ?>;
+  const raTop = (url) => { (window.top || window).location.href = url; };</script>
 
 <?php if ($mcpPerm && !$ssoImpersonating): ?>
 <script>
@@ -389,7 +467,7 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
       });
       const j = await r.json().catch(() => null);
       if (!r.ok || !j?.ok) throw new Error(j?.error || t('errors.server_status', { status: r.status }));
-      location.replace('account.php');
+      location.replace(RA_ACCOUNT_SELF);
     } catch (e) {
       st.className = 'small text-danger';
       st.textContent = e.message || String(e);
@@ -445,7 +523,7 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
       $('userName').value  = u.user_name  || '';
     } catch (e) {
       showMessage('danger', t('account.session_invalid'));
-      setTimeout(() => location.href = 'index.php', 1500);
+      setTimeout(() => raTop('index.php'), 1500);
     }
   }
 
@@ -469,8 +547,12 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
       if (np !== cp) return fail(t('validation.password_mismatch'), ['confirmNewPassword']);
     }
 
-    if ((newEmail || np) && !$('currentPassword').value) {
+    // senza password la conferma è l'account esterno (RA_REAUTH_OK), controllata anche dal server
+    if ((newEmail || np) && $('currentPassword') && !$('currentPassword').value) {
       return fail(t('account.need_current_password'), ['currentPassword']);
+    }
+    if ((newEmail || np) && !$('currentPassword') && !RA_REAUTH_OK) {
+      return fail(t('account.reauth.needed'), []);
     }
 
     btn.disabled = true;
@@ -488,12 +570,14 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
 
         // Email cambiata: l'API chiude la sessione, si torna all'accesso
         if (data.email_changed) {
-          setTimeout(() => location.href = 'index.php', 2500);
+          setTimeout(() => raTop('index.php'), 2500);
           return;
         }
 
         // Pulisce i campi sensibili
-        for (const id of ['currentPassword', 'newPassword', 'confirmNewPassword', 'newEmail', 'confirmNewEmail']) $(id).value = '';
+        for (const id of ['currentPassword', 'newPassword', 'confirmNewPassword', 'newEmail', 'confirmNewEmail']) if ($(id)) $(id).value = '';
+        // password appena impostata: la pagina si ricarica e mostra il campo «password attuale»
+        if (np && !$('currentPassword')) setTimeout(() => location.replace(RA_ACCOUNT_SELF), 1500);
       } else {
         showMessage('danger', data.message || t('account.update_failed'));
       }
@@ -507,6 +591,30 @@ $ssoErrKey = in_array($ssoErr, ['taken', 'impersonating'], true) ? "account.sso.
   });
 
   loadMe();
+
+  // ritorno dalla conferma con l'account esterno: focus sul messaggio, poi sui campi
+  document.getElementById('reauthDone')?.focus();
+
+  // Richiesta di passaggio a Utente (api/role_request.php)
+  document.getElementById('btnRequestU')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget, st = document.getElementById('requestUStatus');
+    b.disabled = true;
+    try {
+      const r = await fetch('api/role_request.php', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'request' }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.ok) throw new Error(j?.error || t('errors.server_status', { status: r.status }));
+      st.className = 'small mt-1 text-success';
+      st.textContent = t('roles.levels.requested', { date: j.date });
+      b.remove();
+    } catch (e) {
+      st.className = 'small mt-1 text-danger';
+      st.textContent = e.message || String(e);
+      b.disabled = false;
+    }
+  });
 </script>
 
 </body>

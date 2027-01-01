@@ -44,6 +44,44 @@ import { t, te } from "../app/shared/i18n.mjs";
   }
 
   const ROLE_LABEL = { "V": t("role.V.@"), "U": t("role.U.@"), "I": t("role.I.@"), "P": t("role.P.@") };
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const userLabel = (d) => [d.first_name, d.last_name].filter(Boolean).join(" ") || d.user_name || d.email || "";
+
+  // -------- Sospensione (pannello sopra la tabella) --------
+  const lockEl = document.getElementById("platformUsersLockCompose");
+  const lockTitle = document.getElementById("platformUsersLockTitle");
+  const lockReason = document.getElementById("platformUsersLockReason");
+  const lockUntil = document.getElementById("platformUsersLockUntil");
+  const lockStatus = document.getElementById("platformUsersLockStatus");
+  let lockTarget = null;
+  function openLock(d) {
+    lockTarget = d;
+    lockTitle.textContent = t("modal.platform_users.lock.title", { name: userLabel(d) });
+    lockReason.value = "";
+    lockUntil.value = "";
+    lockUntil.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    setStatus(lockStatus, "");
+    lockEl.style.display = "";
+    lockReason.focus();
+  }
+  document.getElementById("btnPlatformUsersLockCancel")?.addEventListener("click", () => { lockEl.style.display = "none"; lockTarget = null; });
+  document.getElementById("btnPlatformUsersLockConfirm")?.addEventListener("click", async (ev) => {
+    if (!lockTarget) return;
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      const res = await apiPost({ action: "lock", user_id: lockTarget.user_id, reason: lockReason.value.trim(), until: lockUntil.value });
+      const name = userLabel(lockTarget);
+      lockEl.style.display = "none";
+      lockTarget = null;
+      await load();
+      setStatus(statusEl, t("modal.platform_users.locked_done", { name, n: Number(res?.data?.sessions_closed) || 0 }));
+    } catch (err) {
+      setStatus(lockStatus, err.message || String(err));
+    } finally {
+      b.disabled = false;
+    }
+  });
 
   const tableEl = document.getElementById("platformUsersTable");
   const statusEl = document.getElementById("platformUsersStatus");
@@ -193,6 +231,54 @@ import { t, te } from "../app/shared/i18n.mjs";
             }
             markDirty();
             setStatus(statusEl, t("modal.platform_users.unsaved"));
+          },
+        },
+
+        // Stato: richiesta di passaggio a U (archiviabile) e sospensione (api/user_status.php)
+        {
+          title: t("modal.platform_users.col.status"), field: "status", widthGrow: 2, minWidth: 200, headerSort: false,
+          formatter: (cell) => {
+            const d = cell.getData(), out = [];
+            if (Number(d.locked) === 1) {
+              const until = d.locked_until ? t("modal.platform_users.lock.badge_until", { date: String(d.locked_until).slice(0, 10) }) : t("modal.platform_users.lock.badge");
+              out.push(`<span class="badge text-bg-danger" title="${esc(d.locked_reason || "")}">${esc(until)}</span>`);
+            }
+            if (d.u_request_at && d.user_type === "V") {
+              out.push(`<span class="badge text-bg-info">${esc(t("modal.platform_users.u_request.badge", { date: String(d.u_request_at).slice(0, 10) }))}</span>`
+                + ` <button type="button" class="btn btn-link btn-sm p-0 align-baseline pu-clear-req" aria-label="${esc(t("modal.platform_users.u_request.clear"))}" title="${esc(t("modal.platform_users.u_request.clear"))}">×</button>`);
+            }
+            if (Number(d.no_password) === 1) out.push(`<span class="badge text-bg-light border">${esc(t("modal.platform_users.no_password"))}</span>`);
+            return out.join(" ");
+          },
+          cellClick: async (e, cell) => {
+            if (!e.target.closest(".pu-clear-req")) return;
+            const d = cell.getData();
+            if (!confirm(t("modal.platform_users.u_request.clear_confirm"))) return;
+            try { await apiPost({ action: "clear_u_request", user_id: d.user_id }); await load(); }
+            catch (err) { alert(err.message || String(err)); }
+          },
+        },
+
+        // Sospendi… / Riattiva — mai per sé stessi né per gli altri amministratori (controllo anche lato server)
+        {
+          title: "", width: 120, headerSort: false, hozAlign: "center",
+          formatter: (cell) => {
+            const d = cell.getData();
+            if (d.user_type === "X" || Number(d.user_id) === Number(userId)) return "";
+            return Number(d.locked) === 1
+              ? `<button type="button" class="btn btn-outline-success btn-sm">${te("modal.platform_users.unlock")}</button>`
+              : `<button type="button" class="btn btn-outline-danger btn-sm">${te("modal.platform_users.lock.open")}</button>`;
+          },
+          cellClick: async (e, cell) => {
+            if (!e.target.closest("button")) return;
+            const d = cell.getData();
+            if (Number(d.locked) === 1) {
+              if (!confirm(t("modal.platform_users.unlock_confirm", { name: userLabel(d) }))) return;
+              try { await apiPost({ action: "unlock", user_id: d.user_id }); await load(); setStatus(statusEl, t("modal.platform_users.unlocked", { name: userLabel(d) })); }
+              catch (err) { alert(err.message || String(err)); }
+            } else {
+              openLock(d);
+            }
           },
         },
 

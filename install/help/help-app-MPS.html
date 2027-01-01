@@ -5,6 +5,8 @@
   Fonti: app/model_MPS.mjs (legge type, geoCoord, zoom, mapId, altitude, range, tilt, coordinates dal primo modello; segnaposti della spec solo in 3D;
   bus: emette selection:change e mps:view:changed, riceve data:refresh, selection:change con lat/lng, filter:apply su nome),
   template "Google Maps 2D" e "Google Maps 3D". Nessuno script. Agganci: #rh-help, #rh-tpl-3d, #rh-tpl-2d, #rh-sec-coord, #rh-sec-bus, #rh-sec-tips
+  Copre: app/model_MPS.mjs, app/MPS_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: campi dei template mod_spec attivi e funzioni del modulo)
 -->
 <style>
   .rh-help {
@@ -91,6 +93,7 @@
       <li><a href="#rh-sec-coord"><i class="bi bi-crosshair" aria-hidden="true"></i>Trovare le coordinate</a></li>
       <li><a href="#rh-sec-bus"><i class="bi bi-broadcast" aria-hidden="true"></i>Altri pannelli</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -184,5 +187,21 @@
       <li><strong>Errore di caricamento della mappa.</strong> Dipende dalla chiave Google Maps della piattaforma: segnalalo all'amministratore.</li>
       <li><strong>Voglio tornare all'inquadratura iniziale.</strong> Menu del pannello → <span class="rh-ui">Reimposta vista</span>.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-MPS">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-MPS">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

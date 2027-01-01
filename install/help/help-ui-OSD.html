@@ -10,6 +10,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Immagini, il pannello" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-…
+  Copre: app/model_OSD.mjs, app/OSD_sub_modules/*, app/PJS_sub_modules/* (strumenti di disegno)
+  Aggiornata: 2027-01-01 (verificata: strumenti di disegno e filtri)
 -->
 <style>
   .rh-help {
@@ -149,7 +151,7 @@
         <caption class="visually-hidden">Menu degli strumenti di disegno</caption>
         <thead><tr><th scope="col">Menu</th><th scope="col">Strumenti</th></tr></thead>
         <tbody>
-          <tr><td><span class="rh-ui"><i class="bi bi-slash-lg" aria-hidden="true"></i> Linee</span></td><td>Punto, linea, polilinea, curva</td></tr>
+          <tr><td><span class="rh-ui"><i class="bi bi-slash-lg" aria-hidden="true"></i> Linee</span></td><td>Punto, linea, polilinea, curva, spline, mano libera</td></tr>
           <tr><td><span class="rh-ui"><i class="bi bi-pentagon" aria-hidden="true"></i> Poligoni</span></td><td>Rettangolo (anche da lato e altezza), poligono (anche da un lato), poligono stellato</td></tr>
           <tr><td><span class="rh-ui"><i class="bi bi-circle" aria-hidden="true"></i> Cerchi, archi ed ellissi</span></td><td>Cerchio (centro, 2 o 3 punti), arco (centro o 3 punti), ellisse (anche dagli assi)</td></tr>
           <tr><td><span class="rh-ui"><i class="bi bi-pin-map" aria-hidden="true"></i> Annotazioni</span></td><td>Testo, immagine, marker; <span class="rh-ui">Stili testo…</span> per i caratteri</td></tr>
@@ -163,7 +165,7 @@
       <li><kbd>Alt</kbd>: disattiva per un momento lo snap (l'aggancio a punti e linee esistenti).</li>
       <li>Nella polilinea <kbd>C</kbd> chiude la figura.</li>
     </ul>
-    <p class="rh-where">Le voci con «(non disponibile)» sono previste ma non ancora attive.</p>
+    <p class="rh-where">Le voci con «(non disponibile)» sono previste ma non ancora attive: taglia, estendi, raccorda, specchia, unisci, dividi, quota, raggio.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-edit" aria-labelledby="rh-sec-edit-t">

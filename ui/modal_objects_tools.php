@@ -15,6 +15,7 @@ require_once __DIR__ . '/../api/db.php';
 require_once __DIR__ . '/../api/log_tool.php';
 require_once __DIR__ . '/../api/app_catalog.php';
 require_once __DIR__ . '/../api/edit_rights.php';
+require_once __DIR__ . '/../api/order_tools.php';
 
 function respond(array $arr): void {
   echo json_encode($arr, JSON_UNESCAPED_UNICODE);
@@ -148,18 +149,20 @@ try {
       ];
     }
 
-    $sql = "SELECT obj_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_app, obj_show, obj_share
+    // Stesso ordine dell'albero (api/order_tools.php): la tabella si riordina trascinando
+    $sql = "SELECT obj_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_order, obj_app, obj_show, obj_share
             FROM objects
-            WHERE wp_id = :wp_id
-            ORDER BY obj_id ASC";
+            WHERE wp_id = :wp_id";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([':wp_id' => $wp_id]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    ra_sort_objects($rows);
     $authorsBy = ra_authors_by_item($pdo, 'object', $wp_id);   // colonna "Autori" (passo 7)
 
     foreach ($rows as &$r) {
       $r['obj_id'] = (int)$r['obj_id'];
+      $r['obj_order'] = (int)$r['obj_order'];
       $r['obj_show'] = norm_show($r['obj_show'] ?? 1);
       $r['obj_share'] = norm_share($r['obj_share'] ?? 1);
       $r['obj_app'] = norm_app($r['obj_app'] ?? '');
@@ -182,8 +185,11 @@ try {
     $inserts = $req['inserts'] ?? [];
     $updates = $req['updates'] ?? [];
     $deletes = $req['deletes'] ?? [];
+    // order: [{obj_id, obj_order}] — posto nel gruppo Tipo A/B (trascinamento). Lo cambia
+    // chi crea oggetti nel WP (l'ordine è della lista) o chi può modificare l'oggetto.
+    $order   = $req['order'] ?? [];
 
-    if (!is_array($inserts) || !is_array($updates) || !is_array($deletes)) {
+    if (!is_array($inserts) || !is_array($updates) || !is_array($deletes) || !is_array($order)) {
       fail(t('modal.objects.err.invalid_batch'));
     }
 
@@ -266,6 +272,17 @@ try {
           ':wp_id'           => $wp_id,
         ]);
         $logEntries[] = ['object:edit', 'object', $obj_id, $obj_name];
+      }
+    }
+
+    if (count($order) > 0) {
+      $stmtOrd = $pdo->prepare("UPDATE objects SET obj_order = :o WHERE obj_id = :obj_id AND wp_id = :wp_id");
+      foreach ($order as $i => $d) {
+        $obj_id = (int)($d['obj_id'] ?? 0);
+        $o = (int)($d['obj_order'] ?? 0);
+        if ($obj_id <= 0 || $o < 0) fail(t('modal.objects.err.invalid_id') . " (order #$i)");
+        if (!$CAN_CREATE && !$canEditObj($obj_id)) fail(t('errors.item_not_editable', ['id' => $obj_id]), 403);
+        $stmtOrd->execute([':o' => $o, ':obj_id' => $obj_id, ':wp_id' => $wp_id]);
       }
     }
 

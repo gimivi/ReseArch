@@ -5,6 +5,8 @@
   Fonti: template "Stanza con pannelli espositivi" di mod_spec_templates, _doc/module-hys-hyspace.md (sistema a 7 stanze,
   menu destro, evento hys:room:enter, flow dell'oggetto). Modulo non ancora collaudato a fondo nel browser.
   Nessuno script. Agganci: #rh-help, #rh-sec-how, #rh-sec-move, #rh-tpl-room, #rh-sec-more, #rh-sec-tips
+  Copre: app/model_HYS.mjs, app/HYS_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: nel codice cambiati solo i rimandi ai documenti nei commenti)
 -->
 <style>
   .rh-help {
@@ -91,6 +93,7 @@
       <li><a href="#rh-tpl-room"><i class="bi bi-braces" aria-hidden="true"></i>Il template della stanza</a></li>
       <li><a href="#rh-sec-more"><i class="bi bi-window-split" aria-hidden="true"></i>Pannelli collegati</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -182,5 +185,21 @@
       <li><strong>Immagini fuori dalle pareti o storte.</strong> Le zone di <code>expo</code> non corrispondono alla geometria della stanza.</li>
       <li><strong>Ogni volta si riparte dall'ingresso.</strong> È normale: la posizione non viene salvata.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-HYS">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-HYS">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

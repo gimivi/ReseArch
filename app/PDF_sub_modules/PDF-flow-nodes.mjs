@@ -31,7 +31,7 @@ export function registerPDFFlowNodes() {
     // Helper comune ai nodi Events/*: onStart auto-pulente (rimuove una
     // sottoscrizione precedente prima di ricrearla — onStart può essere
     // richiamato più volte quando il contesto del grafo cambia, vedi
-    // model_FLE.mjs::_reinitGraphNodes / module-fle-architettura.md §4.2).
+    // model_FLE.mjs::_reinitGraphNodes / module-fle-architettura.md §4).
     function _wireLocalEvent(node, eventName, mapDetail) {
         node._cleanup?.();
         node._cleanup = null;
@@ -81,6 +81,47 @@ export function registerPDFFlowNodes() {
         this.triggerSlot(0);
     };
     LG.registerNodeType('PDF/Events/OnPageChange', PDFEventsOnPageChange);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PDF/Events/OnDocumentOpened (2026-12-26)
+    // ─────────────────────────────────────────────────────────────────────────
+    function PDFEventsOnDocumentOpened() {
+        this.addOutput('trigger', LG.EVENT);
+        this.addOutput('mod_id',  'number');
+        this.addOutput('name',    'string');
+        this.addOutput('pages',   'number');
+        this._pending = null;
+        this._cleanup = null;
+        this.color   = EVCOLOR;
+        this.bgcolor = EVBGCOLOR;
+        this.size    = [230, 110];
+    }
+    PDFEventsOnDocumentOpened.title = 'Events On Document Opened';
+    PDFEventsOnDocumentOpened.desc  = 'Fires when the panel opens a document of the object (first opening and every change of document); if a document is already open when the flow starts, fires for it at once';
+    PDFEventsOnDocumentOpened.portHelp = {
+        outputs: {
+            trigger: 'event — emitted when a document has been opened',
+            mod_id:  'number — model (models.mod_id) of the opened document',
+            name:    'string — name of the document as shown in the panel',
+            pages:   'number — total pages of the document',
+        },
+    };
+    PDFEventsOnDocumentOpened.prototype.onStart = function () {
+        _wireLocalEvent(this, 'documentOpened');
+        const cur = this.graph?._appContext?.openedDocument;
+        if (cur) { this._pending = cur; try { this.graph.runStep(1); } catch {} }
+    };
+    PDFEventsOnDocumentOpened.prototype.onStop  = function () { this._cleanup?.(); this._cleanup = null; };
+    PDFEventsOnDocumentOpened.prototype.onExecute = function () {
+        if (this._pending == null) return;
+        const p = this._pending; this._pending = null;
+        this.setOutputData(1, p.mod_id);
+        this.setOutputData(2, p.name);
+        this.setOutputData(3, p.pages);
+        this.triggerSlot(0);
+    };
+    LG.registerNodeType('PDF/Events/OnDocumentOpened', PDFEventsOnDocumentOpened);
 
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -522,29 +563,40 @@ export function registerPDFFlowNodes() {
     function PDFDocumentOpen() {
         this.addInput('trigger', LG.ACTION);
         this.addInput('index',   'number');   // 0-based, indice in models[]
+        this.addInput('mod_id',  'number');   // (2026-12-31) in fondo: i flow salvati non si spostano
         this.addOutput('done',   LG.EVENT);
         this.color = COLOR; this.bgcolor = BGCOLOR;
-        this.size  = [190, 60];
+        this.size  = [190, 80];
     }
+    PDFDocumentOpen.error_output = true;
     PDFDocumentOpen.title = 'Document Open';
-    PDFDocumentOpen.desc  = 'Changes the active document of the panel (0-based index among the linked models) — asynchronous';
+    PDFDocumentOpen.desc  = 'Changes the active document of the panel: by position among the linked models, or by mod_id — also a PDF model not linked to the object, if you can see it or link it to this work package (e.g. a source chosen with ReseArch/Model/Find, or the source of a proposal of a reading) — asynchronous';
     PDFDocumentOpen.portHelp = {
         inputs: {
             trigger: 'action — starts the document change',
-            index:   'number — 0-based index in the array of PDF models linked to the object (NOT a mod_id)',
+            index:   'number — 0-based index in the array of PDF models linked to the object (NOT a mod_id); used when mod_id is not connected or empty',
+            mod_id:  'number — the PDF model to open: if it is not linked to the object it is added to the documents of the panel. Its annotations are shown; for a PDF of another work package they are read-only',
         },
-        outputs: { done: 'event — emitted ONLY after the asynchronous loading of the document has completed' },
+        outputs: {
+            done:  'event — emitted ONLY after the asynchronous loading of the document has completed',
+            error: 'event — mod_id unknown, not a PDF, or not readable by you. Port hidden by default: right click → Show error',
+        },
     };
     PDFDocumentOpen.prototype.onAction = function () {
         const ctx   = this.graph?._appContext;
+        const modId = Number(this.getInputData(2));
         const index = this.getInputData(1);
-        if (index == null || !ctx?.openDocument) return;
+        this.clearError?.();
         const self = this;
+        let job;
+        if (modId > 0 && ctx?.openModel) job = ctx.openModel(modId);
+        else if (index != null && ctx?.openDocument) job = ctx.openDocument(index);
+        else return;
         // triggerSlot propaga subito ai link collegati appena richiamato — vedi
         // la stessa nota in DBJDataRefresh (DBJ-flow-nodes.mjs).
-        Promise.resolve(ctx.openDocument(index))
+        Promise.resolve(job)
             .then(() => { try { self.triggerSlot(0); } catch {} })
-            .catch(err => console.warn('[PDF-flow-nodes] openDocument:', err));
+            .catch(err => { console.warn('[PDF-flow-nodes] openDocument:', err); self.triggerError?.(err); });
     };
     LG.registerNodeType('PDF/Document/Open', PDFDocumentOpen);
 

@@ -25,6 +25,20 @@ import { t, te } from "../app/shared/i18n.mjs";
   const deletedObjIds   = new Set(); // obj_id numerici eliminati (server-side)
   const invalidObjIds   = new Set(); // obj_id/tempId non validi
   const dirtyKeys       = new Set(); // obj_id (number) o tempId (string)
+  const orderDirty      = new Set(); // obj_id (number) con obj_order cambiato
+
+  // Ordine (2026-12-25, api/order_tools.php): la tabella arriva nell'ordine dell'albero
+  // (Tipo A, Tipo B, obj_order, nome naturale). Si trascina una riga per la maniglia,
+  // solo DENTRO il suo gruppo Tipo A/B: il gruppo si rinumera 1..n. obj_order = 0 vuol
+  // dire «nessun ordine» (dopo gli ordinati, per nome). Niente ordinamento per colonna:
+  // l'ordine della tabella È l'ordine salvato.
+  const groupKey = (d) => `${String(d.obj_type_A ?? "").trim()}\u0001${String(d.obj_type_B ?? "").trim()}`;
+  let moveFrom = null; // { prev, next } della riga che si sta trascinando
+  let movingByCode = false; // row.move() dal codice: non è un trascinamento
+  function moveByCode(row, target, below) {
+    movingByCode = true;
+    try { row.move(target, below); } finally { movingByCode = false; }
+  }
 
   let hasDirty = false;
 
@@ -179,6 +193,7 @@ import { t, te } from "../app/shared/i18n.mjs";
     deletedObjIds.clear();
     invalidObjIds.clear();
     dirtyKeys.clear();
+    orderDirty.clear();
     hasDirty = false;
     refreshFooterButtons();
   }
@@ -225,6 +240,10 @@ import { t, te } from "../app/shared/i18n.mjs";
     };
 
     return [
+      {
+        rowHandle: true, formatter: "handle", headerSort: false, frozen: true, width: 30, minWidth: 30,
+        headerTooltip: t("modal.objects.col.order_tooltip"),
+      },
       actionsCol,
       { title: t("common.id"), field: "obj_id", width: 80, hozAlign: "right", editor: false },
       { title: t("modal.objects.col.name_required"), field: "obj_name", editor: "input", editable: cellEditable },
@@ -310,8 +329,9 @@ import { t, te } from "../app/shared/i18n.mjs";
         table = new Tabulator(elTable, {
           layout: "fitColumns",
           height: "60vh",
-          selectable: false,
           index: "obj_id",
+          movableRows: true,
+          columnDefaults: { headerSort: false },
           columns: buildColumns(),
           data: data,
 
@@ -333,7 +353,18 @@ import { t, te } from "../app/shared/i18n.mjs";
           validateRow(rowData);
           markUpdated(getRowKey(rowData));
           row.reformat();
+
+          // Cambio di gruppo: l'oggetto va in fondo al nuovo gruppo, senza ordine
+          const f = cell.getField();
+          if ((f === "obj_type_A" || f === "obj_type_B") && cell.getValue() !== cell.getOldValue()) {
+            moveToGroupEnd(row);
+          }
         });
+
+        table.on("rowMoving", (row) => {
+          moveFrom = { prev: row.getPrevRow(), next: row.getNextRow() };
+        });
+        table.on("rowMoved", (row) => onRowMoved(row));
 
         table.on("dataChanged", () => {
           table.getRows().forEach(r => r.reformat());
@@ -353,6 +384,75 @@ import { t, te } from "../app/shared/i18n.mjs";
     }
   }
 
+  // ── Ordine ────────────────────────────────────────────────────────────────
+
+  /** Righe salvate (non nuove) del gruppo di d, nell'ordine della tabella. */
+  function groupRows(d) {
+    const k = groupKey(d);
+    return table.getRows().filter(r => !rowIsTemp(r.getData()) && groupKey(r.getData()) === k);
+  }
+
+  /** Ogni gruppo ha le sue righe salvate tutte di seguito (le righe nuove non contano)?
+   *  Va guardato ogni gruppo: l'unica riga di un gruppo, messa in mezzo a un altro, spezza
+   *  quell'altro. */
+  function groupsContiguous() {
+    const keys = table.getRows().map(r => r.getData()).filter(x => !rowIsTemp(x)).map(groupKey);
+    const seen = new Set();
+    for (let i = 0; i < keys.length; i++) {
+      if (i > 0 && keys[i] === keys[i - 1]) continue;
+      if (seen.has(keys[i])) return false;
+      seen.add(keys[i]);
+    }
+    return true;
+  }
+
+  /** Rinumera 1..n il gruppo di d, nell'ordine della tabella. */
+  function renumberGroup(d) {
+    groupRows(d).forEach((r, i) => {
+      const x = r.getData();
+      if (x.obj_order === i + 1) return;
+      r.update({ obj_order: i + 1 });
+      orderDirty.add(Number(x.obj_id));
+    });
+    setDirty(true);
+  }
+
+  function undoMove(row) {
+    const from = moveFrom;
+    moveFrom = null;
+    if (from?.prev) moveByCode(row, from.prev, true);
+    else if (from?.next) moveByCode(row, from.next, false);
+  }
+
+  function onRowMoved(row) {
+    if (movingByCode) return;
+    const d = row.getData();
+    if (rowIsTemp(d)) { moveFrom = null; return; }   // le righe nuove non hanno ancora un posto
+    if (!groupsContiguous()) {
+      undoMove(row);
+      setStatus(t("modal.objects.status.move_within_group.@"));
+      return;
+    }
+    moveFrom = null;
+    renumberGroup(d);
+    setStatus(t("modal.objects.status.order_changed"));
+  }
+
+  /** Dopo un cambio di Tipo A/B: in fondo al nuovo gruppo, obj_order 0 (senza ordine). */
+  function moveToGroupEnd(row) {
+    const d = row.getData();
+    if (rowIsTemp(d)) return;
+    // gruppo già presente: dopo la sua ultima riga; gruppo nuovo: in fondo alla tabella
+    // (così non resta in mezzo a un altro gruppo; al prossimo caricamento va al suo posto)
+    const others = groupRows(d).filter(r => r !== row);
+    const all = table.getRows().filter(r => r !== row);
+    const target = others.length ? others[others.length - 1] : all[all.length - 1];
+    if (target) moveByCode(row, target, true);
+    if (d.obj_order !== 0) row.update({ obj_order: 0 });
+    orderDirty.add(Number(d.obj_id));
+    setDirty(true);
+  }
+
   function insertNewRowAtTop() {
     if (!table || !canCreate) return;
 
@@ -363,6 +463,7 @@ import { t, te } from "../app/shared/i18n.mjs";
       obj_description: "",
       obj_type_A: "",
       obj_type_B: "",
+      obj_order: 0,
       obj_app: "",
       obj_show: 1,
       obj_share: 1,
@@ -386,6 +487,7 @@ import { t, te } from "../app/shared/i18n.mjs";
       obj_description: src.obj_description || "",
       obj_type_A: src.obj_type_A || "",
       obj_type_B: src.obj_type_B || "",
+      obj_order: 0,
       obj_app: src.obj_app || "",
       obj_show: src.obj_show,
       obj_share: src.obj_share,
@@ -445,8 +547,11 @@ import { t, te } from "../app/shared/i18n.mjs";
     }
 
     const deletes = Array.from(deletedObjIds.values());
+    const order = rows
+      .filter(r => !rowIsTemp(r) && orderDirty.has(Number(r.obj_id)))
+      .map(r => ({ obj_id: Number(r.obj_id), obj_order: Number(r.obj_order) || 0 }));
 
-    if (inserts.length === 0 && updates.length === 0 && deletes.length === 0) {
+    if (inserts.length === 0 && updates.length === 0 && deletes.length === 0 && order.length === 0) {
       setStatus(t("modal.objects.status.no_changes"));
       resetTracking();
       return;
@@ -463,6 +568,7 @@ import { t, te } from "../app/shared/i18n.mjs";
         inserts,
         updates,
         deletes,
+        order,
       });
 
       await reload();

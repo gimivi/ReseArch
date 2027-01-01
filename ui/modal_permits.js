@@ -41,21 +41,25 @@ import { t, te } from "../app/shared/i18n.mjs";
 
   // -------- Mapping ruoli --------
   // Research: Blank / W / I / C — gli utenti U della piattaforma solo C (_doc/arch-permessi.md §11.2)
+  // P solo in lettura: il PI si cambia da Gestione ricerche («Cambia PI», amministratore)
   const RES_ROLE_LABEL = {
     "": "",
+    "P": t("role.P.@"),
     "W": t("role.W.@"),
     "I": t("role.I.@"),
     "C": t("role.C.@"),
   };
 
   // Workpackage: Blank / I / C — chi è C sulla ricerca solo C
+  // W solo in lettura: il WP Leader si cambia da Gestione work package («Cambia WP Leader»)
   const WP_ROLE_LABEL = {
     "": "",
+    "W": t("role.W.@"),
     "I": t("role.I.@"),
     "C": t("role.C.@"),
   };
 
-  const PLATFORM_ROLE_LABEL = { "I": t("role.I.@"), "U": t("role.U.@") };
+  const PLATFORM_ROLE_LABEL = { "P": t("role.P.@"), "I": t("role.I.@"), "U": t("role.U.@") };
 
   // Ruoli ammessi per una riga
   function allowedResRoles(row) { return row.user_type === "U" ? ["", "C"] : ["", "W", "I", "C"]; }
@@ -258,6 +262,7 @@ import { t, te } from "../app/shared/i18n.mjs";
 
             formatter: (cell) => RES_ROLE_LABEL[cell.getValue() || ""] || "",
 
+            editable: (cell) => cell.getRow().getData().orig_perm !== "P",
             editor: "list",
             editorParams: (cell) => ({
               values: pickLabels(RES_ROLE_LABEL, allowedResRoles(cell.getRow().getData())),
@@ -411,6 +416,7 @@ import { t, te } from "../app/shared/i18n.mjs";
 
             formatter: (cell) => WP_ROLE_LABEL[cell.getValue() || ""] || "",
 
+            editable: (cell) => cell.getRow().getData().orig_perm !== "W",
             editor: "list",
             editorParams: (cell) => ({
               values: pickLabels(WP_ROLE_LABEL, allowedWpRoles(cell.getRow().getData())),

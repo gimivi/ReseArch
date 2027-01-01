@@ -47,15 +47,17 @@ py lettore.py carandini --paralleli auto    più domande insieme (solo con il se
 
 ## Glossario
 
-In `fonti.json`, `"glossario"` è il link del Google Sheet di lavoro (condiviso con «chiunque abbia il link»; basta
-incollare l'indirizzo della pagina del foglio) oppure un file CSV con le stesse colonne. Colonne lette: `id`, `voce`,
-`varianti` (separate da `;`, lingua fra parentesi se non italiano: `châssis (fre)`), `definizione_breve`, `classe`,
-`usa` (`no` esclude la voce). Le altre colonne del foglio sono ignorate. A ogni avvio il foglio viene scaricato e
-copiato in `lavoro\glossario.csv`; senza rete si usa l'ultima copia.
+Il glossario è in MySQL (tabelle `gl_*`, `_doc\Scaenae\sql\06_glossario_schema.sql` nel repository ReseArch); il
+foglio Google è ritirato (2026-12-29). In `fonti.json`, `"glossario"` è un file CSV con le colonne della vista
+`gl_v_foglio`, preparato da `_doc\Scaenae\tools\glossario_lettura.py` (es. `"glossario": "glossario_scaenae.csv"`):
+esportare `SELECT * FROM gl_v_foglio` da phpMyAdmin in CSV e passarlo allo script, che toglie le forme che sono
+anche parole comuni (`forme_omografe.txt`). Resta possibile anche il link di un Google Sheet con le stesse colonne
+(scaricato a ogni avvio e copiato in `lavoro\glossario.csv`).
 
-Il glossario definitivo è in MySQL (tabelle `gl_*`, `_doc\Scaenae\sql\06_glossario_schema.sql` nel repository
-ReseArch): il foglio si riempie dalla vista `gl_v_foglio`. `glossario_iniziale.csv` è il `Glossario OP.xlsx`
-convertito, con gli stessi id dell'SQL iniziale.
+Colonne lette: `id`, `voce`, `varianti` (separate da `;`, lingua fra parentesi se non italiano: `châssis (fre)`),
+`definizione_breve`, `classe`, `usa`. Le voci con `usa` = `no` non vanno al modello, ma servono a riconoscere i
+termini già noti nella scheda «Termini nuovi» (versione 2026-12-29). `glossario_iniziale.csv` è il
+`Glossario OP.xlsx` convertito, con gli stessi id dell'SQL iniziale.
 
 ## Caricamento in ReseArch
 

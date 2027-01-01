@@ -1,0 +1,220 @@
+<meta charset="utf-8">
+<!--
+  Guida SINTETICA dei nodi Flow: eventi, logica, cicli: famiglie e una riga per nodo, per dare una prima idea.
+  Porte, formati e proprietà NON vanno qui: stanno nell'editor dei flow (pannello "Help nodo selezionato",
+  desc e portHelp dei nodi). Pulsanti data-help: flow-help-caller.clipboard.json.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Flow: eventi, logica, cicli" }
+  Copre: app/FLE_sub_modules/FLE-nodes.mjs, FLE-start-nodes.mjs, FLE-error-nodes.mjs, lib/litegraph (nodi nativi)
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-start, #rh-sec-route, #rh-sec-order, #rh-sec-loops, #rh-sec-wire, #rh-sec-errors, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-lightning" aria-hidden="true"></i> Flow: eventi, logica, cicli</h2>
+  <p class="rh-lead">
+    I nodi che decidono <strong>quando</strong> e <strong>in che ordine</strong> succedono le cose in un flow: eventi di avvio e a tempo, scelte, cicli, collegamenti senza filo, raggruppamenti. Servono in tutti i flow, qualunque sia l'App.
+    Ingressi, uscite e formato dei dati sono nell'editor dei flow: seleziona il nodo e premi
+    <span class="rh-ui"><i class="bi bi-question-circle" aria-hidden="true"></i> Help nodo selezionato</span> nella barra dell'editor.
+  </p>
+  <p class="rh-where">Nel menu dell'editor: <span class="rh-ui">Flow</span>, <span class="rh-ui">Time</span>, <span class="rh-ui">Cluster</span>, <span class="rh-ui">Script</span>. Funzionano in ogni contesto: flow di un oggetto, flow di una dashboard, editor. I nodi segnati «°» nel titolo sono quelli originali di LiteGraph.</p>
+  <div class="rh-note">Un ingresso accetta <strong>un solo filo</strong>: se due eventi devono far partire lo stesso nodo, passa da <code>Flow/Events/Sequence</code>, da un ingresso <code>start</code> del nodo o da un Wireless.</div>
+
+  <nav aria-label="Famiglie di nodi">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-start"><i class="bi bi-play-circle" aria-hidden="true"></i>Avvio e tempo</a></li>
+      <li><a href="#rh-sec-route"><i class="bi bi-signpost-split" aria-hidden="true"></i>Scegliere e filtrare</a></li>
+      <li><a href="#rh-sec-order"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Ordine e ripetizione</a></li>
+      <li><a href="#rh-sec-loops"><i class="bi bi-infinity" aria-hidden="true"></i>Cicli</a></li>
+      <li><a href="#rh-sec-wire"><i class="bi bi-broadcast" aria-hidden="true"></i>Senza fili e raggruppamenti</a></li>
+      <li><a href="#rh-sec-errors"><i class="bi bi-bug" aria-hidden="true"></i>Errori e codice</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-start" aria-labelledby="rh-sec-start-t">
+    <h3 id="rh-sec-start-t"><i class="bi bi-play-circle" aria-hidden="true"></i>Avvio e tempo</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Avvio e tempo</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Events/OnStart</code></td><td>Un evento, una volta, quando il flow parte (pannello pronto, dashboard avviata, editor avviato).</td></tr>
+          <tr><td><code>Flow/Events/Every</code></td><td>Un evento ogni N secondi mentre il flow gira, con un orologio proprio: funziona anche nei pannelli. Si ferma con <code>stop</code> o alla chiusura del pannello.</td></tr>
+          <tr><td><code>Time/Timer</code></td><td>Un evento ogni N millisecondi, ma <strong>solo nel Flow Editor e nei pannelli 3D TJS</strong> (che eseguono il grafo a ogni fotogramma): negli altri pannelli non scatta (usa <code>Flow/Events/Every</code>).</td></tr>
+          <tr><td><code>Time/Delay</code></td><td>Ritarda un evento di N millisecondi.</td></tr>
+          <tr><td><code>Time/Time</code></td><td>Il tempo trascorso dall'avvio del grafo.</td></tr>
+          <tr><td><code>ReseArch/Tools/Debounce</code></td><td>Ritarda e scarta gli eventi intermedi: passa solo l'ultimo di una raffica (guida ReseArch).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-route" aria-labelledby="rh-sec-route-t">
+    <h3 id="rh-sec-route-t"><i class="bi bi-signpost-split" aria-hidden="true"></i>Scegliere e filtrare</h3>
+    <p>Fanno proseguire un evento su una strada o un'altra.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Scegliere e filtrare</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Logic/IF</code> · <code>Flow/Events/Branch</code></td><td>Manda l'evento su <em>vero</em> o <em>falso</em> secondo una condizione.</td></tr>
+          <tr><td><code>Flow/Switch</code></td><td>Manda l'evento all'uscita con il nome uguale al valore (per esempio il tipo di un collegamento: pdf, wikipedia…), altrimenti su <em>other</em>.</td></tr>
+          <tr><td><code>Flow/Events/Filter</code></td><td>Lascia passare l'evento solo se il suo parametro rispetta i filtri.</td></tr>
+          <tr><td><code>Flow/Trigger Gate</code></td><td>Fa passare o blocca un evento, con un'uscita per quelli bloccati.</td></tr>
+          <tr><td><code>Flow/Events/Semaphore</code></td><td>Cancello verde/rosso: l'evento passa solo a semaforo verde.</td></tr>
+          <tr><td><code>Flow/Events/Once</code></td><td>Lascia passare solo il primo evento, fino a un <em>reset</em>.</td></tr>
+          <tr><td><code>Flow/Events/Trigger</code></td><td>Trasforma un valore che diventa vero in un evento.</td></tr>
+          <tr><td><code>Flow/Logic/Branch</code> · <code>Flow/Logic/Gate</code> · <code>Flow/Logic/Selector</code></td><td>Scelgono fra <strong>valori</strong> (non eventi): uno di due, A o B, uno di N per indice.</td></tr>
+          <tr><td><code>Flow/Logic/Sequence</code></td><td>Un elemento di un elenco di testi per indice.</td></tr>
+          <tr><td><code>Flow/Logic/Bypass</code> · <code>Maths/Util/Cast</code></td><td>Passano il valore così com'è, per collegare porte di tipo diverso.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-order" aria-labelledby="rh-sec-order-t">
+    <h3 id="rh-sec-order-t"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Ordine e ripetizione</h3>
+    <p>Un ingresso accetta un solo filo: per far partire più cose da un evento, o un evento da più punti, si usano questi nodi.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Ordine e ripetizione</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Events/Sequence</code></td><td>Ripete un evento su tutte le sue uscite, in ordine.</td></tr>
+          <tr><td><code>Flow/Events/Stepper</code></td><td>A ogni evento passa all'uscita successiva.</td></tr>
+          <tr><td><code>Flow/Events/WaitAll</code></td><td>Aspetta che siano arrivati tutti gli eventi in ingresso, poi ne emette uno.</td></tr>
+          <tr><td><code>Flow/Events/Counter</code></td><td>Conta gli eventi (aumenta, diminuisce, azzera).</td></tr>
+          <tr><td><code>Flow/Trigger Pass</code></td><td>Ripete un evento così com'è.</td></tr>
+          <tr><td><code>Flow/Retry</code></td><td>Permette un numero limitato di nuovi tentativi dopo un errore: <em>retry</em> finché resta un tentativo, poi <em>exhausted</em>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-loops" aria-labelledby="rh-sec-loops-t">
+    <h3 id="rh-sec-loops-t"><i class="bi bi-infinity" aria-hidden="true"></i>Cicli</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Cicli</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Loop/For Each</code></td><td>Per ogni elemento di un elenco dà elemento e posizione ed emette <em>loop</em>; alla fine <em>done</em>.</td></tr>
+          <tr><td><code>Flow/Loop/Repeat</code></td><td>Ciclo da un numero a un altro con un passo.</td></tr>
+          <tr><td><code>Flow/Loop/While</code></td><td>Ripete finché una condizione è vera.</td></tr>
+          <tr><td><code>Flow/Loop/Collect</code></td><td>Raccoglie in un elenco i valori calcolati a ogni giro del ciclo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-wire" aria-labelledby="rh-sec-wire-t">
+    <h3 id="rh-sec-wire-t"><i class="bi bi-broadcast" aria-hidden="true"></i>Senza fili e raggruppamenti</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Senza fili e raggruppamenti</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Wireless Out</code> · <code>Flow/Wireless In</code></td><td>Mandano evento e valore da un punto all'altro del grafo, con lo stesso canale, senza filo visibile (solo nello stesso grafo).</td></tr>
+          <tr><td><code>Flow/Hub</code></td><td>Sposta il punto da cui partono più fili dalla stessa uscita, per ordinare il disegno.</td></tr>
+          <tr><td><code>Cluster/Subgraph</code></td><td>Racchiude un pezzo di flow in un solo nodo riutilizzabile; doppio clic per aprirlo.</td></tr>
+          <tr><td><code>Cluster/Input</code> · <code>Cluster/Output</code></td><td>Ingressi e uscite di un Subgraph, visti da fuori.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-errors" aria-labelledby="rh-sec-errors-t">
+    <h3 id="rh-sec-errors-t"><i class="bi bi-bug" aria-hidden="true"></i>Errori e codice</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Errori e codice</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Flow/Error Info</code></td><td>Riceve l'evento <em>error</em> di un nodo (tasto destro sul nodo → Show error) e dà messaggio e origine.</td></tr>
+          <tr><td><code>Script/Flexi</code></td><td>Codice JavaScript con ingressi e uscite a scelta. Contiene codice: il flow va validato prima di girare per tutti.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-ReseArch" data-help="help-nodes-ReseArch">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Nodi ReseArch
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-Params" data-help="help-nodes-Params">
+        <i class="bi bi-sliders" aria-hidden="true"></i> Dati, calcoli e strumenti
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-fle-collegamenti" data-help="help-fle-collegamenti">
+        <i class="bi bi-bezier2" aria-hidden="true"></i> Collegare i nodi
+      </button>
+    </div>
+  </section>
+</div>

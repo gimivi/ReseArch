@@ -274,7 +274,7 @@ export function createComfyClient(baseUrl) {
 
 
 // ═════════════════════════════════════════════════════════════════════════════
-// Client «ReseArch AI server» per ComfyUI (2026-12-13, _doc/arch-server-ai-spark.md §15)
+// Client «ReseArch AI server» per ComfyUI (2026-12-13, _doc/arch-server-ai-spark.md §5)
 // ═════════════════════════════════════════════════════════════════════════════
 // Context/Service type comfyui, mode proxy. Flussi del catalogo della piattaforma (api/ai_flows.php),
 // eseguiti dalle macchine con ComfyUI attraverso la coda (api/ai_jobs.php, kind 'comfy'): il browser

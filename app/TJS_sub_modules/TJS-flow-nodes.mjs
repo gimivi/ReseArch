@@ -1625,12 +1625,16 @@ export function registerTJSFlowNodes() {
         if (!cam || box.isEmpty()) return;
         const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
         const maxSize = Math.max(size.x, size.y, size.z) || 1;
+        // sfera che contiene il modello, nel campo più stretto: anche in un pannello stretto entra tutta
+        // (come fitCameraFallback di model_TJS.mjs, 2026-12-14; qui dal 2026-12-21)
+        const radius = (size.length() / 2) || 0.5;
         const from = controls?.target ?? center;
         const dir = new THREE.Vector3().subVectors(cam.position, from);
         if (dir.lengthSq() < 1e-12) dir.set(1, 0.6, 1);
         dir.normalize();
         if (cam.isPerspectiveCamera) {
-            const dist = (maxSize / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2))) * 1.25;
+            const vFov = THREE.MathUtils.degToRad(cam.fov), hFov = 2 * Math.atan(Math.tan(vFov / 2) * (cam.aspect || 1));
+            const dist = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.15;
             cam.position.copy(center).addScaledVector(dir, dist);
             cam.near = dist / 100;
             cam.far  = dist * 100;
@@ -6479,7 +6483,7 @@ function _closestToLines(Ps, Rs) {
  *  - {position:{x,y,z}, ...}      → formato pick-manager (TJS/Pick/GetAll)
  *  - [x,y,z]                     → array numerico
  */
-// ─── Formato dei punti (2026-10-19, _doc/module-tjs-threejs.md §7.0) ────────────
+// ─── Formato dei punti (2026-10-19, _doc/module-tjs-threejs.md §6) ────────────
 // Un punto è {x, y, z}. Ogni nodo TJS che riceve punti li legge con _readPoint3 / _readPoints3,
 // che accettano: {x,y,z} (anche THREE.Vector3), [x,y,z] e vec3 (array tipizzati), il testo
 // "x, y, z", le schede dei punti collimati (TJS/Pick/GetAll: {label, position:{x,y,z}, …}) e gli

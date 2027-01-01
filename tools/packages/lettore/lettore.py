@@ -276,7 +276,7 @@ table{{border-collapse:collapse}}th,td{{border:1px solid #ccc;padding:.25rem .6r
 AV = None
 REGISTRO = None
 
-VERSIONE_PROGRAMMA = "2026-12-12c (coda del server AI di ReseArch, --paralleli, tempi per macchina)"
+VERSIONE_PROGRAMMA = "2026-12-31 (profilo in memoria: istruzioni/ oppure il file SQLite di lettura, procedura.py)"
 PARALLELI = "1"                   # da --paralleli: "1", "N" o "auto"
 FERMA = threading.Event()         # Ctrl+C: le domande in corso si annullano
 LOCALE = threading.local()        # chiave della domanda del thread corrente (riga di stato)
@@ -287,6 +287,51 @@ def registra(testo):
     if REGISTRO:
         with open(REGISTRO, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + testo + "\n")
+
+
+# ─── profilo (istruzioni della lettura) ───────────────────────────────────────
+# (2026-12-31) Le istruzioni stanno in un dizionario: di serie si leggono da istruzioni/ e schema/ come prima
+# (SCAENAE, nulla cambia); la procedura certificata (procedura.py) lo riempie dal file SQLite di lettura
+# (_doc/arch-lettore-procedura.md §3) con imposta_profilo().
+#   comuni, trascrizione, verifica   testi
+#   letture   {codice: {domanda, classi, relazioni, attiva, …}}     (come istruzioni/letture.json)
+#   cr        {"classi": {codice: definizione}, "relazioni": {codice: definizione}}
+#   speciali  [{code, hint, use}]   classi del lettore (DA_CLASSIFICARE, VALORE, NESSUNO)
+#   schemi    {codice: schema JSON della risposta}; schema_verifica
+#   campi_verifica  [(campo, etichetta)] riportati nell'affermazione da verificare
+#   impronta_extra  testo in più per l'impronta (vuoto per SCAENAE: le versioni di oggi non cambiano)
+
+SPECIALI_SCAENAE = [
+    {"code": "DA_CLASSIFICARE", "hint": "nessuna delle precedenti", "use": "both"},
+    {"code": "VALORE", "hint": "solo come oggetto di MISURA", "use": "object"},
+    {"code": "NESSUNO", "hint": "solo come oggetto di ESISTE", "use": "object"},
+]
+PROFILO = None
+
+
+def profilo_da_istruzioni():
+    letture = leggi_json(r"istruzioni\letture.json")
+    return {
+        "comuni": leggi(r"istruzioni\00_comuni.md"), "trascrizione": leggi(r"istruzioni\trascrizione.md"),
+        "verifica": leggi(r"istruzioni\verifica.md"), "letture": letture,
+        "cr": leggi_json(r"istruzioni\classi_relazioni.json"), "speciali": SPECIALI_SCAENAE,
+        "schemi": {k: leggi_json(rf"schema\proposte-{k}.schema.json") for k, v in letture.items() if v.get("attiva", True)},
+        "schema_verifica": leggi_json(r"schema\verifica.schema.json"),
+        "campi_verifica": [("role", "ruolo"), ("when", "quando"), ("theatre", "teatro"), ("cited_source", "fonte citata")],
+        "impronta_extra": "",
+    }
+
+
+def imposta_profilo(p):
+    global PROFILO
+    PROFILO = p
+
+
+def P():
+    global PROFILO
+    if PROFILO is None:
+        PROFILO = profilo_da_istruzioni()
+    return PROFILO
 
 
 # ─── Ollama ───────────────────────────────────────────────────────────────────
@@ -679,6 +724,8 @@ def indirizzo_csv(g):
 def carica_termini(cfg):
     """Il glossario di lavoro: Google Sheet (letto come CSV, «chiunque abbia il link») o file CSV.
     Colonne usate: id, voce, varianti («telaro; doppio; châssis (fre)»), definizione_breve, classe, usa.
+    Si tengono tutte le voci: quelle con usa = no non vanno al modello (campo «lettura» falso), ma servono a
+    riconoscere i termini già noti nella scheda «Termini nuovi».
     Se il foglio non si scarica, usa l'ultima copia salvata in lavoro\\glossario.csv."""
     import csv, io
     g = cfg.get("glossario", "")
@@ -709,18 +756,20 @@ def carica_termini(cfg):
     for r in csv.DictReader(io.StringIO(testo)):
         r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
         voce = r.get("voce", "")
-        if not voce or r.get("usa", "sì").lower() in ("no", "n", "0", "false", "falso"):
+        if not voce:
             continue
+        lettura = r.get("usa", "sì").lower() not in ("no", "n", "0", "false", "falso")
         forme = [voce] + [re.sub(r"\s*\([a-z]{2,3}\)\s*$", "", v).strip() for v in r.get("varianti", "").split(";")]
         varianti = sorted({f.lower().strip(" .'’") for f in forme if len(f.strip()) > 2})
         termini.append({"id": r.get("id", ""), "voce": voce, "varianti": varianti, "classe": r.get("classe", ""),
-                        "definizione": r.get("definizione_breve", ""), "fonte": ""})
+                        "definizione": r.get("definizione_breve", ""), "fonte": "", "lettura": lettura})
     if not termini:
         sys.exit(f"Il glossario {g} non contiene voci: servono le colonne id, voce, varianti, definizione_breve, classe, usa "
                  "(riga 1 = nomi delle colonne).")
     scrivi_json(r"lavoro\termini.json", termini)
-    print(f"Glossario: {len(termini)} voci, da {fonte_g}.")
-    registra(f"glossario: {len(termini)} voci, da {fonte_g}")
+    n = sum(1 for t in termini if t["lettura"])
+    print(f"Glossario: {len(termini)} voci ({n} date al modello), da {fonte_g}.")
+    registra(f"glossario: {len(termini)} voci ({n} date al modello), da {fonte_g}")
     return termini
 
 def regex_variante(v):
@@ -758,7 +807,7 @@ def fase_testo(fonte, cfg, opz):
             unita += [(i, "a", fitz.Rect(p.rect.x0, p.rect.y0, m, p.rect.y1)), (i, "b", fitz.Rect(m, p.rect.y0, p.rect.x1, p.rect.y1))]
         else:
             unita.append((i, "", None))
-    istr = leggi(r"istruzioni\trascrizione.md")
+    istr = P()["trascrizione"]
     AV.imposta(fase="testo", tot=len(unita), lettura="")
     indice = []
     for n, (i, lato, clip) in enumerate(unita, 1):
@@ -829,8 +878,9 @@ def prompt_lettura(v, cr, voci):
              "si parla; la classe va comunque scelta dall'elenco)\n"
              + "\n".join(f"- {x['voce']}" + (f" [classe suggerita: {x['classe']}]" if x.get("classe") else "")
                          + (f": {x['definizione'][:400]}" if x["definizione"] else "") for x in voci))
-    return (f"DOMANDA DI QUESTA LETTURA: {v['domanda']}\n\nCLASSI AMMESSE\n{a}\n- DA_CLASSIFICARE: nessuna delle precedenti\n"
-            f"- VALORE: solo come oggetto di MISURA\n- NESSUNO: solo come oggetto di ESISTE\n\nRELAZIONI AMMESSE (soggetto → oggetto)\n{b}{t}")
+    sp = "".join(f"\n- {x['code']}: {x['hint']}" for x in P()["speciali"])
+    return (f"DOMANDA DI QUESTA LETTURA: {v['domanda']}\n\nCLASSI AMMESSE\n{a}{sp}"
+            f"\n\nRELAZIONI AMMESSE (soggetto → oggetto)\n{b}{t}")
 
 def parole_nuove(nome, testo_norm):
     """Parole con iniziale maiuscola del nome che non compaiono nel testo (nomi completati dal modello)."""
@@ -846,13 +896,14 @@ def citazione_trovata(q, testo):
     return round(sum(b.size for b in sm.get_matching_blocks() if b.size > 3) / len(q) * .99, 2)
 
 def fase_lettura(fonte, cfg, opz, indice, filtro, rifai, termini):
-    com = leggi(r"istruzioni\00_comuni.md")
-    letture = {k: v for k, v in leggi_json(r"istruzioni\letture.json").items() if v.get("attiva", True)}
-    cr = leggi_json(r"istruzioni\classi_relazioni.json")
-    schemi = {k: leggi_json(rf"schema\proposte-{k}.schema.json") for k in letture}
+    com = P()["comuni"]
+    letture = {k: v for k, v in P()["letture"].items() if v.get("attiva", True)}
+    cr = P()["cr"]
+    schemi = P()["schemi"]
     modello = cfg["modelli"]["lettura"]
+    termini = [t for t in termini if t.get("lettura", True)]      # al modello solo le voci «usa»
     versione = impronta(modello, com, json.dumps(letture, sort_keys=True), json.dumps(cr, sort_keys=True), len(termini),
-                        "glossario per pagina", MAX_VOCI)
+                        "glossario per pagina", MAX_VOCI, *([P()["impronta_extra"]] if P().get("impronta_extra") else []))
     rx = rx_termini(termini)
     testi = {p["id"]: leggi_json(rf"lavoro\{fonte['id']}\pagine\{p['id']}.json")["testo"] for p in indice}
     pagine = [p for p in indice if filtro(p)]
@@ -1032,9 +1083,9 @@ MODI = {"attested": "attestato", "prescribed": "prescritto", "possible": "possib
 def fase_verifica(fonte, cfg, opz, proposte, testi):
     dest = rf"lavoro\{fonte['id']}\verifiche.json"
     fatte = leggi_json(dest, {})
-    cr = leggi_json(r"istruzioni\classi_relazioni.json")["relazioni"]
-    istr = leggi(r"istruzioni\verifica.md")
-    schema = leggi_json(r"schema\verifica.schema.json")
+    cr = P()["cr"]["relazioni"]
+    istr = P()["verifica"]
+    schema = P()["schema_verifica"]
     modello = cfg["modelli"]["verifica"]
     da_fare = [x for x in proposte if x["id"] not in fatte]
     AV.imposta(fase="verifica", tot=len(da_fare), fatte=0, sec_fatte=0.0, lettura="", nota=f"Secondo modello: {modello}.")
@@ -1046,10 +1097,11 @@ def fase_verifica(fonte, cfg, opz, proposte, testi):
         AV.lavoro_inizio(x["id"], f"verifica p. {x['etichetta']}")
         aff = (f"{x['subject']['name']} ({x['subject']['class']}) — {x['relation']} [{cr.get(x['relation'], '')}] — "
                f"{x['object']['name']} ({x['object']['class']})")
-        for k, nome in (("role", "ruolo"), ("when", "quando"), ("theatre", "teatro"), ("cited_source", "fonte citata")):
+        for k, nome in P()["campi_verifica"]:
             if x.get(k):
                 aff += f"; {nome}: {x[k]}"
-        aff += f"; modo: {MODI.get(x['mode'], x['mode'])}"
+        if x.get("mode"):
+            aff += f"; modo: {MODI.get(x['mode'], x['mode'])}"
         u = f"PAGINA:\n{testi[x['pagina']][:6000]}\n\nCITAZIONE: «{x['quote']}»\n\nAFFERMAZIONE: {aff}"
         t0 = time.time()
         try:
@@ -1148,7 +1200,7 @@ def fase_pagina(fonte, cfg, proposte, testi, verifiche, indice, termini):
             "modelli": cfg["modelli"], "generata": time.strftime("%Y-%m-%d %H:%M"),
             "pagine": [{"id": p["id"], "etichetta": etichetta(p), "pdf": p["pdf"], "testo": testi[p["id"]],
                         "lette": sum(1 for x in proposte if x["pagina"] == p["id"]) } for p in indice],
-            "proposte": proposte, "termini": attestazioni_termini(termini, indice, testi),
+            "proposte": proposte, "termini": attestazioni_termini([t for t in termini if t.get("lettura", True)], indice, testi),
             "nuovi": termini_nuovi(proposte, termini),
             "classi": leggi_json(r"istruzioni\classi_relazioni.json")}
     modello = leggi(r"revisione_modello.html")

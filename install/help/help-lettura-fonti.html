@@ -1,0 +1,275 @@
+<meta charset="utf-8">
+<!--
+  Guida: lo strumento «Lettura delle fonti» (dashboard del WP Equipment): preparare le fonti, lanciare la lettura,
+  seguire l'avanzamento, rivedere i risultati nel file di lettura, vederli nel PDF.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Lettura delle fonti" }
+  Copre: tools/packages/lettore/procedure.json, tools/packages/lettore/procedura.py, api/reading_merge.php,
+         api/pdf_reading_highlights.php, install/sqlite/lettura*.sql, flow 79-82 e dashboard 65 del WP 47
+  Aggiornata: 2027-01-01 (strumento in prova)
+  Fonti: _doc/arch-lettore-procedura.md (§13 dashboard), _doc/arch-letture-fonti.md.
+  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-panels, #rh-sec-sources, #rh-sec-start, #rh-sec-progress,
+  #rh-sec-review, #rh-sec-pdf, #rh-sec-profile, #rh-sec-machines, #rh-sec-tips, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti</h2>
+  <p class="rh-lead">
+    Uno strumento per far leggere ai modelli del server AI le fonti in PDF (studi, stampe, manoscritti) e raccogliere
+    <strong>proposte</strong>: chi fece che cosa, dove, quando, con la citazione e la pagina. Le proposte si rivedono poi a mano,
+    una per una, accanto al PDF. Tutto sta in un <strong>file di lettura</strong> (SQLite) del work package, che contiene anche le
+    regole della lettura.
+  </p>
+  <div class="rh-note">Strumento <strong>in prova</strong> (gennaio 2027) nel work package <em>Equipment</em>: i pannelli e i flow possono ancora cambiare.</div>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-what"><i class="bi bi-info-circle" aria-hidden="true"></i>Come funziona</a></li>
+      <li><a href="#rh-sec-panels"><i class="bi bi-layout-split" aria-hidden="true"></i>La dashboard</a></li>
+      <li><a href="#rh-sec-sources"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Preparare le fonti</a></li>
+      <li><a href="#rh-sec-start"><i class="bi bi-play-circle" aria-hidden="true"></i>Avviare</a></li>
+      <li><a href="#rh-sec-progress"><i class="bi bi-bar-chart" aria-hidden="true"></i>Avanzamento</a></li>
+      <li><a href="#rh-sec-review"><i class="bi bi-check2-square" aria-hidden="true"></i>Rivedere</a></li>
+      <li><a href="#rh-sec-pdf"><i class="bi bi-highlighter" aria-hidden="true"></i>Nel PDF</a></li>
+      <li><a href="#rh-sec-profile"><i class="bi bi-sliders" aria-hidden="true"></i>Le regole</a></li>
+      <li><a href="#rh-sec-machines"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Macchine</a></li>
+      <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-what" aria-labelledby="rh-sec-what-t">
+    <h3 id="rh-sec-what-t"><i class="bi bi-info-circle" aria-hidden="true"></i>Come funziona</h3>
+    <ol>
+      <li>Scegli il <strong>file di lettura</strong> (regole e risultati) e una o più <strong>fonti</strong> PDF.</li>
+      <li><span class="rh-ui">Avvia la lettura</span>: parte la procedura certificata <em>Lettura delle fonti</em>, <strong>un lavoro per ogni fonte</strong>,
+          sulle macchine del server AI che la rendono disponibile (anche più macchine insieme).</li>
+      <li>Per ogni pagina: prima il testo (dal PDF, oppure trascritto dall'immagine per le stampe senza testo), poi la lettura con le domande
+          del profilo, i controlli, la verifica delle citazioni con un secondo modello.</li>
+      <li>Alla fine di ogni lavoro i risultati si <strong>aggiungono da soli</strong> al file di lettura (prima la piattaforma ne fa una copia di sicurezza).</li>
+      <li>Rivedi le proposte nel file di lettura; ogni proposta porta alla sua pagina nel PDF.</li>
+    </ol>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-panels" aria-labelledby="rh-sec-panels-t">
+    <h3 id="rh-sec-panels-t"><i class="bi bi-layout-split" aria-hidden="true"></i>La dashboard</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Pannelli della dashboard Lettura delle fonti</caption>
+        <thead><tr><th scope="col">Pannello</th><th scope="col">APP</th><th scope="col">A cosa serve</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Avvio</strong></td><td>HTM</td><td>file di lettura, fonti, pagine, letture, modelli, opzioni, pulsante <span class="rh-ui">Avvia la lettura</span></td></tr>
+          <tr><td><strong>Avanzamento</strong></td><td>ECH</td><td>una barra per fonte con la percentuale</td></tr>
+          <tr><td><strong>File di lettura</strong></td><td>SQT</td><td>revisione delle proposte, delle schede e dei termini; regole del profilo</td></tr>
+          <tr><td><strong>Fonte</strong></td><td>PDF</td><td>il PDF della proposta scelta, alla sua pagina, con le evidenziazioni della lettura</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>I pannelli si parlano da soli (App Bus): non serve collegare nulla. I flow non contengono numeri di una ricerca: file di lettura e fonti si
+       cercano nel work package in cui la dashboard è aperta.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-sources" aria-labelledby="rh-sec-sources-t">
+    <h3 id="rh-sec-sources-t"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Preparare le fonti</h3>
+    <ul>
+      <li><strong>File di lettura</strong>: finestra <span class="rh-ui">Modelli</span> → <span class="rh-ui">Nuovo database SQLite</span>, tipo <em>Lettura delle fonti</em>
+          (guida <strong>Database SQLite</strong>). Contiene già il profilo standard.</li>
+      <li><strong>Fonti</strong>: i PDF del work package e quelli <strong>condivisi</strong> con il work package da altre ricerche compaiono da soli fra le caselle.
+          Ogni PDF è un modello (Caricamenti + Modelli).</li>
+      <li>Nel <code>mod_spec</code> di ogni PDF, il blocco <code>reading</code> descrive la fonte:</li>
+    </ul>
+    <pre class="rh-json">{ "reading": {
+    "source_key": "valenti_romor_2019",
+    "title": "Leon Battista Alberti and the Survey of the Walls of Rome",
+    "author": "Graziano Mario Valenti, Jessica Romor",
+    "year": 2019,
+    "kind": "studio",
+    "method": "pdf",
+    "double_page": false } }</pre>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi di mod_spec.reading</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Effetto</th></tr></thead>
+        <tbody>
+          <tr><td><code>source_key</code></td><td><strong>Codice unico</strong> della fonte nel file di lettura (lettere, cifre, trattino basso). Due fonti con lo stesso codice si mescolano.</td></tr>
+          <tr><td><code>title</code>, <code>author</code>, <code>year</code>, <code>kind</code></td><td>scheda della fonte (kind: studio, stampa, manoscritto…).</td></tr>
+          <tr><td><code>method</code></td><td><code>"pdf"</code> (predefinito) = testo del PDF, con le posizioni delle citazioni; <code>"immagine"</code> = stampe o scansioni senza testo:
+              ogni pagina è prima trascritta da un modello di visione (più lento, evidenziazioni senza rettangolo).</td></tr>
+          <tr><td><code>double_page</code></td><td><code>true</code> se ogni pagina del PDF contiene due pagine stampate affiancate (vengono lette come due mezze pagine).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-start" aria-labelledby="rh-sec-start-t">
+    <h3 id="rh-sec-start-t"><i class="bi bi-play-circle" aria-hidden="true"></i>Avviare</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi del pannello Avvio</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Effetto</th></tr></thead>
+        <tbody>
+          <tr><td>File di lettura</td><td>dove stanno regole e risultati (modelli SQLite del work package).</td></tr>
+          <tr><td>Fonti</td><td>una casella per PDF, con «tutti · nessuno». Ogni fonte spuntata è un lavoro.</td></tr>
+          <tr><td>Pagine stampate</td><td>un intervallo (<code>140-150</code>) o una pagina (<code>145</code>), con i numeri stampati sulle pagine
+              (dove non c'è un numero stampato vale quello del PDF); vuoto = tutte. Un elenco di intervalli non è ammesso: lancia più letture.</td></tr>
+          <tr><td>Letture (codici)</td><td>per esempio <code>persone, luoghi</code>: quali letture del profilo fare; vuoto = quelle attive.</td></tr>
+          <tr><td>Modello per la lettura / per la verifica</td><td>modelli di Ollama (predefiniti nella pagina); la macchina deve averli.</td></tr>
+          <tr><td>Raccogli i termini nuovi</td><td>propone i termini tecnici non ancora nel glossario (vista <code>v_termini</code>).</td></tr>
+          <tr><td>Rileggi anche le pagine già lette</td><td>spento: le pagine già lette con le stesse letture si saltano.</td></tr>
+          <tr><td>Solo sui miei server</td><td>solo sulle macchine di cui sei proprietario; il lavoro aspetta che una sia accesa.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Sotto il pulsante compare lo stato del gruppo di lavori (finiti, in corso e su quali macchine, in errore). Riaprendo la dashboard, anche da un altro
+       computer, il pannello riprende a seguire l'ultima lettura.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-progress" aria-labelledby="rh-sec-progress-t">
+    <h3 id="rh-sec-progress-t"><i class="bi bi-bar-chart" aria-hidden="true"></i>Avanzamento</h3>
+    <p>Una barra per fonte con la percentuale del suo lavoro. Il lavoro continua anche se chiudi la pagina. Se una macchina si ferma a metà
+       (rete, riavvio), il lavoro torna in coda e riprende dalle pagine già fatte: la cartella di lavoro resta sulla macchina 30 giorni.
+       Se fallisce su una macchina, torna in coda una volta per un'altra macchina. Per vedere tutte le tue macchine al lavoro c'è anche
+       il grafico <em>I miei lavori AI</em> (guida <strong>Server AI condiviso</strong>).</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-review" aria-labelledby="rh-sec-review-t">
+    <h3 id="rh-sec-review-t"><i class="bi bi-check2-square" aria-hidden="true"></i>Rivedere</h3>
+    <p>Nel pannello <strong>File di lettura</strong>, menu a sinistra:</p>
+    <ul>
+      <li><code>v_proposte</code>: una riga per proposta (soggetto, relazione, oggetto, ruolo, quando, luogo, citazione, esito della verifica). Doppio clic per
+          correggere; <em>stato</em> e <em>commento</em> per decidere. Chi ha rivisto e quando lo scrive il server. Le righe che non tocchi restano proposte.</li>
+      <li><code>v_schede</code>: le schede di persone, luoghi, opere…, con l'eventuale codice Wikidata.</li>
+      <li><code>v_termini</code>: i termini nuovi, con la decisione e la voce del glossario.</li>
+    </ul>
+    <p>Un clic su una proposta apre nel pannello <strong>Fonte</strong> il suo PDF alla pagina della citazione. Una nuova lettura della stessa fonte non
+       cancella le proposte che hai già rivisto o commentato.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-pdf" aria-labelledby="rh-sec-pdf-t">
+    <h3 id="rh-sec-pdf-t"><i class="bi bi-highlighter" aria-hidden="true"></i>Nel PDF</h3>
+    <p>Le citazioni delle proposte compaiono come evidenziazioni <strong>in sola lettura</strong>, colorate per stato. Per vederle anche aprendo il PDF
+       fuori dalla dashboard, nel suo <code>mod_spec</code> si indica il file di lettura:</p>
+    <pre class="rh-json">{ "readings": [ { "mod_id": 915, "source_key": "valenti_romor_2019" } ] }</pre>
+    <p>Un PDF di un altro work package si apre nella dashboard anche se non è collegato all'oggetto: le sue annotazioni si leggono, non si modificano.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-profile" aria-labelledby="rh-sec-profile-t">
+    <h3 id="rh-sec-profile-t"><i class="bi bi-sliders" aria-hidden="true"></i>Le regole (profilo)</h3>
+    <p>Le regole stanno nel file di lettura stesso, e si cambiano dal pannello File di lettura:</p>
+    <ul>
+      <li><code>reading</code>: le letture (codice, titolo, domanda, classi e relazioni ammesse, attiva, ordine). Il profilo standard ha persone e organizzazioni,
+          luoghi ed edifici, eventi e date, e altre.</li>
+      <li><code>class</code>, <code>property</code>: classi (Person, Place, Event…) e relazioni ammesse.</li>
+      <li><code>profile</code>: i testi comuni (regole generali, trascrizione, verifica) e i modelli predefiniti.</li>
+    </ul>
+    <p>Cambiare il profilo vale per le letture successive; le proposte già fatte restano.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-machines" aria-labelledby="rh-sec-machines-t">
+    <h3 id="rh-sec-machines-t"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Macchine</h3>
+    <p>La procedura gira sulle macchine che l'hanno installata e la rendono disponibile a te (finestra <span class="rh-ui">AI tools</span> → Ollama).
+       Serve che abbiano i modelli scelti e il modulo Python <strong>PyMuPDF</strong>. Se nessuna adatta è accesa, i lavori aspettano in coda.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
+    <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
+    <ul>
+      <li><strong>Una fonte non compare fra le caselle.</strong> Non è un PDF del work package né condiviso con esso, oppure il modello non ha un file.</li>
+      <li><strong>Il lavoro resta «in attesa di una macchina».</strong> Nessuna macchina accesa offre la procedura a te, o non ha i modelli scelti.</li>
+      <li><strong>Errore «manca pymupdf»</strong> sulla macchina: va installato PyMuPDF (ReseArch Tools → Terminale; su Linux <code>pip install --user pymupdf</code>).</li>
+      <li><strong>Proposte di due fonti mescolate.</strong> Le due fonti hanno lo stesso <code>source_key</code>: cambialo in una.</li>
+      <li><strong>Nessuna evidenziazione nel PDF.</strong> Fonte letta per immagine (solo la pagina, senza rettangolo), oppure manca <code>readings</code>
+          nel mod_spec del PDF fuori dalla dashboard.</li>
+      <li><strong>I risultati non sono entrati nel file.</strong> Il messaggio del lavoro lo dice; il file dei risultati resta scaricabile 7 giorni e si aggiunge
+          con <span class="rh-ui">Aggiungi letture da un file…</span> nel pannello File di lettura.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-sqt" data-help="help-app-SQT">
+        <i class="bi bi-database-gear" aria-hidden="true"></i> Database SQLite (SQT)
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-pdf" data-help="help-ui-PDF">
+        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Documenti PDF
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+    </div>
+  </section>
+</div>

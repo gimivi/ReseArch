@@ -24,6 +24,13 @@ require_once __DIR__ . '/../api/i18n.php';
             <i class="bi bi-trash" aria-hidden="true"></i> <?= te('common.delete') ?>
           </button>
 
+          <?php if (($user['user_type'] ?? '') === 'X'): ?>
+          <!-- Cambia PI: solo amministratore (controllo vero in modal_researches_tools.php, set_pi) -->
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResearchSetPi" disabled>
+            <i class="bi bi-person-badge" aria-hidden="true"></i> <?= te('modal.researches.pi.button.@') ?>
+          </button>
+          <?php endif; ?>
+
           <div class="ms-auto small text-muted">
             <?= te('modal.researches.edit_hint') ?>
           </div>
@@ -127,6 +134,36 @@ require_once __DIR__ . '/../api/i18n.php';
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= te('common.cancel') ?></button>
         <button type="button" class="btn btn-primary" id="btnCreateResearch"><?= te('common.create') ?></button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Cambia PI (solo amministratore) -->
+<div class="modal fade" id="modalResearchSetPi" tabindex="-1" aria-hidden="true" aria-labelledby="modalResearchSetPiTitle">
+  <div class="modal-dialog modal-fullscreen-md-down modal-dialog-scrollable">
+    <div class="modal-content bg-body text-body">
+
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalResearchSetPiTitle"><?= te('modal.researches.pi.title.@') ?></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= te('common.close') ?>"></button>
+      </div>
+
+      <div class="modal-body">
+        <p class="mb-1"><strong id="setPiResTitle"></strong></p>
+        <p class="small mb-3"><?= te('modal.researches.pi.current.@') ?> <span id="setPiCurrent"></span></p>
+
+        <label class="form-label" for="setPiUser"><?= te('modal.researches.pi.new.@') ?></label>
+        <select class="form-select" id="setPiUser" aria-describedby="setPiHelp"></select>
+        <div class="form-text" id="setPiHelp"><?= te('modal.researches.pi.help.@') ?></div>
+
+        <div class="alert alert-danger mt-3 d-none" id="setPiError" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= te('common.cancel') ?></button>
+        <button type="button" class="btn btn-primary" id="btnSetPiSave" disabled><?= te('common.save') ?></button>
       </div>
 
     </div>

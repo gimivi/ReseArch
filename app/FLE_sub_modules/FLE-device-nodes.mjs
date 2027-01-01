@@ -579,7 +579,7 @@ export function registerDeviceNodes(LG) {
     IoTStatus.desc  = 'State of a device: on trigger measures the latency (ping) and reads identity and time since the last message; "change" fires by itself when the device connects or disconnects';
     IoTStatus.portHelp = {
         inputs: {
-            trigger: 'event — reads the state and measures the latency (e.g. from Time/Timer every few seconds, to show it in a page)',
+            trigger: 'event — reads the state and measures the latency (e.g. from Flow/Events/Every every few seconds, to show it in a page)',
         },
         outputs: {
             done:      'event — state read (after the ping reply, or after its timeout: then latency is null)',

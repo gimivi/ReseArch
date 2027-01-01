@@ -11,7 +11,7 @@
 //     idempotente: crea l'elemento SOLO al primo giro (this._el), poi si
 //     limita ad aggiornare testo/classe/stile se cambiati. Necessario
 //     perché runStep() esegue TUTTO il grafo a ogni step (vedi
-//     module-fle-architettura.md §3.1) — senza guardia ricreerebbero
+//     module-fle-architettura.md §3) — senza guardia ricreerebbero
 //     l'elemento (perdendo focus/stato) a ogni evento, anche non correlato.
 //   Button, Input — come sopra, ma sono anche SORGENTI di trigger: al primo
 //     onExecute agganciano un listener DOM reale (click/input) che imposta

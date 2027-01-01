@@ -6,8 +6,16 @@ return [
     'host'       => 'localhost',
     'port'       => 3306,
     'db_main'    => 'ReseArch',   // database della piattaforma (install/01-05)
-    'db_data'    => '',           // database con le tabelle dei progetti (App MYS, cfg/grid_schema.php)
-    'db_HySpace' => '',           // database di HySpace (facoltativo)
+    // Registro dei database dei dati (api/db_registry.php): nome logico → nome fisico. Gli altri file di
+    // configurazione (grid_schema, pdf_highlights_schema, reading_profiles, mcp_data) usano SOLO il nome logico.
+    'databases'  => [
+        // 'scaenae'  => 'nome_database_scaenae',
+        // 'hyspace'  => 'nome_database_hyspace',   // HySpace (api/hys_common.php)
+    ],
+    // Ricerca (researches.res_id) → nome logico del suo database dei dati (griglie MYS senza "db", strumenti MCP sui dati)
+    'research_db' => [
+        // 16 => 'scaenae',
+    ],
     'user'       => '',
     'pass'       => '',
     'charset'    => 'utf8mb4',

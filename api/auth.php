@@ -60,14 +60,16 @@ if (!function_exists('ra_auth_bearer')) {
 
   /**
    * Utente del token: riga di users (senza password_hash) + '_token' = {id, name, scopes}.
-   * null se il token non esiste, è revocato o scaduto.
+   * null se il token non esiste, è revocato o scaduto, o se l'utente è sospeso (api/user_status.php).
    */
   function ra_auth_token_user(PDO $pdo, string $token): ?array {
+    require_once __DIR__ . '/user_status.php';   // utente sospeso: la chiave non vale finché dura
     if (!preg_match('/^rat_[a-f0-9]{48}$/', $token)) return null;
     $st = $pdo->prepare("SELECT t.token_id, t.grant_id AS token_grant, t.name AS token_name, t.scopes AS token_scopes, u.*
                          FROM ai_user_tokens t JOIN users u ON u.id = t.user_id
                          WHERE t.token_sha256 = ? AND t.revoked_at IS NULL
                            AND (t.expires_at IS NULL OR t.expires_at > NOW())
+                           AND NOT " . ra_sql_locked('u') . "
                          LIMIT 1");
     $st->execute([hash('sha256', $token)]);
     $r = $st->fetch(PDO::FETCH_ASSOC);

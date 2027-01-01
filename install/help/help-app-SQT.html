@@ -1,0 +1,273 @@
+<meta charset="utf-8">
+<!--
+  Guida: l'APP SQT — database SQLite come modello (tabelle e viste, modifica, comandi del file, file di lettura).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Database SQLite (SQT)" }
+  Copre: app/model_SQT.mjs, app/model_MYS.mjs (motore), api/sqlite_grid.php, api/sqlite_lib.php, api/reading_merge.php,
+         app/shared/sqlite-new.mjs, install/sqlite/*.sql
+  Aggiornata: 2027-01-01
+  Fonti: _doc/module-sqt-sqlite.md, _doc/arch-letture-fonti.md §10.
+  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-file, #rh-tpl-sqt, #rh-tpl-lettura, #rh-sec-edit, #rh-sec-menu,
+  #rh-sec-new, #rh-sec-flows, #rh-sec-tips, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-database-gear" aria-hidden="true"></i> Database SQLite (SQT)</h2>
+  <p class="rh-lead">
+    SQT apre un <strong>file SQLite</strong> caricato come modello: un piccolo database in un solo file, che si scarica, si copia
+    e si porta via. Il menu a sinistra elenca tabelle e viste, la griglia è quella delle tabelle MYS (ricerca, colonne, modifica
+    con doppio clic). È il formato dei <strong>file di lettura delle fonti</strong> e dei glossari, ma va bene per qualunque
+    raccolta di dati di un work package.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-what"><i class="bi bi-info-circle" aria-hidden="true"></i>Quando usarla</a></li>
+      <li><a href="#rh-sec-file"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>Il file</a></li>
+      <li><a href="#rh-tpl-sqt"><i class="bi bi-braces" aria-hidden="true"></i>Template base</a></li>
+      <li><a href="#rh-tpl-lettura"><i class="bi bi-journal-text" aria-hidden="true"></i>File di lettura</a></li>
+      <li><a href="#rh-sec-edit"><i class="bi bi-pencil-square" aria-hidden="true"></i>Modificare</a></li>
+      <li><a href="#rh-sec-menu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i>Comandi del file</a></li>
+      <li><a href="#rh-sec-new"><i class="bi bi-plus-square" aria-hidden="true"></i>Nuovo database</a></li>
+      <li><a href="#rh-sec-flows"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nei flow</a></li>
+      <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-what" aria-labelledby="rh-sec-what-t">
+    <h3 id="rh-sec-what-t"><i class="bi bi-info-circle" aria-hidden="true"></i>Quando usarla</h3>
+    <ul>
+      <li><strong>SQT</strong>: i dati stanno in un file del work package; chi ha il file ha tutto (si scarica, si apre con DB Browser for SQLite,
+          si rimette al suo posto). Più tabelle e viste nello stesso file.</li>
+      <li><strong>MYS</strong>: i dati stanno nel database centrale della piattaforma, in tabelle registrate dall'amministratore (guida
+          <strong>Tabelle del database</strong>).</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-file" aria-labelledby="rh-sec-file-t">
+    <h3 id="rh-sec-file-t"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>Il file</h3>
+    <ul>
+      <li>Estensioni: <code>.sqlite</code>, <code>.sqlite3</code>, <code>.db</code>. Si caricano dalla finestra <span class="rh-ui">Caricamenti</span>
+          nella cartella del work package, oppure si crea un file nuovo da un modello di partenza (sotto, <a href="#rh-sec-new">Nuovo database</a>).</li>
+      <li>Poi, come sempre: un oggetto con APP <strong>SQT</strong> e un modello con quel file (finestra <span class="rh-ui">Modelli</span>, template qui sotto).</li>
+      <li>Sostituendo o eliminando il file dai Caricamenti si tolgono anche i file di appoggio di SQLite (<code>-wal</code>, <code>-shm</code>,
+          <code>-journal</code>), che altrimenti mescolerebbero il file nuovo con quello vecchio.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-tpl-sqt" aria-labelledby="rh-tpl-sqt-t">
+    <h3 id="rh-tpl-sqt-t"><i class="bi bi-braces" aria-hidden="true"></i>Il template "SQT — Database SQLite" <span class="rh-badge">base</span></h3>
+    <p>Tutti i campi sono facoltativi: senza spec si vedono tutte le tabelle e le viste, con tutte le colonne.</p>
+    <pre class="rh-json">{
+  "table": "schede",
+  "tables": ["schede", "luoghi", "v_riepilogo"],
+  "pageSize": 50,
+  "limit": 2000,
+  "searchFields": { "schede": ["nome", "note"] },
+  "stamp": { "schede": { "modificato_da": "user_name", "modificato_il": "now" } }
+}</pre>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi della spec SQT</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Effetto</th></tr></thead>
+        <tbody>
+          <tr><td><code>table</code></td><td>tabella o vista aperta all'inizio.</td></tr>
+          <tr><td><code>tables</code></td><td>voci del menu a sinistra, nell'ordine; senza, tutte le tabelle e le viste del file.</td></tr>
+          <tr><td><code>pageSize</code>, <code>limit</code></td><td>righe per pagina e righe caricate, per tutte le tabelle.</td></tr>
+          <tr><td><code>where</code>, <code>orderBy</code></td><td>filtri e ordine della tabella principale, come in MYS.</td></tr>
+          <tr><td><code>columns</code>, <code>fields</code>, <code>searchFields</code>, <code>busKey</code>, <code>editable</code>, <code>actions</code></td>
+              <td>come in MYS: un valore vale per la tabella principale; un oggetto <code>{"nome_tabella": valore}</code> vale tabella per tabella.
+              Senza <code>columns</code> le colonne vengono dal file; <code>busKey</code> predefinito = la chiave della tabella.</td></tr>
+          <tr><td><code>stamp</code></td><td>colonne scritte dal server a ogni modifica: <code>"user"</code> (numero dell'utente), <code>"user_name"</code> (nome),
+              <code>"now"</code> (data e ora). Non si modificano a mano.</td></tr>
+          <tr><td><code>readonly</code></td><td><code>true</code> = nessuna modifica, per nessuno.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rh-note"><code>busKey</code> è il campo che il pannello scambia con gli altri pannelli (App Bus) quando scegli una riga: di solito la
+      chiave della tabella (<code>id</code>), oppure un codice che anche gli altri pannelli conoscono (per esempio un codice di luogo condiviso con una mappa).</div>
+  </section>
+
+  <section class="rh-sec" id="rh-tpl-lettura" aria-labelledby="rh-tpl-lettura-t">
+    <h3 id="rh-tpl-lettura-t"><i class="bi bi-journal-text" aria-hidden="true"></i>Il template "SQT — Lettura delle fonti" <span class="rh-badge">avanzato</span></h3>
+    <p>Per i <strong>file di lettura</strong> della procedura <em>Lettura delle fonti</em>: contengono il profilo (letture, classi, relazioni, regole)
+       e i risultati (proposte, schede, termini). Si apre sulla vista delle proposte:</p>
+    <pre class="rh-json">{
+  "table": "v_proposte",
+  "pageSize": 50,
+  "limit": 2000,
+  "searchFields": ["soggetto", "oggetto", "citazione"],
+  "stamp": { "v_proposte": { "rivisto_da": "user_name", "rivisto_il": "now", "rivisto_da_id": "user" } }
+}</pre>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Viste del file di lettura</caption>
+        <thead><tr><th scope="col">Vista</th><th scope="col">Cosa si fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>v_proposte</code></td><td>revisione delle proposte: stato, commento, schede collegate, correzioni di soggetto, relazione, oggetto,
+              ruolo, quando, luogo. Chi ha rivisto e quando lo scrive il server.</td></tr>
+          <tr><td><code>v_schede</code></td><td>schede di persone, luoghi, opere…: classe, nome, descrizione, nota, Wikidata.</td></tr>
+          <tr><td><code>v_termini</code></td><td>termini nuovi trovati nelle fonti: decisione (aggiungi, scarta…) e voce del glossario.</td></tr>
+          <tr><td><code>reading</code>, <code>class</code>, <code>property</code>, <code>profile</code></td><td>le regole della lettura: domande, classi e relazioni
+              ammesse, testi del profilo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Le proposte hanno la pagina della fonte: nel PDF della fonte, con <code>mod_spec.readings</code> che indica il file di lettura, le citazioni
+       compaiono come evidenziazioni in sola lettura, colorate per stato. Come si legge una fonte: guida <strong>Lettura delle fonti</strong>.</p>
+    <p>Un file di lettura di una versione precedente si aggiorna da solo la prima volta che lo apre chi può modificarlo.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-edit" aria-labelledby="rh-sec-edit-t">
+    <h3 id="rh-sec-edit-t"><i class="bi bi-pencil-square" aria-hidden="true"></i>Modificare</h3>
+    <ul>
+      <li>Chi può modificare il <strong>modello</strong> (autori, WP Leader, Responsabile scientifico) può modificare il database; gli altri lo consultano.</li>
+      <li><strong>Doppio clic</strong> su una cella per modificarla; <kbd>Invio</kbd> salva, <kbd>Esc</kbd> annulla. La modifica è salvata subito nel file.</li>
+      <li>Le <strong>viste</strong> si modificano solo se il file lo prevede (viste con trigger <em>INSTEAD OF</em>, come quelle dei file di lettura):
+          si modificano le colonne che il trigger scrive; le altre restano di sola lettura.</li>
+      <li>Ricerca nel testo, visibilità delle colonne, nuova riga, eliminazione ed esportazione CSV (col nome della tabella) funzionano come in MYS.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-menu" aria-labelledby="rh-sec-menu-t">
+    <h3 id="rh-sec-menu-t"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i>Comandi del file</h3>
+    <p>Nel menu a destra del pannello:</p>
+    <ul>
+      <li><span class="rh-ui">Informazioni sul database</span>: file, tipo, formato, profilo, data di creazione, se puoi modificarlo; per ogni tabella e vista
+          le righe, le modifiche ammesse (aggiungi, modifica, elimina) e la ricerca nel testo.</li>
+      <li><span class="rh-ui">Scarica il file</span>.</li>
+      <li><span class="rh-ui">Copia di sicurezza</span>: una copia datata nella stessa cartella (<code>nome_copia_AAAA-MM-GG_hhmmss.sqlite</code>). Prima delle
+          operazioni grosse, come l'aggiunta dei risultati di una lettura, la piattaforma fa da sola una copia <code>nome_auto_…</code>: restano le ultime tre.</li>
+      <li><span class="rh-ui">Aggiungi letture da un file…</span> (solo file di lettura): aggiunge al file i risultati di una lettura scaricati a parte
+          (<code>risultati.sqlite</code>). Di solito non serve: i risultati si aggiungono da soli alla fine del lavoro.</li>
+      <li><span class="rh-ui">Nuovo database…</span>: vedi sotto.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-new" aria-labelledby="rh-sec-new-t">
+    <h3 id="rh-sec-new-t"><i class="bi bi-plus-square" aria-hidden="true"></i>Nuovo database</h3>
+    <p>Dalla finestra <span class="rh-ui">Modelli</span> (pulsante <span class="rh-ui">Nuovo database SQLite</span>) o dal menu destro di un pannello SQT:
+       si scelgono tipo, nome del modello, cartella del work package e nome del file (<code>.sqlite</code> si aggiunge da solo), e la piattaforma
+       crea file e modello. Dal menu del pannello il modello nuovo si collega all'oggetto e il pannello si ricarica.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Tipi di database nuovi</caption>
+        <thead><tr><th scope="col">Tipo</th><th scope="col">Contenuto</th></tr></thead>
+        <tbody>
+          <tr><td>Lettura delle fonti</td><td>proposte, schede, pagine e termini, con le classi, le relazioni e le letture del profilo standard (persone, luoghi,
+              eventi…), pronto da usare o da cambiare; si apre sulle proposte da rivedere</td></tr>
+          <tr><td>Glossario</td><td>voci, varianti, definizioni e attestazioni di un glossario condiviso da più letture</td></tr>
+          <tr><td>Vuoto</td><td>solo la tabella <code>meta</code>: le tabelle le aggiungi tu (per esempio con DB Browser for SQLite), poi ricarichi il file</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-flows" aria-labelledby="rh-sec-flows-t">
+    <h3 id="rh-sec-flows-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nei flow</h3>
+    <p>Valgono i nodi delle tabelle MYS (<code>DBS/MYS/*</code>): <code>Events/OnRowSelected</code> (la riga scelta), <code>Data/GetSelectedRow</code>,
+       <code>Row/Select</code>, <code>Data/Refresh</code> (rilegge, anche con un filtro), <code>Data/Get Rows</code>. Esempio della lettura delle fonti:
+       la proposta scelta manda <code>mod_id</code> e <code>pagina_pdf</code> sull'App Bus, e il pannello PDF apre la fonte a quella pagina.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
+    <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
+    <ul>
+      <li><strong>Il caricamento rifiuta il file.</strong> L'estensione dev'essere <code>.sqlite</code>, <code>.sqlite3</code> o <code>.db</code>.</li>
+      <li><strong>Il doppio clic non apre la cella.</strong> Non puoi modificare il modello, la spec ha <code>readonly</code>, la colonna è scritta dal server
+          (<code>stamp</code>) o la vista non ha un trigger per quella colonna.</li>
+      <li><strong>Ho sostituito il file ma vedo i dati vecchi.</strong> Ricarica il pannello; se il file è stato messo a mano nella cartella, controlla che
+          non siano rimasti i file <code>-wal</code> e <code>-shm</code> del vecchio.</li>
+      <li><strong>La tabella non compare nel menu.</strong> È esclusa da <code>tables</code> nella spec, oppure è una tabella interna di SQLite.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-lettura" data-help="help-lettura-fonti">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-mys" data-help="help-app-MYS">
+        <i class="bi bi-database" aria-hidden="true"></i> Tabelle del database (MYS)
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-MYS">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalModels">
+        <i class="bi bi-files" aria-hidden="true"></i> Apri Modelli
+      </button>
+    </div>
+  </section>
+</div>

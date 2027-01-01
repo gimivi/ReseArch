@@ -784,6 +784,13 @@ function _setupAutoHide(panelEl) {
     // perché l'intestazione è scomparsa — la classe non cambia, quindi serve un evento
     footerEl.addEventListener("cmdui:notify", show);
 
+    // Oggetto caricato (template_XXX.mjs imposta data-current-object-name a fine render):
+    // il timer riparte, altrimenti nelle App che non usano il footer (MYS) l'intestazione
+    // resta visibile per sempre — copre la fascia sensibile e nulla la fa più ripartire
+    new MutationObserver(() => {
+        if (panelEl.dataset.currentObjectName) show();
+    }).observe(panelEl, { attributes: true, attributeFilter: ["data-current-object-name"] });
+
     // Header visible immediately on panel creation (no object → no auto-hide)
     show();
 }

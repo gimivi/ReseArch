@@ -25,13 +25,20 @@ try {
 
     if ($userId <= 0) folders_json_err(t('account.session_invalid'), 401);
 
+    // PI della ricerca (uno solo; GROUP_CONCAT per le ricerche che ne avessero più d'uno da prima)
+    $PI_COLS = "(SELECT GROUP_CONCAT(TRIM(CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,''))) ORDER BY u.last_name SEPARATOR ', ')
+                 FROM users_res_permissions p JOIN users u ON u.id = p.user_id
+                 WHERE p.res_id = r.res_id AND p.perm = 'P') AS pi_name,
+                (SELECT MIN(p.user_id) FROM users_res_permissions p WHERE p.res_id = r.res_id AND p.perm = 'P') AS pi_id";
+
     // Admin X: tutte. Altri: solo perm P.
     if ($userType === 'X') {
       $sql = "
         SELECT
           r.*,
           ur.perm AS res_perm,
-          f.folder_name AS res_folder_name
+          f.folder_name AS res_folder_name,
+          $PI_COLS
         FROM researches r
         LEFT JOIN folders f ON f.folder_id = r.res_folder_id
         LEFT JOIN users_res_permissions ur
@@ -47,7 +54,8 @@ try {
         SELECT
           r.*,
           ur.perm AS res_perm,
-          f.folder_name AS res_folder_name
+          f.folder_name AS res_folder_name,
+          $PI_COLS
         FROM researches r
         JOIN users_res_permissions ur
           ON ur.res_id = r.res_id
@@ -60,6 +68,20 @@ try {
       $st->execute([':uid' => $userId]);
       folders_json_ok($st->fetchAll(PDO::FETCH_ASSOC));
     }
+  }
+
+  // ---------------- PI CANDIDATES (GET, solo amministratore) ----------------
+  // Possono essere PI solo gli utenti con ruolo di piattaforma P (Responsabile scientifico)
+  if ($method === 'GET' && $action === 'pi_candidates') {
+    $user = folders_current_user();
+    if ((string)($user['user_type'] ?? '') !== 'X') folders_json_err(t('modal.researches.pi.err.admin_only.@'), 403);
+    $st = $pdo->query("
+      SELECT id AS user_id, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS name, email
+      FROM users
+      WHERE user_type = 'P' AND is_verified = 1
+      ORDER BY last_name, first_name
+    ");
+    folders_json_ok($st->fetchAll(PDO::FETCH_ASSOC));
   }
 
   // ---------------- POST ROUTER ----------------
@@ -254,6 +276,54 @@ try {
       }
       folders_json_err($msg, 500);
     }
+  }
+
+  // ---------------- SET PI (solo amministratore) ----------------
+  // Un solo PI per ricerca: il nuovo diventa P, i PI precedenti restano nella ricerca come I.
+  if ($actionPost === 'set_pi') {
+    if ($userType !== 'X') folders_json_err(t('modal.researches.pi.err.admin_only.@'), 403);
+
+    $res_id = (int)($body['res_id'] ?? 0);
+    $newPi  = (int)($body['user_id'] ?? 0);
+    if ($res_id <= 0) folders_json_err(t('modal.researches.err.res_id_missing'));
+    if ($newPi <= 0) folders_json_err(t('modal.researches.pi.err.user_missing'));
+
+    $st = $pdo->prepare("SELECT res_id, res_title FROM researches WHERE res_id = ? LIMIT 1");
+    $st->execute([$res_id]);
+    $res = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$res) folders_json_err(t('modal.researches.err.not_found.@'));
+
+    $st = $pdo->prepare("
+      SELECT id, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS name
+      FROM users WHERE id = ? AND user_type = 'P' AND is_verified = 1 LIMIT 1
+    ");
+    $st->execute([$newPi]);
+    $piRow = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$piRow) folders_json_err(t('modal.researches.pi.err.not_candidate.@'));
+
+    $st = $pdo->prepare("SELECT user_id FROM users_res_permissions WHERE res_id = ? AND perm = 'P' AND user_id <> ?");
+    $st->execute([$res_id, $newPi]);
+    $oldPis = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+
+    $pdo->beginTransaction();
+    try {
+      $pdo->prepare("UPDATE users_res_permissions SET perm = 'I' WHERE res_id = ? AND perm = 'P' AND user_id <> ?")
+          ->execute([$res_id, $newPi]);
+      $pdo->prepare("
+        INSERT INTO users_res_permissions (user_id, res_id, perm) VALUES (?, ?, 'P')
+        ON DUPLICATE KEY UPDATE perm = 'P'
+      ")->execute([$newPi, $res_id]);
+      $pdo->commit();
+    } catch (Throwable $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      folders_json_err(t('modal.researches.pi.err.failed', ['error' => $e->getMessage()]), 500);
+    }
+
+    require_once __DIR__ . '/../api/log_tool.php';
+    log_activity('research:set_pi', 'research', $res_id, (string)$res['res_title'],
+      ['new_pi' => $newPi, 'old_pi_to_I' => $oldPis]);
+
+    folders_json_ok(['res_id' => $res_id, 'pi_id' => $newPi, 'pi_name' => (string)$piRow['name']]);
   }
 
   // ---------------- DELETE ----------------

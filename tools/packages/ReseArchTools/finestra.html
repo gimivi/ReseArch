@@ -64,14 +64,14 @@
   <section aria-labelledby="h-comfy">
     <h2 id="comfyui"><span id="h-comfy">ComfyUI</span></h2>
     <p class="tenue">Pacchetti installati nella cartella <code>custom_nodes</code> di ComfyUI su questo computer: <span id="c-dir"></span>. Dopo un'installazione o un aggiornamento riavviare ComfyUI.</p>
-    <h3 style="font-size:1rem" id="h-bridge">Ponte con ReseArch</h3>
+    <h3 style="font-size:1rem" id="h-bridge">ReseArch Bridge</h3>
     <p class="tenue">Necessario per prestare ComfyUI alla piattaforma: i nodi ReseArch Input, Output e Publish.</p>
     <table aria-labelledby="h-bridge">
       <thead><tr><th scope="col">Nome</th><th scope="col">Installata</th><th scope="col">Disponibile</th><th scope="col">Azioni</th></tr></thead>
       <tbody id="t-bridge"></tbody>
     </table>
     <h3 style="font-size:1rem;margin-top:1.2rem" id="h-nodi">Nodi per i flussi</h3>
-    <p class="tenue">Nodi personalizzati scritti per ReseArch, necessari solo ai flussi indicati. Quali servono a ogni flusso: sulla piattaforma, AI tools → Flussi ComfyUI → Requisiti.</p>
+    <p class="tenue">Nodi personalizzati scritti per ReseArch, necessari solo ai flussi indicati. Quali servono a ogni flusso: sulla piattaforma, AI tools → ComfyUI → Requisiti.</p>
     <table aria-labelledby="h-nodi">
       <thead><tr><th scope="col">Nome</th><th scope="col">Installata</th><th scope="col">Disponibile</th><th scope="col">Azioni</th></tr></thead>
       <tbody id="t-nodi"></tbody>
@@ -101,13 +101,17 @@
       <fieldset style="border:0;padding:0;margin-top:.8rem"><legend style="font-weight:600">Programmi offerti</legend>
         <div class="riga"><input type="checkbox" id="i-ollama"><label for="i-ollama">Ollama (modelli linguistici)</label>
         <input type="checkbox" id="i-comfy"><label for="i-comfy">ComfyUI (flussi forniti da ReseArch)</label></div>
+        <div class="riga"><input type="checkbox" id="i-remoto" aria-describedby="d-remoto"><label for="i-remoto">Comandi da remoto</label></div>
+        <div class="tenue" id="d-remoto">Dalla piattaforma (AI tools → Server), solo tu, proprietario della macchina, puoi aggiungere e togliere modelli di Ollama, aggiornare worker, ReseArch Tools e pacchetti di ComfyUI, riavviare il worker e leggerne il registro. Togliendo la spunta il worker li rifiuta tutti (vale al prossimo avvio del worker).</div>
+        <div class="riga"><input type="checkbox" id="i-ollamaupd" aria-describedby="d-ollamaupd"><label for="i-ollamaupd">Aggiornare Ollama da remoto</label></div>
+        <div class="tenue" id="d-ollamaupd">Con i comandi da remoto attivi: dalla piattaforma si può installare una versione di Ollama (l'ultima o una precisa) con il suo installatore ufficiale, firmato, controllato prima di eseguirlo. Togliendo la spunta Ollama si aggiorna solo a mano (vale al prossimo avvio del worker).</div>
       </fieldset>
       <label for="i-comfyurl">Indirizzo di ComfyUI su questo computer</label>
       <input type="text" id="i-comfyurl" style="max-width:20rem" aria-describedby="d-comfyurl">
-      <div class="tenue" id="d-comfyurl">Di solito http://127.0.0.1:8188. Serve il ponte research_bridge in ComfyUI (sezione ComfyUI). Con tutti e due, un lavoro alla volta sulla scheda: la memoria si libera passando da uno all'altro.</div>
+      <div class="tenue" id="d-comfyurl">Di solito http://127.0.0.1:8188. Serve ReseArch Bridge (research_bridge) in ComfyUI (sezione ComfyUI). Con tutti e due, un lavoro alla volta sulla scheda: la memoria si libera passando da uno all'altro.</div>
       <label for="i-comfydir">Cartella di ComfyUI</label>
       <input type="text" id="i-comfydir" placeholder="C:\AI\ComfyUI_windows_portable\ComfyUI" aria-describedby="d-comfydir">
-      <div class="tenue" id="d-comfydir">Quella che contiene main.py e custom_nodes: qui il gestore installa il ponte e i nodi per i flussi. Vuota = non usata.</div>
+      <div class="tenue" id="d-comfydir">Quella che contiene main.py e custom_nodes: qui il gestore installa ReseArch Bridge e i nodi per i flussi. Vuota = non usata.</div>
       <fieldset style="border:0;padding:0;margin-top:.8rem"><legend style="font-weight:600">Classi di lavoro</legend>
         <div class="riga"><input type="checkbox" id="i-batch"><label for="i-batch">batch (lavori lunghi)</label>
         <input type="checkbox" id="i-realtime"><label for="i-realtime">realtime (Assistente, chat)</label></div>
@@ -162,7 +166,8 @@ function disegna() {
     const nuovo = p.installata && p.version && p.installata !== p.version;
     const b = [];
     if (p.id === 'ReseArchTools') {
-      if (p.version && p.version !== s.versione) b.push(`<span>Nuova versione: scaricala dalla piattaforma (AI tools) ed estraila sopra questa cartella.</span>`);
+      // si aggiorna da sé (2026-12-30): sostituisce i propri file, si riavvia e riapre questa finestra
+      if (p.version && p.version !== s.versione) b.push(`<button type="button" data-az="aggiorna_gestore" class="primario" ${occupato ? 'disabled' : ''}>Aggiorna ReseArch Tools</button>`);
     } else if (p.version) {
       const senza = p.target === 'comfyui' && !s.imp.comfy_dir;
       b.push(`<button type="button" data-az="installa" data-id="${esc(p.id)}" ${occupato || senza ? 'disabled' : ''}${senza ? ' title="Indicare prima la cartella di ComfyUI"' : ''} class="${nuovo || !p.installata ? 'primario' : ''}">${p.installata ? (nuovo ? 'Aggiorna' : 'Reinstalla') : 'Installa'}</button>`);
@@ -197,7 +202,7 @@ function disegna() {
     $('i-batch').checked = i.worker_classi.includes('batch'); $('i-realtime').checked = i.worker_classi.includes('realtime');
     $('i-slots').value = i.worker_slots; $('i-modelli').value = (i.worker_modelli || []).join(', ');
     $('i-avvio').checked = i.avvio_windows;
-    $('i-ollama').checked = i.worker_ollama; $('i-comfy').checked = i.worker_comfy; $('i-comfyurl').value = i.worker_comfy_url;
+    $('i-ollama').checked = i.worker_ollama; $('i-comfy').checked = i.worker_comfy; $('i-remoto').checked = i.worker_remoto !== false; $('i-ollamaupd').checked = i.ollama_remoto !== false; $('i-comfyurl').value = i.worker_comfy_url;
     $('i-comfydir').value = i.comfy_dir || '';
   }
   for (const [id, chiave, nota] of [['i-token', 'token', 's-token'], ['i-wtoken', 'worker_token', 's-wtoken']]) {
@@ -228,6 +233,11 @@ document.addEventListener('click', async (ev) => {
   }
   const b = ev.target.closest('button[data-az]'); if (!b) return;
   if (b.dataset.az === 'svuota_registro' && !confirm('Svuotare il registro?')) return;
+  if (b.dataset.az === 'aggiorna_gestore') {
+    if (!confirm('Aggiornare ReseArch Tools? Il worker si ferma (un lavoro in corso finisce in errore), il gestore si riavvia e riapre questa finestra fra qualche secondo. La versione attuale resta in dati\\precedente.')) return;
+    if (await azione('aggiorna_gestore')) messaggio('Aggiornamento in corso: questa finestra si riaprirà con la versione nuova. Se non si riapre, avvia ReseArch Tools dal menu Start.');
+    return;
+  }
   const ok = await azione(b.dataset.az, b.dataset.id ? { id: b.dataset.id } : (b.dataset.quale ? { quale: b.dataset.quale } : {}));
   const pk = ultimo?.pacchetti.find(p => p.id === b.dataset.id);
   if (ok && b.dataset.az === 'installa' && pk?.target === 'comfyui') messaggio(`${pk.name} installato in ComfyUI: riavviare ComfyUI per caricare i nodi.`);
@@ -242,7 +252,7 @@ $('f-imp').onsubmit = async (ev) => {
   const ok = await azione('impostazioni', {
     url: $('i-url').value, token: $('i-token').value, worker_nome: $('i-wnome').value, worker_token: $('i-wtoken').value,
     worker_classi: classi, worker_slots: $('i-slots').value, worker_modelli: $('i-modelli').value, avvio_windows: $('i-avvio').checked,
-    worker_ollama: $('i-ollama').checked, worker_comfy: $('i-comfy').checked, worker_comfy_url: $('i-comfyurl').value, comfy_dir: $('i-comfydir').value });
+    worker_ollama: $('i-ollama').checked, worker_comfy: $('i-comfy').checked, worker_remoto: $('i-remoto').checked, ollama_remoto: $('i-ollamaupd').checked, worker_comfy_url: $('i-comfyurl').value, comfy_dir: $('i-comfydir').value });
   if (ok) { $('i-token').value = ''; $('i-wtoken').value = ''; formToccato = false; messaggio('Impostazioni salvate.'); await aggiorna(); }
 };
 aggiorna();

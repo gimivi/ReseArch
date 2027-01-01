@@ -60,6 +60,9 @@ return [
     // (2026-12-08) PSG: descrittore DeepZoom .dzi (XML, servito da RA_Data come application/octet-stream:
     // mai aperto come documento, quindi non in 'sandbox_ext'); la cartella <nome>_files sta accanto
     'dzi',
+    // (2026-12-31) SQT e letture delle fonti: database SQLite che sono modelli di un oggetto
+    // (api/sqlite_grid.php li apre dal disco; RA_Data li serve come application/octet-stream, da scaricare)
+    'sqlite', 'sqlite3', 'db',
   ],
 
   // (2026-10-07) Estensioni che, aperte come documento, possono eseguire script sulla stessa

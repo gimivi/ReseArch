@@ -11,10 +11,15 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Benvenuto" }
   Il logo usa img/Logo_Research.svg: il percorso relativo funziona perché in modalità flow la pagina sta dentro dashboard.php.
   Pulsanti:
-   - "Registrati" (nota dei ruoli) è un link a register.php, come la voce del menu per gli ospiti (ui/header.php).
+   - La nota dei ruoli rimanda alle voci del menu per gli ospiti (ui/header.php): «Registrati con <fornitore>»
+     (api/sso_start.php?mode=register → sso_register.php, _doc/arch-sso-ospiti.md §3.5) e «Crea un account con email e
+     password» (register.php, link diretto qui).
    - "Apri le configurazioni" apre #modalDashboardCfg (presente per chi ha ricerca e WP, ospiti compresi).
    - #rh-go-logo (il logo): vedi la nota in testa (data-help).
   Nessuno script. Agganci: #rh-help, #rh-go-logo, #rh-sec-start, #rh-sec-org, #rh-sec-header, #rh-sec-roles, #rh-sec-footer
+  Copre: ui/header.php, ui/foother.php, sso_register.php, partials/role_levels.php
+  Aggiornata: 2027-01-01 (registrazione con l'account esterno, senza password; richiesta di passaggio a Utente)
+  Fonti: _doc/arch-sso-ospiti.md §3.5, _doc/arch-permessi.md §11.10, lang/it.json (roles.levels.*)
 -->
 <style>
   .rh-help {
@@ -196,14 +201,25 @@
           <tr><td>Amministratore (X)</td><td>Gestisce la piattaforma: vede e modifica tutto.</td></tr>
           <tr><td>Responsabile scientifico (P)</td><td>Può creare ricerche e guidarle.</td></tr>
           <tr><td>Ricercatore (I)</td><td>Può partecipare alle ricerche; vede anche i materiali aperti ai ricercatori della piattaforma.</td></tr>
-          <tr><td>Utente (U)</td><td>Abilitato dall'amministratore; vede i materiali pubblici e può collaborare a una ricerca.</td></tr>
-          <tr><td>Osservatore (V)</td><td>Chi si è registrato e ha confermato l'email: vede i materiali pubblici.</td></tr>
+          <tr><td>Utente (U)</td><td>Come l'osservatore, e in più usa gli strumenti che lavorano in memoria senza salvare (misure, filtri,
+              viste, spostamenti nel 3D), legge i flow e può collaborare a una ricerca. Lo decide l'amministratore, su richiesta.</td></tr>
+          <tr><td>Osservatore (V)</td><td>Chi si è registrato: vede i materiali pubblici della piattaforma e quelli delle ricerche a cui è invitato.</td></tr>
           <tr><td>Ospite (G)</td><td>Entra con un account esterno (ORCID, Google, GitHub…): vede solo i materiali aperti agli ospiti.</td></tr>
         </tbody>
       </table>
     </div>
     <p class="rh-note">Come ospite apri le configurazioni e usi gli oggetti che contengono, senza modificarli. Alcuni strumenti dei
-       pannelli compaiono solo a chi può modificare. Per avere di più, scegli <a href="register.php"><strong>Registrati</strong></a> (anche dal menu).</p>
+       pannelli compaiono solo a chi può modificare.</p>
+    <h4>Registrarsi</h4>
+    <ul>
+      <li>Menu <span class="rh-ui">☰</span> → <span class="rh-ui">Registrati con Google</span> (o ORCID, GitHub: lo stesso account con cui
+          sei entrato). <strong>Non serve una password</strong>: nome, cognome e nome utente sono già compilati con i dati del fornitore
+          e li puoi correggere; da allora il pulsante <span class="rh-ui">Accedi con…</span> ti fa entrare come membro.</li>
+      <li>Se il fornitore non dà un'email verificata (di solito ORCID), la scrivi e la confermi con il link che ricevi.</li>
+      <li>Nella stessa pagina puoi chiedere il passaggio a <strong>Utente (U)</strong>: l'amministratore riceve la richiesta e decide.
+          Puoi chiederlo anche dopo, dal <strong>Profilo</strong>.</li>
+      <li>In alternativa: <a href="register.php"><strong>Crea un account con email e password</strong></a> (anche dal menu).</li>
+    </ul>
 
   </section>
 

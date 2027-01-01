@@ -2,7 +2,7 @@
 // =============================================================================
 // api/ai_file.php — scarica un file della coda AI (risultato di un flusso ComfyUI)
 // =============================================================================
-// _doc/arch-server-ai-spark.md §15.  GET ?t=<token>&n=<nome.ext>
+// _doc/arch-server-ai-spark.md §5.  GET ?t=<token>&n=<nome.ext>
 // Solo il proprietario (sessione o token personale Bearer rat_…). L'URL finisce con il nome vero
 // del file: i caricatori 3D (glb, obj, ply…) riconoscono il formato dall'estensione.
 // I file restano files_retention_days giorni (7), poi spariscono.

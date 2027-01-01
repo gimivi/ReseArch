@@ -204,6 +204,18 @@ function upl_models_using(PDO $pdo, int $folder_id, string $rel): array {
 
 $_action = (string)($_GET['action'] ?? $_POST['action'] ?? '');
 
+/**
+ * (2026-12-31) Database SQLite: accanto al file stanno i file d'appoggio -wal, -shm (e -journal). Se restano quando il
+ * file si sostituisce o si elimina, SQLite potrebbe riapplicare al file nuovo le pagine del vecchio (-wal) senza
+ * errori: si tolgono insieme al file. Solo per le estensioni SQLite.
+ */
+function upl_sqlite_sidecars(string $abs): void {
+  if (!in_array(strtolower(pathinfo($abs, PATHINFO_EXTENSION)), ['sqlite', 'sqlite3', 'db'], true)) return;
+  foreach (['-wal', '-shm', '-journal'] as $suffix) {
+    if (is_file($abs . $suffix) && !@unlink($abs . $suffix)) error_log("[uploads] non cancellato: $abs$suffix");
+  }
+}
+
 if ($_action === 'file_usage' || $_action === 'delete_file') {
   if (!upl_is_admin($user)) json_err(t('modal.uploads.err.admin_only.@'), 403);
   $folder_id = (int)($_GET['folder_id'] ?? $_POST['folder_id'] ?? 0);
@@ -219,6 +231,7 @@ if ($_action === 'file_usage' || $_action === 'delete_file') {
   $models = upl_models_using($pdo, $folder_id, $rel);
   $size = (int)@filesize($abs);
   if (!@unlink($abs)) json_err(t('modal.uploads.err.delete_failed'), 500);
+  upl_sqlite_sidecars($abs);
 
   log_activity('file:delete', 'file', $folder_id, $rel, [
     'size'   => $size,
@@ -306,6 +319,7 @@ if (file_exists($dest) && empty($CFG['overwrite'])) {
 if (file_exists($dest) && !@unlink($dest)) {
   // non blocco: provo comunque move_uploaded_file
 }
+upl_sqlite_sidecars($dest);   // database SQLite sostituito: via anche -wal e -shm del vecchio
 
 if (!@move_uploaded_file($f['tmp_name'], $dest)) {
   json_err(t('modal.uploads.err.move_failed'), 500);

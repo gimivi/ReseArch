@@ -2,6 +2,8 @@
 <!--
   Pulsanti con data-help="<chiave>": vedi help-nodes-OLY.html (flow-help-caller.clipboard.json).
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Panorami, i nodi" }
+  Copre: app/PSG_sub_modules/* (nodi PSG/*)
+  Aggiornata: 2026-12-13
 -->
 <style>
   .rh-help {
@@ -132,7 +134,7 @@
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
           <tr><td><code>Point/List</code></td><td>I punti collimati: sono le osservazioni dei teodoliti.</td></tr>
-          <tr><td><code>Annotation/List · Add · Remove · Show · Focus</code></td><td>Legge, aggiunge (W3C), toglie, accende/spegne per Layer, inquadra le annotazioni.</td></tr>
+          <tr><td><code>Annotation/List</code> · <code>Annotation/Add</code> · <code>Annotation/Remove</code> · <code>Annotation/Show</code> · <code>Annotation/Focus</code></td><td>Legge, aggiunge (W3C), toglie, accende/spegne per Layer, inquadra le annotazioni.</td></tr>
         </tbody>
       </table>
     </div>
@@ -145,7 +147,7 @@
         <caption class="visually-hidden">Nodi: Visita</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Tour/Go · Current · Nodes · Arrows</code></td><td>Va a un panorama, panorama corrente, elenco, frecce accese/spente.</td></tr>
+          <tr><td><code>Tour/Go</code> · <code>Tour/Current</code> · <code>Tour/Nodes</code> · <code>Tour/Arrows</code></td><td>Va a un panorama, panorama corrente, elenco, frecce accese/spente.</td></tr>
         </tbody>
       </table>
     </div>
@@ -175,7 +177,7 @@
         <caption class="visually-hidden">Nodi: Teodoliti virtuali</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Station/Get · Save</code></td><td>Stazione (posizione e orientamento) del panorama.</td></tr>
+          <tr><td><code>Station/Get</code> · <code>Station/Save</code></td><td>Stazione (posizione e orientamento) del panorama.</td></tr>
           <tr><td><code>Tools/Survey/Known Points</code></td><td>Punti noti scritti o da CSV/JSON (X Est, Y Nord, Z alto).</td></tr>
           <tr><td><code>Tools/Survey/Resection 3D</code></td><td>Stazione da almeno 3 punti noti, con gli scarti.</td></tr>
           <tr><td><code>Tools/Survey/Intersection</code></td><td>Punti 3D da due o più stazioni, con scarto e angolo fra i raggi.</td></tr>

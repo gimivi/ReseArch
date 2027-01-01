@@ -56,6 +56,7 @@
       this.outW = outW;
       this.outH = outH;
       this.outFormat = outFormat || "image/jpeg";
+      this.bg = null;     // sfondo dell'anteprima (solo a video): null = grigio chiaro
 
       this.img = null;
       this.zoom = 1;      // relative to cover scale
@@ -146,17 +147,30 @@
       this.offsetY = Math.max(-maxY, Math.min(maxY, this.offsetY));
     }
 
+    /**
+     * Sfondo dell'anteprima (i loghi: il colore della ricerca, come nell'intestazione, così la
+     * trasparenza del PNG si vede com'è). Solo a video: il file salvato resta trasparente.
+     * Il suggerimento passa a testo chiaro sugli sfondi scuri (contrasto).
+     */
+    setBackground(hex){
+      this.bg = hex || null;
+      const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(this.bg || "");
+      const lum = m ? (0.2126*parseInt(m[1],16) + 0.7152*parseInt(m[2],16) + 0.0722*parseInt(m[3],16)) / 255 : 1;
+      this.hintEl.style.color = lum < 0.5 ? "#ffffff" : "";
+      this.render();
+    }
+
     render(){
       const cw = this.canvas.getBoundingClientRect().width;
       const ch = this.canvas.getBoundingClientRect().height;
 
       this.ctx.clearRect(0,0,cw,ch);
-      this.ctx.fillStyle = "#f2f2f2";
+      this.ctx.fillStyle = this.bg || "#f2f2f2";
       this.ctx.fillRect(0,0,cw,ch);
 
       if(!this.img){
         this.hintEl.style.display = "";
-        this.ctx.strokeStyle = "#e7e7e7";
+        this.ctx.strokeStyle = this.bg ? "rgba(128,128,128,0.25)" : "#e7e7e7";
         for(let x=0; x<cw; x+=40){ this.ctx.beginPath(); this.ctx.moveTo(x,0); this.ctx.lineTo(x,ch); this.ctx.stroke(); }
         for(let y=0; y<ch; y+=40){ this.ctx.beginPath(); this.ctx.moveTo(0,y); this.ctx.lineTo(cw,y); this.ctx.stroke(); }
         return;
@@ -405,6 +419,12 @@
     const v = HEX_RE.test(hex || "") ? hex : "#555555";
     resColorPicker.value = v;
     resColorHex.value    = v;
+    logosBackground(v);
+  }
+  // Anteprime dei loghi sullo sfondo del colore della ricerca (come nell'intestazione)
+  function logosBackground(hex){
+    logoR.setBackground(hex);
+    logoP.setBackground(hex);
   }
   function isColorModified(){
     return colorDirty && HEX_RE.test(resColorHex.value) && resColorHex.value.toLowerCase() !== loadedColor.toLowerCase();
@@ -414,11 +434,12 @@
   resColorPicker.addEventListener("input", ()=>{
     resColorHex.value = resColorPicker.value;
     colorDirty = true;
+    logosBackground(resColorPicker.value);
   });
   // Il campo testo è editabile a mano: aggiorna il picker solo se il valore è un hex valido.
   resColorHex.addEventListener("input", ()=>{
     colorDirty = true;
-    if(HEX_RE.test(resColorHex.value)) resColorPicker.value = resColorHex.value;
+    if(HEX_RE.test(resColorHex.value)){ resColorPicker.value = resColorHex.value; logosBackground(resColorHex.value); }
   });
 
   async function loadExistingForSelected(){

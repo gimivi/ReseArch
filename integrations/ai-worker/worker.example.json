@@ -8,5 +8,8 @@
   "classes": ["realtime", "batch"],
   "kinds": ["chat", "generate", "embed"],
   "slots": 2,
-  "models_allow": []
+  "models_allow": [],
+  "remote": true,
+  "comfyui_dir": "",
+  "hf_token": ""
 }

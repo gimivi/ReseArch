@@ -11,6 +11,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Database, i nodi" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-ui, #rh-go-spec
+  Copre: app/MYS_sub_modules/MYS-flow-nodes.mjs (valgono anche per SQT)
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -90,7 +92,7 @@
     Ingressi, uscite e formato dei dati sono nell'editor dei flow: seleziona il nodo e premi
     <span class="rh-ui"><i class="bi bi-question-circle" aria-hidden="true"></i> Help nodo selezionato</span> nella barra dell'editor.
   </p>
-  <p class="rh-where">Nel menu dell'editor i nodi stanno sotto <span class="rh-ui">DBS → MYS</span>, poi la famiglia. Lavorano nel flow di un oggetto tabella del database, o con il pulsante <span class="rh-ui">Testa su panel</span> dell'editor, su un pannello aperto.</p>
+  <p class="rh-where">Nel menu dell'editor i nodi stanno sotto <span class="rh-ui">DBS → MYS</span>, poi la famiglia. Lavorano nel flow di un oggetto tabella del database (MYS) o database SQLite (SQT), o con il pulsante <span class="rh-ui">Testa su panel</span> dell'editor, su un pannello aperto.</p>
 
   <nav aria-label="Famiglie di nodi">
     <ul class="rh-index">
@@ -110,6 +112,7 @@
         <tbody>
           <tr><td><code>Data/Refresh</code></td><td>Rilegge i dati, anche con un filtro.</td></tr>
           <tr><td><code>Data/GetSelectedRow</code></td><td>L'ultima riga cliccata.</td></tr>
+          <tr><td><code>Data/Get Rows</code></td><td>Le righe caricate nella tabella (tutte o solo quelle che passano la ricerca), per esempio da trasformare in CSV con <code>Params/Data/Rows To CSV</code>.</td></tr>
         </tbody>
       </table>
     </div>

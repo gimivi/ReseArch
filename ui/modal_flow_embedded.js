@@ -3,7 +3,7 @@
 // Richiede: window.__FLOWEMB_CALLER_PANEL__ impostato dal click handler in
 // dashboard.php prima di aprire #modalFlowEmbedded.
 
-// Bersaglio "Dashboard" (2026-10-04, _doc/arch-flow-dashboard.md §3.4): in cima
+// Bersaglio "Dashboard" (2026-10-04, _doc/arch-flow-dashboard.md §4): in cima
 // all'elenco la Config caricata nella dashboard — i suoi flow dashboard si aprono
 // e si creano qui, come quelli di un oggetto. Senza Config caricata la voce dice
 // "Nessuna dashboard attiva".

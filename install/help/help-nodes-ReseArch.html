@@ -1,0 +1,213 @@
+<meta charset="utf-8">
+<!--
+  Guida SINTETICA dei nodi ReseArch: pannelli, oggetti, App Bus: famiglie e una riga per nodo, per dare una prima idea.
+  Porte, formati e proprietà NON vanno qui: stanno nell'editor dei flow (pannello "Help nodo selezionato",
+  desc e portHelp dei nodi). Pulsanti data-help: flow-help-caller.clipboard.json.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: ReseArch: pannelli, oggetti, App Bus" }
+  Copre: app/FLE_sub_modules/FLE-nodes.mjs, FLE-web-nodes.mjs, FLE-service-nodes.mjs, FLE-library-nodes.mjs, FLE-device-nodes.mjs, app/AppBus-flow-nodes.mjs
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-panel, #rh-sec-objects, #rh-sec-bus, #rh-sec-logic, #rh-sec-context, #rh-sec-web, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-grid-1x2" aria-hidden="true"></i> ReseArch: pannelli, oggetti, App Bus</h2>
+  <p class="rh-lead">
+    I nodi della piattaforma che valgono per tutte le App: menu e piè di pagina del pannello, oggetti e modelli, dashboard, comunicazione fra pannelli (App Bus), librerie e servizi esterni, dispositivi, siti web.
+    Ingressi, uscite e formato dei dati sono nell'editor dei flow: seleziona il nodo e premi
+    <span class="rh-ui"><i class="bi bi-question-circle" aria-hidden="true"></i> Help nodo selezionato</span> nella barra dell'editor.
+  </p>
+  <p class="rh-where">Nel menu dell'editor: <span class="rh-ui">ReseArch</span> e <span class="rh-ui">Web</span>. I nodi di pannello (menu, piè di pagina, oggetto) agiscono sul pannello del flow; gli altri funzionano ovunque.</p>
+
+  <nav aria-label="Famiglie di nodi">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-panel"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i>Menu e piè di pagina del pannello</a></li>
+      <li><a href="#rh-sec-objects"><i class="bi bi-box" aria-hidden="true"></i>Oggetti, modelli, dashboard</a></li>
+      <li><a href="#rh-sec-bus"><i class="bi bi-broadcast-pin" aria-hidden="true"></i>App Bus: parlare con gli altri pannelli</a></li>
+      <li><a href="#rh-sec-logic"><i class="bi bi-calculator" aria-hidden="true"></i>Calcoli e controllo</a></li>
+      <li><a href="#rh-sec-context"><i class="bi bi-plug" aria-hidden="true"></i>Librerie, servizi, dispositivi</a></li>
+      <li><a href="#rh-sec-web"><i class="bi bi-globe" aria-hidden="true"></i>Web</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-panel" aria-labelledby="rh-sec-panel-t">
+    <h3 id="rh-sec-panel-t"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i>Menu e piè di pagina del pannello</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Menu e piè di pagina del pannello</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReseArch/Menu/Command</code></td><td>Aggiunge una voce al menu sinistro (comandi dell'oggetto) o destro (comandi dell'App) del pannello; al clic emette un evento.</td></tr>
+          <tr><td><code>ReseArch/Menu/Status</code></td><td>Una voce del menu sinistro che mostra un valore aggiornato.</td></tr>
+          <tr><td><code>ReseArch/Panel/Status</code> · <code>ReseArch/Panel/Hints</code></td><td>Scrive nel piè di pagina: lo stato (a sinistra) · i suggerimenti (al centro).</td></tr>
+          <tr><td><code>ReseArch/Panel/Message</code></td><td>Una piccola finestra con titolo, testo e Chiudi; non blocca la pagina.</td></tr>
+          <tr><td><code>ReseArch/Remote/Button</code></td><td>Un pulsante F1-F4 del cellulare usato come telecomando del pannello.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-objects" aria-labelledby="rh-sec-objects-t">
+    <h3 id="rh-sec-objects-t"><i class="bi bi-box" aria-hidden="true"></i>Oggetti, modelli, dashboard</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Oggetti, modelli, dashboard</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReseArch/Object/Open</code></td><td>Apre un altro oggetto nel pannello del flow (e ferma questo flow).</td></tr>
+          <tr><td><code>ReseArch/Object/Index</code></td><td>Trova un oggetto del work package da una chiave stabile (il nome del file del suo modello) invece che dal numero, che cambia da un'installazione all'altra.</td></tr>
+          <tr><td><code>ReseArch/Object/Model List</code></td><td>I modelli dell'oggetto del pannello.</td></tr>
+          <tr><td><code>ReseArch/Model/Find</code></td><td>I modelli che puoi usare nel work package del pannello (del WP, condivisi dalla ricerca o dalla piattaforma), per estensione e cartella: per esempio le fonti PDF di una lettura, pronte per <code>HTM/DOM/Check List</code>.</td></tr>
+          <tr><td><code>ReseArch/Model/Save</code> · <code>ReseArch/Model/Load</code></td><td>Salva un valore come modello dell'oggetto (privato, poi condivisibile) · elenca e apre quelli salvati.</td></tr>
+          <tr><td><code>ReseArch/Dashboard/Config List</code> · <code>ReseArch/Dashboard/Open</code></td><td>Le configurazioni di dashboard del work package · ne apre una (sostituisce tutti i pannelli).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-bus" aria-labelledby="rh-sec-bus-t">
+    <h3 id="rh-sec-bus-t"><i class="bi bi-broadcast-pin" aria-hidden="true"></i>App Bus: parlare con gli altri pannelli</h3>
+    <p>Un pannello pubblica un messaggio su un canale (<em>topic</em>), gli altri lo ricevono. Così, per esempio, la riga scelta in una tabella apre la pagina giusta di un PDF.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: App Bus: parlare con gli altri pannelli</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReseArch/App Bus/Emitter</code></td><td>Pubblica un valore sul canale; con <em>retain</em> lo ricevono anche i pannelli aperti dopo.</td></tr>
+          <tr><td><code>ReseArch/App Bus/Receiver</code></td><td>Riceve i messaggi del canale (tutto, un campo o alcuni campi).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-logic" aria-labelledby="rh-sec-logic-t">
+    <h3 id="rh-sec-logic-t"><i class="bi bi-calculator" aria-hidden="true"></i>Calcoli e controllo</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Calcoli e controllo</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReseArch/Expression/Formula</code></td><td>Applica un'espressione numerica alla variabile <code>x</code>.</td></tr>
+          <tr><td><code>ReseArch/Filter/Gate</code></td><td>Valuta una condizione sul valore ed emette <em>pass</em> o <em>block</em>.</td></tr>
+          <tr><td><code>ReseArch/Tools/Debounce</code></td><td>Ritarda l'evento e scarta quelli intermedi.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-context" aria-labelledby="rh-sec-context-t">
+    <h3 id="rh-sec-context-t"><i class="bi bi-plug" aria-hidden="true"></i>Librerie, servizi, dispositivi</h3>
+    <p>Mettono a disposizione del flow, con un nome e senza fili, una libreria, un servizio o un dispositivo. Alcuni sono <strong>nodi critici</strong>: il flow va validato.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Librerie, servizi, dispositivi</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReseArch/Context/Library List</code> · <code>ReseArch/Context/Library</code></td><td>Sceglie una libreria dal catalogo del server (o da un indirizzo) e la carica (nodo critico).</td></tr>
+          <tr><td><code>ReseArch/Context/Call</code> · <code>ReseArch/Context/Method</code></td><td>Usa la libreria: chiama una funzione, crea un oggetto, legge un valore · usa un oggetto creato dalla libreria.</td></tr>
+          <tr><td><code>ReseArch/Context/Service</code></td><td>Definisce il collegamento a Ollama o ComfyUI, diretto o attraverso il server AI della piattaforma (nodo critico).</td></tr>
+          <tr><td><code>ReseArch/Context/Device</code></td><td>Apre il collegamento a un dispositivo (ESP8266, ESP32, Arduino) via USB, Bluetooth o MQTT, per i nodi IoT (guida Dati, calcoli e strumenti).</td></tr>
+          <tr><td><code>ReseArch/Network/In sviluppo</code></td><td>Segnaposto: non fa nulla. I nodi HTTP e WebSocket originali sono stati tolti per sicurezza.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-web" aria-labelledby="rh-sec-web-t">
+    <h3 id="rh-sec-web-t"><i class="bi bi-globe" aria-hidden="true"></i>Web</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Web</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Web/Open Window</code></td><td>Apre un indirizzo in una nuova scheda (solo subito dopo un clic dell'utente).</td></tr>
+          <tr><td><code>Web/URL/Describe</code> · <code>Web/URL/Describe List</code></td><td>Descrive uno o più indirizzi senza contattarli: sito, file, tipo (pdf, immagine, video, wikipedia, pagina), etichetta e icona, pronti per <code>HTM/DOM/Button Row</code>.</td></tr>
+          <tr><td><code>Web/URL/Frame Check</code> · <code>Web/URL/Frame Check List</code></td><td>Chiede al server se un sito si lascia mostrare in un riquadro (iframe) · lo verifica in anticipo per un elenco.</td></tr>
+          <tr><td><code>Web/Wikipedia/Article</code></td><td>Legge una voce di Wikipedia (testo, sezioni, immagini, tabelle) pronta per <code>HTM/DOM/Set HTML</code>.</td></tr>
+          <tr><td><code>Web/Open-Meteo/Forecast</code></td><td>Dati meteo per uno o più punti da Open-Meteo: previsioni fino a 16 giorni o dati storici dal 1940.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-Flow" data-help="help-nodes-Flow">
+        <i class="bi bi-lightning" aria-hidden="true"></i> Eventi, logica, cicli
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-Params" data-help="help-nodes-Params">
+        <i class="bi bi-sliders" aria-hidden="true"></i> Dati, calcoli e strumenti
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-pannello-intestazione-footer" data-help="help-pannello-intestazione-footer">
+        <i class="bi bi-layout-text-window" aria-hidden="true"></i> Intestazione e piè di pagina
+      </button>
+    </div>
+  </section>
+</div>

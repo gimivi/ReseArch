@@ -90,6 +90,8 @@ import { t, te } from "../app/shared/i18n.mjs";
     detailsEl.innerHTML = "";
     modelsAreaEl.innerHTML = "";
     modelsCountEl.textContent = "";
+    document.getElementById("treeObjModelsToggleAll")?.classList.add("d-none");
+    document.getElementById("treeObjFlowsToggleAll")?.classList.add("d-none");
     flowsAreaEl.innerHTML = "";
     flowsCountEl.textContent = "";
   }
@@ -230,8 +232,10 @@ function renderObjectDetails(obj) {
 }
 
 function renderModelsList(models) {
+  const toggleAllBtn = document.getElementById("treeObjModelsToggleAll");
   if (!models || models.length === 0) {
     modelsAreaEl.innerHTML = `<div class="text-muted small">${te('modal.tree_obj.no_models.@')}</div>`;
+    toggleAllBtn?.classList.add("d-none");
     return;
   }
 
@@ -241,10 +245,34 @@ function renderModelsList(models) {
 
   const ul = document.createElement("ul");
   ul.className = "list-group";
+  const checks = [];   // [mod_id, checkbox]
 
-  models.forEach(m => {
+  // Lista in ordine alfabetico naturale («Sala 2» prima di «Sala 10»), poi mod_id. Solo
+  // per leggerla: il pannello riceve i modelli nell'ordine dell'oggetto (sort_order, finestra
+  // Collegamenti), perché Carica filtra lastLoadedModels, che resta in quell'ordine.
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const shown = [...models].sort((a, b) =>
+    coll.compare(String(a.mod_name ?? ""), String(b.mod_name ?? "")) || (Number(a.mod_id) - Number(b.mod_id)));
+
+  function refreshLoadAndToggle() {
+    const loadBtn = document.getElementById("treeObjLoadBtn");
+    if (loadBtn) loadBtn.disabled = !(selectedObj && callerPanel && selectedModelIds.size > 0);
+    if (toggleAllBtn) {
+      const all = selectedModelIds.size === models.length;
+      toggleAllBtn.textContent = all ? t('modal.tree_obj.deselect_all') : t('modal.tree_obj.select_all');
+    }
+  }
+
+  shown.forEach(m => {
+    // Riga (2026-12-25): un clic sulla riga, sull'id o sulla freccia apre i dettagli del
+    // modello (descrizione, cartella, file, WP se di un altro, autori). La casella seleziona.
     const li = document.createElement("li");
-    li.className = "list-group-item d-flex gap-2 align-items-center";
+    li.className = "list-group-item p-0";
+
+    const head = document.createElement("div");
+    head.className = "d-flex gap-2 align-items-center px-3 py-2";
+    head.style.cursor = "pointer";
+    li.appendChild(head);
 
     // Checkbox selezione
     const chk = document.createElement("input");
@@ -256,28 +284,32 @@ function renderModelsList(models) {
     chk.addEventListener("change", () => {
       if (chk.checked) selectedModelIds.add(m.mod_id);
       else selectedModelIds.delete(m.mod_id);
-      // Aggiorna stato del Load button
-      const loadBtn = document.getElementById("treeObjLoadBtn");
-      if (loadBtn) loadBtn.disabled = !(selectedObj && callerPanel && selectedModelIds.size > 0);
+      refreshLoadAndToggle();
     });
-    li.appendChild(chk);
+    head.appendChild(chk);
+    checks.push([m.mod_id, chk]);
 
-    // mod_id con tooltip su filename
+    // Freccia: apre/chiude i dettagli (raggiungibile da tastiera)
+    const detId = `treeObjModDet_${m.mod_id}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-link btn-sm p-0 text-body flex-shrink-0";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", detId);
+    btn.setAttribute("aria-label", t('modal.tree_obj.model_details', { name: m.mod_name || m.mod_id }));
+    btn.innerHTML = `<i class="bi bi-chevron-right" aria-hidden="true"></i>`;
+    head.appendChild(btn);
+
     const idSpan = document.createElement("span");
     idSpan.className = "badge bg-secondary";
     idSpan.textContent = String(m.mod_id);
-    idSpan.setAttribute("data-bs-toggle", "tooltip");
-    idSpan.setAttribute("data-bs-title", String(m.mod_filename || ""));
-    li.appendChild(idSpan);
+    head.appendChild(idSpan);
 
-    // mod_name con tooltip su description
     const nameSpan = document.createElement("span");
     nameSpan.className = "text-body";
     nameSpan.id = `treeObjModName_${m.mod_id}`;
     nameSpan.textContent = String(m.mod_name || "");
-    nameSpan.setAttribute("data-bs-toggle", "tooltip");
-    nameSpan.setAttribute("data-bs-title", String(m.mod_description || ""));
-    li.appendChild(nameSpan);
+    head.appendChild(nameSpan);
 
     // Autori del modello: primo autore + "et al." con l'elenco nel tooltip
     const authors = authorsHtml(m.authors);
@@ -285,11 +317,61 @@ function renderModelsList(models) {
       const authSpan = document.createElement("span");
       authSpan.className = "small text-muted ms-auto text-end";
       authSpan.innerHTML = authors;
-      li.appendChild(authSpan);
+      head.appendChild(authSpan);
     }
+
+    // Dettagli
+    const det = document.createElement("div");
+    det.id = detId;
+    det.className = "small border-top px-3 py-2 bg-body-tertiary d-none";
+    const dash = `<span class="text-muted">—</span>`;
+    const rows = [
+      [t('common.description'), m.mod_description ? esc(m.mod_description) : dash],
+      [t('common.folder'), m.subfolder_name ? esc(m.subfolder_name) : dash],
+      [t('common.file'), m.mod_filename
+        ? `<code class="text-break">${esc(m.mod_filename)}</code>`
+        : `<span class="text-muted">${te('modal.tree_obj.no_file')}</span>`],
+    ];
+    const curWp = Number((typeof workpackage !== "undefined" && workpackage?.wp_id) || 0);
+    if (curWp && Number(m.wp_id) !== curWp) {
+      rows.push([t('modal.tree_obj.model_wp.@'), te('modal.tree_obj.model_other_wp.@', { id: m.wp_id })]);
+    }
+    if (Array.isArray(m.authors) && m.authors.length) {
+      rows.push([t('modal.tree_obj.authors_label'), m.authors
+        .map(a => `${esc(a.name)} <span class="text-muted">(${te(a.role === "C" ? "modal.item_authors.role.C" : "modal.item_authors.role.A")})</span>`)
+        .join(", ")]);
+    }
+    det.innerHTML = `<dl class="row mb-0">` + rows.map(([k, v]) =>
+      `<dt class="col-sm-3 fw-normal text-muted">${esc(k)}</dt><dd class="col-sm-9 mb-1">${v}</dd>`).join("") + `</dl>`;
+    li.appendChild(det);
+
+    const toggleDetails = () => {
+      const open = det.classList.toggle("d-none") === false;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.querySelector("i").className = open ? "bi bi-chevron-down" : "bi bi-chevron-right";
+    };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); toggleDetails(); });
+    head.addEventListener("click", (e) => {
+      // la casella e "et al." (tooltip degli autori) fanno la loro parte
+      if (e.target === chk || e.target.closest('[data-bs-toggle="tooltip"]')) return;
+      toggleDetails();
+    });
 
     ul.appendChild(li);
   });
+
+  if (toggleAllBtn) {
+    toggleAllBtn.classList.remove("d-none");
+    toggleAllBtn.onclick = () => {
+      const selectAll = selectedModelIds.size !== models.length;
+      checks.forEach(([id, c]) => {
+        c.checked = selectAll;
+        if (selectAll) selectedModelIds.add(id); else selectedModelIds.delete(id);
+      });
+      refreshLoadAndToggle();
+    };
+  }
+  refreshLoadAndToggle();
 
   modelsAreaEl.innerHTML = "";
   modelsAreaEl.appendChild(ul);
@@ -300,9 +382,11 @@ function renderModelsList(models) {
 
 function renderFlowsList(flows) {
   flowsCountEl.textContent = flows?.length ? t('modal.tree_obj.flows_count', { n: flows.length }) : "";
+  const toggleAllBtn = document.getElementById("treeObjFlowsToggleAll");
 
   if (!flows || flows.length === 0) {
     flowsAreaEl.innerHTML = `<div class="text-muted small">${te('modal.tree_obj.no_flows.@')}</div>`;
+    toggleAllBtn?.classList.add("d-none");
     return;
   }
 
@@ -312,10 +396,24 @@ function renderFlowsList(flows) {
 
   const ul = document.createElement("ul");
   ul.className = "list-group";
+  const checks = [];   // [flow_id, checkbox] dei flow escludibili (non di configurazione)
+
+  function refreshToggle() {
+    if (!toggleAllBtn) return;
+    const all = checks.every(([id]) => selectedFlowIds.has(id));
+    toggleAllBtn.textContent = all ? t('modal.tree_obj.deselect_all') : t('modal.tree_obj.select_all');
+  }
 
   flows.forEach(f => {
+    // Riga (2026-12-25): come i modelli, un clic sulla riga, sull'id o sulla freccia apre
+    // i dettagli (descrizione, ruolo, ultima modifica). La casella seleziona.
     const li = document.createElement("li");
-    li.className = "list-group-item d-flex gap-2 align-items-center";
+    li.className = "list-group-item p-0";
+
+    const head = document.createElement("div");
+    head.className = "d-flex gap-2 align-items-center px-3 py-2";
+    head.style.cursor = "pointer";
+    li.appendChild(head);
 
     // Flow di configurazione: sempre caricati (e per primi) — casella bloccata.
     // Il vincolo vale comunque lato runner (FLE-api.mjs::filterSelectedFlows).
@@ -333,23 +431,31 @@ function renderFlowsList(flows) {
     chk.addEventListener("change", () => {
       if (chk.checked) selectedFlowIds.add(f.flow_id);
       else selectedFlowIds.delete(f.flow_id);
+      refreshToggle();
     });
-    li.appendChild(chk);
+    head.appendChild(chk);
+    if (!isConfig) checks.push([f.flow_id, chk]);
+
+    const detId = `treeObjFlowDet_${f.flow_id}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-link btn-sm p-0 text-body flex-shrink-0";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", detId);
+    btn.setAttribute("aria-label", t('modal.tree_obj.model_details', { name: f.flow_name || f.flow_id }));
+    btn.innerHTML = `<i class="bi bi-chevron-right" aria-hidden="true"></i>`;
+    head.appendChild(btn);
 
     const idSpan = document.createElement("span");
     idSpan.className = "badge bg-secondary";
     idSpan.textContent = String(f.flow_id);
-    li.appendChild(idSpan);
+    head.appendChild(idSpan);
 
     const nameSpan = document.createElement("span");
     nameSpan.className = "text-body";
     nameSpan.id = `treeObjFlowName_${f.flow_id}`;
     nameSpan.textContent = String(f.flow_name || "");
-    if (f.flow_description) {
-      nameSpan.setAttribute("data-bs-toggle", "tooltip");
-      nameSpan.setAttribute("data-bs-title", String(f.flow_description));
-    }
-    li.appendChild(nameSpan);
+    head.appendChild(nameSpan);
 
     // flow che gira con la pagina ma che l'utente non vede (flow_show): solo nome e ruolo
     if (f.known === false) {
@@ -357,25 +463,70 @@ function renderFlowsList(flows) {
       hidSpan.className = "badge text-bg-light border" + (isConfig ? "" : " ms-auto");
       hidSpan.textContent = t('modal.tree_obj.flow_hidden_badge');
       hidSpan.title = t('modal.tree_obj.flow_hidden_title');
-      li.appendChild(hidSpan);
+      head.appendChild(hidSpan);
     }
 
     if (isConfig) {
       const roleSpan = document.createElement("span");
       roleSpan.className = "badge bg-info text-dark ms-auto";
       roleSpan.textContent = t('modal.tree_obj.config_badge');
-      li.appendChild(roleSpan);
+      head.appendChild(roleSpan);
     }
+
+    // Dettagli
+    const det = document.createElement("div");
+    det.id = detId;
+    det.className = "small border-top px-3 py-2 bg-body-tertiary d-none";
+    const dash = `<span class="text-muted">—</span>`;
+    let updated = dash;
+    if (f.updated_at) {
+      try {
+        updated = esc(window.raI18n?.formatDate
+          ? window.raI18n.formatDate(String(f.updated_at).replace(" ", "T"), { dateStyle: "medium", timeStyle: "short" })
+          : f.updated_at);
+      } catch { updated = esc(f.updated_at); }
+    }
+    const rows = f.known === false
+      ? [[t('common.description'), `<span class="text-muted">${te('modal.tree_obj.flow_hidden_title')}</span>`]]
+      : [
+          [t('common.description'), f.flow_description ? esc(f.flow_description) : dash],
+          [t('modal.tree_obj.flow_role_label'), isConfig ? te('modal.tree_obj.flow_role.config.@') : te('modal.tree_obj.flow_role.behavior')],
+          [t('modal.tree_obj.flow_updated_label'), updated],
+        ];
+    det.innerHTML = `<dl class="row mb-0">` + rows.map(([k, v]) =>
+      `<dt class="col-sm-3 fw-normal text-muted">${esc(k)}</dt><dd class="col-sm-9 mb-1">${v}</dd>`).join("") + `</dl>`;
+    li.appendChild(det);
+
+    const toggleDetails = () => {
+      const open = det.classList.toggle("d-none") === false;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.querySelector("i").className = open ? "bi bi-chevron-down" : "bi bi-chevron-right";
+    };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); toggleDetails(); });
+    head.addEventListener("click", (e) => {
+      if (e.target === chk) return;
+      toggleDetails();
+    });
 
     ul.appendChild(li);
   });
 
+  // Seleziona/deseleziona tutti: solo i flow escludibili (quelli di configurazione restano)
+  if (toggleAllBtn) {
+    toggleAllBtn.classList.toggle("d-none", checks.length === 0);
+    toggleAllBtn.onclick = () => {
+      const selectAll = !checks.every(([id]) => selectedFlowIds.has(id));
+      checks.forEach(([id, c]) => {
+        c.checked = selectAll;
+        if (selectAll) selectedFlowIds.add(id); else selectedFlowIds.delete(id);
+      });
+      refreshToggle();
+    };
+  }
+  refreshToggle();
+
   flowsAreaEl.innerHTML = "";
   flowsAreaEl.appendChild(ul);
-
-  ul.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-    try { new bootstrap.Tooltip(el); } catch {}
-  });
 }
 
 

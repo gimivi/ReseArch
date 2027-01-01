@@ -2,7 +2,7 @@
 // =============================================================================
 // api/ai_tokens.php — token personali per i programmi che usano il server AI
 // =============================================================================
-// _doc/arch-server-ai-spark.md §13, _doc/arch-mcp.md §5.3. Solo con la sessione del browser (un token non crea
+// _doc/arch-server-ai-spark.md §8, _doc/arch-mcp.md §5.3. Solo con la sessione del browser (un token non crea
 // token), mai ospiti, mai durante «Accedi come». Scope 'ai' con l'abilitazione 'ai_server'; scope 'read'/'write'
 // (assistenti esterni, MCP) con l'abilitazione 'mcp'. I token rilasciati via OAuth (grant_id) non si vedono qui:
 // stanno in «Applicazioni autorizzate».

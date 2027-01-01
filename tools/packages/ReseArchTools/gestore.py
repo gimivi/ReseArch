@@ -16,7 +16,9 @@ import http.server
 import io
 import json
 import os
+import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -28,7 +30,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSIONE = "2026-12-14"
+VERSIONE = "2026-12-30e"
 ID_GESTORE = "ReseArchTools"     # id del gestore nel catalogo (tools/catalog.json)
 BASE = os.path.dirname(os.path.abspath(__file__))
 PYDIR = os.path.dirname(sys.executable)
@@ -40,6 +42,8 @@ F_STATO = os.path.join(DATI, "stato.json")
 F_LOG = os.path.join(DATI, "gestore.log")
 F_WLOG = os.path.join(DATI, "worker.log")
 F_STOP = os.path.join(DATI, "worker.stop")
+F_CMD = os.path.join(DATI, "comando.json")             # richiesta del worker: comando da remoto (2026-12-30)
+F_ESITO = os.path.join(DATI, "comando_esito.json")     # esiti per il worker, che li manda alla piattaforma
 PORTA = 47811                          # finestra di gestione: http://127.0.0.1:47811
 NO_WINDOW = 0x08000000                 # CREATE_NO_WINDOW
 NEW_CONSOLE = 0x00000010               # CREATE_NEW_CONSOLE
@@ -127,7 +131,7 @@ def scrivi_json(p, d):
 IMP_PREDEF = {"url": "", "token": "", "worker_nome": "", "worker_token": "", "worker_classi": ["batch"],
               "worker_slots": 1, "worker_modelli": [], "worker_avvio": False, "avvio_windows": False,
               "worker_ollama": True, "worker_comfy": False, "worker_comfy_url": "http://127.0.0.1:8188",
-              "comfy_dir": ""}
+              "comfy_dir": "", "worker_remoto": True, "ollama_remoto": True}
 IMP = leggi_json(F_IMP, IMP_PREDEF)
 STATO = leggi_json(F_STATO, {"installati": {}})
 _stato_lock = threading.Lock()
@@ -172,7 +176,8 @@ CATALOGO = {"t": 0, "lista": [], "errore": ""}
 
 def aggiorna_catalogo():
     try:
-        CATALOGO["lista"] = piattaforma("list")
+        # le procedure certificate (target procedure) le installa il worker, su richiesta da AI tools
+        CATALOGO["lista"] = [p for p in piattaforma("list") if p.get("target") != "procedure"]
         CATALOGO["errore"] = ""
     except Exception as e:  # noqa: BLE001
         CATALOGO["errore"] = str(e)
@@ -266,6 +271,22 @@ def installa(pid):
             WORKER.avvia()
 
 
+def togli_pacchetto(pid):
+    """Toglie un pacchetto di ComfyUI installato da qui (custom_nodes\\<id>), mai il Bridge (2026-12-30)."""
+    with _inst_lock:
+        p = next((x for x in CATALOGO["lista"] if x["id"] == pid), None)
+        if not p or p.get("target") != "comfyui" or p.get("role") == "bridge":
+            raise RuntimeError(f"{pid}: si possono togliere solo i pacchetti di nodi di ComfyUI")
+        if pid not in STATO["installati"]:
+            raise RuntimeError(f"{pid} non è stato installato da ReseArch Tools: va tolto a mano")
+        cart = cartella_pacchetto(p)
+        if cart and os.path.isdir(cart):
+            shutil.rmtree(cart)
+        STATO["installati"].pop(pid, None)
+        salva_stato()
+        log(f"tolto {pid} da ComfyUI: riavviare ComfyUI")
+
+
 # ── Worker ───────────────────────────────────────────────────────────────────
 class Worker:
     def __init__(self):
@@ -294,12 +315,28 @@ class Worker:
                    "comfyui": IMP["worker_comfy_url"] if IMP["worker_comfy"] else "",
                    "classes": IMP["worker_classi"] or ["batch"],
                    "kinds": ["chat", "generate", "embed"], "slots": int(IMP["worker_slots"] or 1),
-                   "models_allow": IMP["worker_modelli"] or []}
+                   "models_allow": IMP["worker_modelli"] or [],
+                   # cartella di ComfyUI: per lo spazio del disco dei modelli in AI tools → Server (2026-12-30)
+                   "comfyui_dir": IMP["comfy_dir"] if IMP["worker_comfy"] else ""}
             scrivi_json(os.path.join(cart, "worker.json"), cfg)     # senza token
             if os.path.exists(F_STOP):
                 os.remove(F_STOP)
             env = {**os.environ, "AI_WORKER_TOKEN": tok, "AI_WORKER_STOPFILE": F_STOP, "PYTHONUNBUFFERED": "1",
-                   "PYTHONUTF8": "1"}   # uscita su file: UTF-8, non cp1252
+                   "PYTHONUTF8": "1",   # uscita su file: UTF-8, non cp1252
+                   # comandi da remoto del proprietario (AI tools): il worker li riceve, riavvio e
+                   # aggiornamenti li fa il gestore (comandi_worker); si spengono nelle Impostazioni
+                   "AI_WORKER_REMOTE": "1" if IMP.get("worker_remoto", True) else "0",
+                   "AI_WORKER_CMDFILE": F_CMD, "AI_WORKER_ESITO": F_ESITO,
+                   # anche la versione del gestore: AI tools → Server la confronta con il catalogo (2026-12-30)
+                   "AI_WORKER_PACKAGES": json.dumps({**STATO["installati"], ID_GESTORE: VERSIONE}),
+                   # aggiornare Ollama da remoto (installatore ufficiale): si spegne nelle Impostazioni
+                   "AI_WORKER_OLLAMA_UPD": "1" if IMP.get("ollama_remoto", True) and IMP["worker_ollama"] else "0"}
+            # registro del worker: oltre 5 MB si mette da parte (worker.log.1, sostituito) e se ne apre uno nuovo
+            try:
+                if os.path.exists(F_WLOG) and os.path.getsize(F_WLOG) > 5_000_000:
+                    os.replace(F_WLOG, F_WLOG + ".1")
+            except OSError:
+                pass
             out = open(F_WLOG, "a", encoding="utf-8")
             self.proc = subprocess.Popen([PYTHON, "worker.py", "worker.json"], cwd=cart, env=env,
                                          stdout=out, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
@@ -319,6 +356,199 @@ class Worker:
 
 
 WORKER = Worker()
+
+
+# ── Comandi da remoto ricevuti dal worker (2026-12-30) ───────────────────────
+def esito_comando(c, ok, msg):
+    if not c.get("cmd_id"):
+        return
+    esiti = []
+    try:
+        with open(F_ESITO, encoding="utf-8") as f:
+            esiti = json.load(f)
+    except (OSError, ValueError):
+        pass
+    esiti.append({"cmd_id": c["cmd_id"], "ok": ok, "message": str(msg)[:900]})
+    scrivi_json(F_ESITO, esiti)
+
+
+def comandi_worker():
+    """Il worker chiede un riavvio o un aggiornamento (comando del proprietario dalla piattaforma)."""
+    while True:
+        time.sleep(2)
+        if not os.path.exists(F_CMD):
+            continue
+        c = leggi_json(F_CMD, {})
+        try:
+            os.remove(F_CMD)
+        except OSError:
+            pass
+        log(f"comando da remoto: {c}")
+        try:
+            if not IMP.get("worker_remoto", True):
+                raise RuntimeError("comandi da remoto disattivati in ReseArch Tools")
+            if c.get("cmd") == "restart":
+                WORKER.ferma()
+                WORKER.avvia()
+            elif c.get("cmd") == "update" and str(c.get("package", "")) == ID_GESTORE:
+                aggiorna_se_stesso(c)              # l'esito si scrive prima del riavvio
+            elif c.get("cmd") == "ollama_update":
+                aggiorna_ollama(c, str(c.get("version") or ""))
+            elif c.get("cmd") == "uninstall":
+                togli_pacchetto(str(c.get("package", "")))
+                esito_comando(c, True, f"{c.get('package')} tolto da ComfyUI: riavviare ComfyUI")
+            elif c.get("cmd") == "update":
+                pid = str(c.get("package", ""))
+                aggiorna_catalogo()
+                p = next((x for x in CATALOGO["lista"] if x["id"] == pid), None)
+                if not p or not (pid == "worker" or p.get("target") == "comfyui"):
+                    raise RuntimeError(f"pacchetto {pid} non aggiornabile da remoto")
+                installa(pid)
+                esito_comando(c, True, f"installato {pid} {p['version']}"
+                              + (": riavviare ComfyUI per caricarlo" if p.get("target") == "comfyui" else ""))
+            else:
+                raise RuntimeError(f"comando sconosciuto: {c.get('cmd')}")
+        except Exception as e:  # noqa: BLE001
+            log(f"comando da remoto: errore: {e}")
+            esito_comando(c, False, e)
+
+
+# ── ReseArch Tools si aggiorna da sé (2026-12-30, _doc/arch-server-ai-spark.md §4) ───────────────
+# Scarica lo zip del catalogo (impronta SHA-256), salva i file attuali in dati\precedente\ (per tornare
+# indietro a mano), sostituisce i propri file (mai python\, dati\, pacchetti\), ferma il worker e avvia
+# la nuova versione, che aspetta la chiusura di questa e riaccende il worker se era acceso all'avvio.
+F_PRECEDENTE = os.path.join(DATI, "precedente")
+NON_TOCCARE = ("python/", "dati/", "pacchetti/")
+ICONA = {"i": None}
+
+
+def aggiorna_se_stesso(c=None, apri=False):
+    with _inst_lock:
+        aggiorna_catalogo()
+        p = next((x for x in CATALOGO["lista"] if x["id"] == ID_GESTORE), None)
+        if not p:
+            raise RuntimeError("ReseArch Tools non è nel catalogo")
+        if p["version"] == VERSIONE:
+            raise RuntimeError(f"ReseArch Tools è già alla versione {VERSIONE}")
+        LAVORO["testo"] = f"scarico ReseArch Tools {p['version']}…"
+        dati, h = piattaforma("download", "&id=" + ID_GESTORE, grezzo=True, timeout=300)
+        sha = hashlib.sha256(dati).hexdigest()
+        if sha != p["sha256"] or (h.get("X-Content-SHA256") and h["X-Content-SHA256"] != sha):
+            raise RuntimeError("impronta SHA-256 diversa da quella del catalogo: ReseArch Tools non aggiornato")
+        pref = ID_GESTORE + "/"
+        with zipfile.ZipFile(io.BytesIO(dati)) as z:
+            nomi = [n for n in z.namelist() if not n.endswith("/")]
+            for n in nomi:
+                rel = n[len(pref):] if n.startswith(pref) else ""
+                if not rel or "\\" in n or ".." in rel.split("/") or rel.startswith(NON_TOCCARE):
+                    raise RuntimeError(f"percorso non valido nello zip: {n}")
+            shutil.rmtree(F_PRECEDENTE, ignore_errors=True)
+            for n in nomi:
+                rel = n[len(pref):]
+                dest = os.path.join(BASE, *rel.split("/"))
+                if os.path.exists(dest):
+                    copia = os.path.join(F_PRECEDENTE, *rel.split("/"))
+                    os.makedirs(os.path.dirname(copia), exist_ok=True)
+                    shutil.copy2(dest, copia)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(n) as src, open(dest + ".nuovo", "wb") as dst:
+                    dst.write(src.read())
+                os.replace(dest + ".nuovo", dest)
+        req = os.path.join(BASE, "requirements-gestore.txt")
+        if os.path.exists(req):                 # moduli nuovi della versione nuova (già presenti: pochi secondi)
+            LAVORO["testo"] = "controllo i moduli di ReseArch Tools…"
+            r = subprocess.run([PYTHON, "-m", "pip", "install", "--no-warn-script-location", "-q", "-r", req],
+                               capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600)
+            log(f"pip gestore: {r.returncode} {r.stderr[-1000:]}")
+        log(f"ReseArch Tools {p['version']} installato (sha256 {sha}); copia della versione {VERSIONE} in {F_PRECEDENTE}")
+        if c:
+            esito_comando(c, True, f"ReseArch Tools {p['version']} installato: riavvio del gestore")
+        LAVORO["testo"] = "riavvio di ReseArch Tools…"
+    riavvia_gestore(apri)
+
+
+def riavvia_gestore(apri=False):
+    WORKER.ferma()
+    argv = [sys.executable, os.path.join(BASE, "gestore.py"), "--attendi", str(os.getpid())] + (["--apri"] if apri else [])
+    subprocess.Popen(argv, cwd=BASE, creationflags=NO_WINDOW | 0x00000008)   # DETACHED_PROCESS
+    log("gestore: riavvio per l'aggiornamento")
+    try:
+        if ICONA["i"]:
+            ICONA["i"].stop()
+    except Exception:  # noqa: BLE001
+        pass
+    threading.Timer(1.5, lambda: os._exit(0)).start()
+
+
+def attendi_processo(pid, secondi=60):
+    """La nuova versione aspetta che la vecchia sia chiusa (porta della finestra, icona, worker)."""
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x00100000, False, int(pid))          # SYNCHRONIZE
+    if h:
+        k.WaitForSingleObject(h, int(secondi * 1000))
+        k.CloseHandle(h)
+
+
+# ── Ollama per Windows da remoto (2026-12-30): installatore ufficiale, firma controllata ─────────────
+RE_VER = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}(-rc\d{1,3})?$")
+
+
+def ollama_versione():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/version", timeout=5) as r:
+            return json.loads(r.read().decode("utf-8")).get("version") or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def aggiorna_ollama(c, ver=""):
+    if not IMP.get("ollama_remoto", True):
+        raise RuntimeError("aggiornamento di Ollama da remoto disattivato in ReseArch Tools (Impostazioni)")
+    if ver and not RE_VER.match(ver):
+        raise RuntimeError(f"versione non valida: {ver}")
+    url = (f"https://github.com/ollama/ollama/releases/download/v{ver}/OllamaSetup.exe" if ver
+           else "https://ollama.com/download/OllamaSetup.exe")
+    prima = ollama_versione()
+    f = os.path.join(DATI, "OllamaSetup.exe")
+    LAVORO["testo"] = f"scarico Ollama {ver or '(ultima)'}…"
+    req = urllib.request.Request(url, headers={"User-Agent": f"ReseArchTools/{VERSIONE}"})
+    with urllib.request.urlopen(req, timeout=900) as r, open(f + ".part", "wb") as out:
+        shutil.copyfileobj(r, out)
+    os.replace(f + ".part", f)
+    try:
+        # firma Authenticode valida e intestata a Ollama, prima di eseguirlo
+        q = f.replace("'", "''")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"$s = Get-AuthenticodeSignature -LiteralPath '{q}'; $s.Status.ToString() + '|' + $s.SignerCertificate.Subject"],
+                           capture_output=True, text=True, creationflags=NO_WINDOW, timeout=120)
+        stato, _, soggetto = r.stdout.strip().partition("|")
+        if stato != "Valid" or "ollama" not in soggetto.lower():
+            raise RuntimeError(f"firma dell'installatore di Ollama non valida ({stato or '?'}; {soggetto[:120]}): non eseguito")
+        LAVORO["testo"] = "installo Ollama…"
+        r = subprocess.run([f, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"],
+                           creationflags=NO_WINDOW, timeout=1800)
+        if r.returncode != 0:
+            raise RuntimeError(f"installatore di Ollama: codice {r.returncode}")
+    finally:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    # Ollama di nuovo in ascolto (se l'installatore non l'ha riavviato, lo si avvia)
+    dopo = ""
+    for i in range(45):
+        dopo = ollama_versione()
+        if dopo:
+            break
+        if i == 10:
+            app = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama app.exe")
+            if os.path.exists(app):
+                subprocess.Popen([app], creationflags=0x00000008)
+        time.sleep(2)
+    LAVORO["testo"] = ""
+    msg = f"Ollama {prima or '?'} → {dopo or 'non risponde: avviarlo a mano'}"
+    log(msg)
+    esito_comando(c, bool(dopo), msg)
 
 
 _task = {"t": 0, "c": False}
@@ -421,7 +651,8 @@ def stato_pubblico():
                     "worker_slots": IMP["worker_slots"], "worker_modelli": IMP["worker_modelli"],
                     "worker_avvio": IMP["worker_avvio"], "avvio_windows": os.path.exists(collegamento()),
                     "worker_ollama": IMP["worker_ollama"], "worker_comfy": IMP["worker_comfy"],
-                    "worker_comfy_url": IMP["worker_comfy_url"], "comfy_dir": IMP["comfy_dir"]},
+                    "worker_comfy_url": IMP["worker_comfy_url"], "comfy_dir": IMP["comfy_dir"],
+                    "worker_remoto": IMP.get("worker_remoto", True), "ollama_remoto": IMP.get("ollama_remoto", True)},
             "log_worker": coda(F_WLOG), "log": coda(F_LOG)}
 
 
@@ -430,6 +661,9 @@ def esegui(azione, d):
         aggiorna_catalogo()
     elif azione == "installa":
         installa(str(d.get("id", "")))
+    elif azione == "aggiorna_gestore":
+        # dalla finestra: la nuova versione riapre la finestra (la chiave cambia a ogni avvio)
+        threading.Thread(target=lambda: _prova(lambda: aggiorna_se_stesso(apri=True)), daemon=True).start()
     elif azione == "worker":
         (WORKER.avvia if d.get("attivo") else WORKER.ferma)()
         IMP["worker_avvio"] = bool(d.get("attivo"))
@@ -471,7 +705,7 @@ def esegui(azione, d):
             IMP["worker_slots"] = max(1, min(8, int(d["worker_slots"] or 1)))
         if "worker_modelli" in d:
             IMP["worker_modelli"] = [m.strip() for m in str(d["worker_modelli"]).split(",") if m.strip()]
-        for k in ("worker_ollama", "worker_comfy"):
+        for k in ("worker_ollama", "worker_comfy", "worker_remoto", "ollama_remoto"):
             if k in d:
                 IMP[k] = bool(d[k])
         if "worker_comfy_url" in d:
@@ -570,7 +804,21 @@ def immagine(piccola=True):
     return img.resize((64, 64), Image.LANCZOS) if piccola else img
 
 
+def _prova(f):
+    try:
+        f()
+    except Exception as e:  # noqa: BLE001
+        log(f"aggiornamento di ReseArch Tools: {e}")
+        LAVORO["testo"] = f"Aggiornamento di ReseArch Tools non riuscito: {e}"   # resta nella finestra
+
+
 def main():
+    # avviato dalla versione precedente dopo un aggiornamento: aspetta che si chiuda
+    if "--attendi" in sys.argv:
+        try:
+            attendi_processo(int(sys.argv[sys.argv.index("--attendi") + 1]))
+        except (ValueError, IndexError):
+            pass
     # una sola copia: se la porta è occupata il gestore è già acceso
     s = socket.socket()
     try:
@@ -589,6 +837,7 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     log(f"gestore {VERSIONE} avviato")
     threading.Thread(target=collegamenti_menu, daemon=True).start()
+    threading.Thread(target=comandi_worker, daemon=True).start()
 
     import pystray
 
@@ -630,6 +879,7 @@ def main():
         pystray.MenuItem("Esci", esci),
     )
     icona = pystray.Icon("ReseArchTools", icona_orologio(), "ReseArch Tools", menu)
+    ICONA["i"] = icona
 
     def all_avvio(icon):
         icon.visible = True
@@ -641,6 +891,8 @@ def main():
                 log(f"worker all'avvio: {e}")
         if not IMP["url"] or not IMP["token"]:
             apri_finestra("impostazioni")
+        elif "--apri" in sys.argv:          # riavvio dopo un aggiornamento chiesto dalla finestra
+            apri_finestra("pacchetti")
 
     icona.run(setup=all_avvio)
 

@@ -1,6 +1,6 @@
 # LiteGraph.js — copia modificata per ReseArch
 
-**Versione: `0.7.18-research.7`** (modifiche elencate in `PATCHES.md`)
+**Versione: `0.7.18-research.20`** (modifiche elencate in `PATCHES.md`)
 
 Questa cartella contiene una copia di **[LiteGraph.js](https://github.com/jagenjo/litegraph.js)**
 di **Javi Agenjo**, versione **0.7.18** (pacchetto npm `litegraph.js@0.7.18`, 2024-01-08),

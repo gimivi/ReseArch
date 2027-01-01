@@ -1,0 +1,212 @@
+<meta charset="utf-8">
+<!--
+  Guida: Amministrazione della piattaforma.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Amministrazione della piattaforma" }
+  Copre: ui/modal_platform_users.php, ui/modal_mod_spec_templates.php, ui/modal_fle_library.php, ui/modal_db_maintenance.php, ui/modal_monitor.php, ui/header.php
+  Aggiornata: 2027-01-01
+  Fonti: _doc/arch-abilitazioni.md, _doc/arch-permessi.md §11.10 (richiesta di U, sospensione: 2027-01-01, da provare),
+  memorie user-management-modals-and-bulk-email, impersonation-login-as-user.
+  Nessuno script. Agganci: #rh-help, #rh-sec-users, #rh-sec-templates, #rh-sec-caps, #rh-sec-library, #rh-sec-db, #rh-sec-monitor, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-shield-lock" aria-hidden="true"></i> Amministrazione della piattaforma</h2>
+  <p class="rh-lead">
+    Le finestre dell'<strong>amministratore</strong>, dal menu ☰ → <em>Permessi</em>: utenti della piattaforma, template dei modelli, abilitazioni, libreria dei nodi, manutenzione del database; e il monitor degli utenti collegati. Altre funzioni di amministrazione stanno nelle loro guide: validazione dei flow, pausa della coda e Rebuild in AI tools.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-users"><i class="bi bi-people" aria-hidden="true"></i>Utenti</a></li>
+      <li><a href="#rh-sec-templates"><i class="bi bi-braces" aria-hidden="true"></i>Template</a></li>
+      <li><a href="#rh-sec-caps"><i class="bi bi-person-check" aria-hidden="true"></i>Abilitazioni</a></li>
+      <li><a href="#rh-sec-library"><i class="bi bi-collection" aria-hidden="true"></i>Libreria nodi</a></li>
+      <li><a href="#rh-sec-db"><i class="bi bi-tools" aria-hidden="true"></i>Manutenzione</a></li>
+      <li><a href="#rh-sec-monitor"><i class="bi bi-activity" aria-hidden="true"></i>Monitor</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-users" aria-labelledby="rh-sec-users-t">
+    <h3 id="rh-sec-users-t"><i class="bi bi-people" aria-hidden="true"></i>Utenti della piattaforma</h3>
+    <ul>
+      <li>Una riga per utente, con il <strong>ruolo sulla piattaforma</strong>: Viewer (osservatore), Investigator (ricercatore), Principal Investigator
+          (responsabile scientifico). Il ruolo di amministratore non si assegna da qui, e non puoi cambiare il tuo.</li>
+      <li>Le modifiche si salvano insieme; finché non salvi si possono annullare.</li>
+      <li>Colonna <strong>Stato</strong>:
+        <ul>
+          <li><span class="rh-ui">Chiede U dal …</span>: un osservatore ha chiesto di diventare Utente (ricevi anche una email). Per accettare cambia il ruolo
+              in Utente e salva: la richiesta si chiude da sola. Per rifiutare premi la <span class="rh-ui">×</span> accanto: la richiesta si archivia e il ruolo resta.</li>
+          <li><span class="rh-ui">Senza password</span>: l'utente si è registrato con un account esterno ed entra solo con quello.</li>
+          <li><span class="rh-ui">Sospeso</span>: vedi sotto.</li>
+        </ul></li>
+      <li><span class="rh-ui">Sospendi…</span>: per un periodo di verifica. Scrivi il motivo (lo vedono solo gli amministratori) e, se vuoi, il giorno di fine
+          (compreso; vuoto = finché non lo riattivi). Da subito l'utente non entra, né con la password né con gli account esterni; le sue sessioni aperte si
+          chiudono; le sue chiavi (assistenti collegati, server AI) non valgono. <strong>Ruolo e permessi restano come sono</strong>: con
+          <span class="rh-ui">Riattiva</span>, o alla data di fine, torna tutto com'era. Non puoi sospendere te stesso né un altro amministratore.</li>
+      <li><span class="rh-ui">Invia email ai selezionati</span>: oggetto e messaggio a più persone insieme.</li>
+      <li><span class="rh-ui">Accedi come</span>: entri con l'utente scelto per vedere la piattaforma come la vede lui (per esempio per capire un problema di
+          permessi); in alto un avviso ricorda che sei «come» un altro, e da lì torni al tuo utente. Durante «Accedi come» alcune funzioni restano chiuse
+          (token, AI tools di amministrazione).</li>
+    </ul>
+    <p class="rh-where">I ruoli nelle singole ricerche e nei work package si danno invece da <em>Utenti della ricerca</em> e <em>Utenti del work package</em>
+       (guida <strong>Ricerche e work package</strong>). Gli strumenti in più (App, server AI, MCP…) si danno con le <strong>Abilitazioni</strong>.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-templates" aria-labelledby="rh-sec-templates-t">
+    <h3 id="rh-sec-templates-t"><i class="bi bi-braces" aria-hidden="true"></i>Template mod_spec</h3>
+    <p>Le impostazioni pronte dei modelli, proposte nella finestra Modelli quando si sceglie il tipo di spec. Per ognuna:</p>
+    <ul>
+      <li><strong>APP</strong> (o <em>Custom</em>, per qualunque App), <strong>nome</strong>, <strong>livello</strong>: <em>Base</em> (sempre in elenco) o
+          <em>Avanzato</em> (solo a chi ha «Vede i template avanzati» nelle Abilitazioni);</li>
+      <li><strong>Spec</strong> (il JSON di partenza) e <strong>Help</strong>, che spiega ogni campo: è il testo che l'utente vede sotto la spec;</li>
+      <li><strong>Attivo</strong>: spento, il template non è proposto.</li>
+    </ul>
+    <p>Filtro per App e ricerca per nome; <span class="rh-ui">Nuovo template</span>, duplicazione (nome «(copia)»). <span class="rh-ui">Esporta SQL</span> scarica
+       l'elenco aggiornato come file d'installazione (<code>install/04_ReseArch_Templates.sql</code>), da tenere allineato con il codice.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-caps" aria-labelledby="rh-sec-caps-t">
+    <h3 id="rh-sec-caps-t"><i class="bi bi-person-check" aria-hidden="true"></i>Abilitazioni</h3>
+    <p>Profili con App, template avanzati, permessi (validare i flow, server AI, MCP) e limiti del server AI, assegnati agli utenti: guida
+       <strong>Abilitazioni</strong>.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-library" aria-labelledby="rh-sec-library-t">
+    <h3 id="rh-sec-library-t"><i class="bi bi-collection" aria-hidden="true"></i>Libreria nodi</h3>
+    <p>Un <strong>nodo di libreria</strong> è uno script validato che chiunque può usare nei flow come un nodo normale (menu dell'editor
+       <span class="rh-ui">ReseArch → Libreria</span>), senza vederne né modificarne il codice: per questo un flow che usa solo nodi di libreria <strong>non</strong>
+       richiede validazione.</p>
+    <ul>
+      <li><span class="rh-ui">Nuovo nodo</span>: categoria e nome (fissi: fanno parte del tipo del nodo nei flow salvati), descrizione (compare nell'Help del nodo),
+          ingressi e uscite (nomi separati da virgola), codice (come in uno Script: gli ingressi sono variabili).</li>
+      <li>Ogni salvataggio crea una <strong>versione</strong> nuova; una versione vecchia si ricarica nel modulo per ripartire da lì.</li>
+      <li><span class="rh-ui">Ritira</span>: il nodo non si inserisce più nei flow ma continua a funzionare dove è già usato; <span class="rh-ui">Riattiva</span> lo rimette.
+          Vale al prossimo caricamento della pagina.</li>
+      <li>Uno Script di un flow si può anche promuovere a nodo di libreria dalla finestra <span class="rh-ui">Validazione flow</span>.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-db" aria-labelledby="rh-sec-db-t">
+    <h3 id="rh-sec-db-t"><i class="bi bi-tools" aria-hidden="true"></i>Manutenzione database</h3>
+    <p>Cerca i dati rimasti senza l'elemento a cui si riferivano e quelli vecchi oltre le soglie. Tre gruppi di controlli:</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Gruppi di controlli della manutenzione</caption>
+        <thead><tr><th scope="col">Gruppo</th><th scope="col">Cosa trova</th></tr></thead>
+        <tbody>
+          <tr><td>Record orfani</td><td>righe di collegamento, permessi, autori e dati dei moduli che puntano a ricerche, work package, oggetti, modelli, flow
+              o utenti che non esistono più</td></tr>
+          <tr><td>Pulizia periodica</td><td>dati vecchi oltre le soglie configurate (registri, lavori conclusi…)</td></tr>
+          <tr><td>Da verificare a mano</td><td>situazioni anomale di contenuti principali (per esempio flow senza work package, cartelle non usate): si segnalano
+              soltanto</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ol>
+      <li><span class="rh-ui">Analizza</span>: conta le righe di ogni controllo.</li>
+      <li>Per ogni controllo, le <strong>istruzioni</strong>: cosa significa, come verificarlo (una query da copiare in phpMyAdmin) e come correggerlo.</li>
+      <li><span class="rh-ui">Pulisci i controlli spuntati</span>: toglie o corregge le righe dei controlli scelti.</li>
+    </ol>
+    <p class="rh-note">Prima di correggere a mano fai una copia del database (phpMyAdmin → Esporta); dopo, torna qui e premi di nuovo Analizza.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-monitor" aria-labelledby="rh-sec-monitor-t">
+    <h3 id="rh-sec-monitor-t"><i class="bi bi-activity" aria-hidden="true"></i>Monitor</h3>
+    <p>Nell'intestazione, l'icona delle persone con il numero degli <strong>utenti collegati</strong> apre il Monitor (non per osservatori e ospiti).</p>
+    <ul>
+      <li><strong>Utenti connessi</strong>: chi è collegato, con l'ultima attività e la pagina.</li>
+      <li><strong>Log attività</strong>: le azioni registrate (accessi, modifiche, lavori…), con filtri per tipo di utente, entità, azione (per esempio
+          <code>auth:login</code>) e intervallo di date.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-abilitazioni" data-help="help-abilitazioni">
+        <i class="bi bi-person-check" aria-hidden="true"></i> Abilitazioni
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ricerche-wp" data-help="help-ricerche-wp">
+        <i class="bi bi-boxes" aria-hidden="true"></i> Ricerche e work package
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-benvenuto" data-help="help-benvenuto">
+        <i class="bi bi-house" aria-hidden="true"></i> Benvenuto: ruoli e menu
+      </button>
+    </div>
+  </section>
+</div>

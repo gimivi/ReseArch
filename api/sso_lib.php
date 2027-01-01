@@ -167,7 +167,9 @@ function ra_sso_begin(string $provider, string $mode): string {
 
 /**
  * Ritorno dal fornitore: verifica state, scambia il codice, legge l'identità.
- * @return array{provider:string, subject:string, name:string, email:string, mode:string}
+ * email: solo se il fornitore la dichiara verificata. first/last/login: proposte per la registrazione
+ * (sso_register.php), modificabili dall'utente.
+ * @return array{provider:string, subject:string, name:string, email:string, mode:string, first:string, last:string, login:string}
  */
 function ra_sso_finish(array $get): array {
     $st = $_SESSION['sso'] ?? null;
@@ -193,7 +195,8 @@ function ra_sso_finish(array $get): array {
     if ($def['pkce']) $post['code_verifier'] = $st['verifier'];
     $tok = ra_sso_http(ra_sso_endpoint($provider, 'token'), $post);
 
-    $id = ['provider' => $provider, 'subject' => '', 'name' => '', 'email' => '', 'mode' => $st['mode']];
+    $id = ['provider' => $provider, 'subject' => '', 'name' => '', 'email' => '', 'mode' => $st['mode'],
+           'first' => '', 'last' => '', 'login' => ''];
 
     if ($provider === 'orcid') {
         // la risposta del token contiene già l'ORCID iD e il nome; l'email di solito no
@@ -211,12 +214,15 @@ function ra_sso_finish(array $get): array {
         }
         $id['subject'] = (string)($claims['sub'] ?? '');
         $id['name']    = trim((string)($claims['name'] ?? ''));
+        $id['first']   = trim((string)($claims['given_name'] ?? ''));
+        $id['last']    = trim((string)($claims['family_name'] ?? ''));
         if (!empty($claims['email_verified'])) $id['email'] = (string)($claims['email'] ?? '');
     } else { // github
         $auth = ['Authorization: Bearer ' . (string)($tok['access_token'] ?? '')];
         $u = ra_sso_http('https://api.github.com/user', null, $auth);
         $id['subject'] = isset($u['id']) ? (string)$u['id'] : '';
         $id['name']    = trim((string)($u['name'] ?? '')) ?: (string)($u['login'] ?? '');
+        $id['login']   = (string)($u['login'] ?? '');
         try {
             foreach (ra_sso_http('https://api.github.com/user/emails', null, $auth) as $e) {
                 if (!empty($e['verified']) && !empty($e['primary'])) { $id['email'] = (string)$e['email']; break; }
@@ -224,5 +230,11 @@ function ra_sso_finish(array $get): array {
         } catch (Throwable $e) { /* email facoltativa */ }
     }
     if ($id['subject'] === '') throw new RuntimeException('token');
+    // nome e cognome separati solo da Google: per gli altri si divide il nome sull'ultimo spazio
+    if ($id['first'] === '' && $id['last'] === '' && $id['name'] !== '' && $id['name'] !== $id['login']) {
+        $p = strrpos($id['name'], ' ');
+        $id['first'] = $p === false ? $id['name'] : substr($id['name'], 0, $p);
+        $id['last']  = $p === false ? '' : substr($id['name'], $p + 1);
+    }
     return $id;
 }

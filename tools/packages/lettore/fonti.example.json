@@ -14,7 +14,7 @@
   "url": "https://www.rappresentazione.net/CARTELLA_DI_RESEARCH",
   "classe": "batch"
  },
- "glossario": "LINK_DEL_GOOGLE_SHEET_DEL_GLOSSARIO",
+ "glossario": "glossario_scaenae.csv",
  "fonti": [
   {
    "id": "esempio",

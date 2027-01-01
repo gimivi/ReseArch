@@ -1,5 +1,5 @@
 // app/OLY_sub_modules/OLY-tools.mjs
-// Finestre e strumenti dell'App OLY (F2, _doc/module-oly-openlayers.md §9):
+// Finestre e strumenti dell'App OLY (F2, _doc/module-oly-openlayers.md §4):
 //   finestre della colonna destra (gestore generico, come IFC), Proprietà al clic, Cerca, Colora per valore,
 //   misure geodetiche, confronto a tendina, viste salvate, esporta PNG.
 // Tutto lavora sullo stato del pannello (st), costruito in model_OLY.mjs.

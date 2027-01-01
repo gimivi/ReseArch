@@ -6,7 +6,11 @@
 // l'interruttore è il consenso. Spento (o pagina chiusa) = sessione chiusa.
 //
 // Comandi: open_dashboard {dshp_id} · open_object {obj_id, panel, models} ·
-//          test_flow {flow_id, panel, obj_id?, wait_s} · report {panel?, screenshot}
+//          test_flow {flow_id, panel, obj_id?, wait_s} · report {panel?, screenshot} ·
+//          data_write {sql, reason, statements}: l'assistente chiede di modificare il database dei dati
+//          (strumento MCP data_execute, arch-mcp.md §25). La finestra mostra la spiegazione e il testo SQL
+//          per intero; «Esegui» manda SOLO la conferma (api/mcp_live.php data_write): il server esegue il
+//          testo che ha conservato lui, non quello della pagina. «Annulla» o Esc: nulla cambia.
 //
 // Prova di un flow: il flow (anche una bozza) si legge con fleLoad (regole di flows_tool.php load) e si
 // aggiunge alla PROSSIMA apertura dell'oggetto (FLE-api.mjs fleListForObject, __raTrialFlows); l'oggetto
@@ -155,6 +159,49 @@ function askWrite(what) {
   });
 }
 
+function askData(p) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('div');
+    dlg.className = 'mcp-live-ask';
+    dlg.setAttribute('role', 'alertdialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.setAttribute('aria-labelledby', 'mcpLiveDataT');
+    dlg.setAttribute('aria-describedby', 'mcpLiveDataR');
+    dlg.style.cssText = 'position:fixed;left:50%;top:10%;transform:translateX(-50%);z-index:3000;width:min(760px,94vw);'
+      + 'background:var(--bs-body-bg);color:var(--bs-body-color);border:1px solid var(--bs-border-color);border-radius:8px;'
+      + 'box-shadow:0 8px 30px rgba(0,0,0,.35);padding:14px 16px';
+    const h = document.createElement('div');
+    h.id = 'mcpLiveDataT'; h.className = 'fw-semibold mb-1';
+    h.textContent = tr('mcp_live.data_title');
+    const r = document.createElement('p');
+    r.id = 'mcpLiveDataR'; r.className = 'mb-1';
+    r.textContent = String(p.reason || '');
+    const info = document.createElement('div');
+    info.className = 'small text-body-secondary mb-1';
+    info.textContent = tr('mcp_live.data_info', { n: Number(p.statements) || 0, db: String(p.database || p.db || '') });
+    const ta = document.createElement('textarea');
+    ta.readOnly = true; ta.className = 'form-control form-control-sm font-monospace mb-2';
+    ta.style.cssText = 'height:min(45vh,420px);white-space:pre;font-size:.8rem';
+    ta.value = String(p.sql || '');
+    ta.setAttribute('aria-label', tr('mcp_live.data_sql'));
+    const row = document.createElement('div');
+    row.className = 'd-flex flex-wrap gap-2 justify-content-end';
+    const mk = (label, cls, val) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = tr(label);
+      b.addEventListener('click', () => { dlg.remove(); resolve(val); });
+      row.appendChild(b);
+      return b;
+    };
+    const no = mk('mcp_live.data_cancel', 'btn-outline-secondary', false);
+    mk('mcp_live.data_run', 'btn-danger', true);
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { dlg.remove(); resolve(false); } });
+    dlg.append(h, r, info, ta, row);
+    document.body.appendChild(dlg);
+    no.focus();                         // il tasto predefinito è «Annulla»: eseguire richiede un clic voluto
+  });
+}
+
 function setTrial(flowName) {
   state.trial = flowName ? { flowName } : null;
   state.policy = 'ask';
@@ -269,6 +316,12 @@ async function run(cmd) {
     }
     case 'report':
       return await report(p.panel ?? null, p.screenshot !== false);
+    case 'data_write': {
+      const ok = await askData(p);
+      // la risposta la salva il server (esito della scrittura o annullamento): niente «result» dalla pagina
+      await post({ action: 'data_write', live_id: state.liveId, page_key: state.pageKey, cmd_id: cmd.cmd_id, confirm: ok });
+      return { __handled: true };
+    }
   }
   throw new Error('unknown command ' + cmd.command);
 }
@@ -295,8 +348,10 @@ async function poll() {
         try { result = await run(cmd); }
         catch (e) { status = 'error'; result = { error: e.message || String(e) }; }
         finally { state.busy = false; }
-        try { await post({ action: 'result', live_id: state.liveId, page_key: state.pageKey, cmd_id: cmd.cmd_id, status, result }); }
-        catch (e) { console.warn('[mcp-live] result:', e.message); }
+        if (!result?.__handled) {
+          try { await post({ action: 'result', live_id: state.liveId, page_key: state.pageKey, cmd_id: cmd.cmd_id, status, result }); }
+          catch (e) { console.warn('[mcp-live] result:', e.message); }
+        }
       }
     } catch (e) {
       if (e.status === 409 || e.status === 401 || e.status === 403) { setOn(false, true); return; }

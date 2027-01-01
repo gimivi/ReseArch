@@ -27,6 +27,9 @@ cfg/cfg_SMTP.php
 cfg/cfg_google.php
 cfg/grid_schema.php
 cfg/pdf_highlights_schema.php
+# Utenti ammessi agli strumenti MCP sul database dei dati (modello: cfg/mcp_data.example.php)
+cfg/mcp_data.php
+cfg/reading_profiles.php
 cfg/cfg_oauth.php
 cfg/cfg_privacy.php
 cfg/cfg_accessibility.php

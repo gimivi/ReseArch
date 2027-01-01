@@ -59,6 +59,8 @@
     AddType image/vnd.radiance      .hdr
     AddType image/x-exr             .exr
     AddType image/ktx2              .ktx2
+    # (2026-12-31) SQT: database SQLite dei modelli, serviti come dati da scaricare
+    AddType application/octet-stream .sqlite .sqlite3 .db
 </IfModule>
 
 <IfModule mod_headers.c>

@@ -373,7 +373,7 @@ if ($ra_maps_key !== ''): ?>
 <!--LiteGraph.js (espone window.LiteGraph, window.LGraph, window.LGraphCanvas) -->
 <!-- ?v= = versione del fork (lib/litegraph/README.md): ad ogni nuova patch va aggiornata, così il browser
      scarica subito il file nuovo anche se la regola di cache per lib/ mancasse -->
-<script src="lib/litegraph/litegraph.js?v=0.7.18-research.18"></script>
+<script src="lib/litegraph/litegraph.js?v=0.7.18-research.20"></script>
 
 
 
@@ -515,7 +515,7 @@ window.RA_CTX = <?php echo json_encode([
 </script>
 
 <!-- Config dashboard predefinita del WP: caricata all'apertura per tutti gli utenti
-     (dopo il runtime, che ascolta 'dcfg:loaded') — _doc/arch-flow-dashboard.md §3.2 -->
+     (dopo il runtime, che ascolta 'dcfg:loaded') — _doc/arch-flow-dashboard.md §2 -->
 <script type="module">
     import { loadDefaultConfig } from "./app/dashboard_cfg.mjs";
     loadDefaultConfig();

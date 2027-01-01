@@ -9,6 +9,8 @@
   TJS-extensions.mjs (voci delle estensioni), FLE-nodes.mjs (ReseArch/Panel/Status e /Hints, cmdUI.notify). Nessun pulsante per #modalTreeObj: senza il pannello chiamante non saprebbe dove aprire
   l'oggetto. Nessuno script. Agganci: #rh-help, #rh-sec-map, #rh-sec-fixed, #rh-sec-loaded, #rh-sec-fle, #rh-sec-behaviour,
   #rh-sec-footer, #rh-sec-tips
+  Copre: app/template_XXX.mjs, app/shared/panel-flow.mjs
+  Aggiornata: 2027-01-01 (verificata: nessun cambiamento visibile del pannello)
 -->
 <style>
   .rh-help {
@@ -99,6 +101,7 @@
       <li><a href="#rh-sec-behaviour"><i class="bi bi-arrows-angle-contract" aria-hidden="true"></i>Comparsa, spazio stretto, schede</a></li>
       <li><a href="#rh-sec-footer"><i class="bi bi-layout-text-sidebar-reverse" aria-hidden="true"></i>Il footer</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -398,5 +401,18 @@
       <li><strong>Ho messo un Menu Command ma la voce non c'è.</strong> Controlla che il flow sia collegato all'oggetto, salvato e scelto all'apertura, poi usa <span class="rh-ui">Ricarica oggetto</span>. In prova, controlla di aver scelto il pannello con <span class="rh-ui">Testa su panel</span>.</li>
       <li><strong>La voce di Menu Status non mostra il valore.</strong> Sul filo d'ingresso <code>value</code> non è ancora arrivato niente: si vede solo l'etichetta.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-ReseArch" data-help="help-nodes-ReseArch">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Nodi ReseArch (menu e piè di pagina)
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-benvenuto" data-help="help-benvenuto">
+        <i class="bi bi-house" aria-hidden="true"></i> Benvenuto: ruoli e menu
+      </button>
+    </div>
   </section>
 </div>

@@ -10,7 +10,9 @@ $pageTitle = t('auth.login.page_title');
 require_once __DIR__ . '/api/sso_lib.php';
 $ssoProviders = ra_sso_enabled();
 $ssoError = preg_replace('/[^a-z_]/', '', (string)($_GET['sso_error'] ?? ''));
-$ssoErrors = ['provider', 'state', 'denied', 'token', 'provider_error', 'not_verified', 'no_account', 'taken'];
+$ssoErrors = ['provider', 'state', 'denied', 'token', 'provider_error', 'not_verified', 'no_account', 'taken', 'locked'];
+// ?locked=1: sessione chiusa perché l'utente è stato sospeso (api/user_status.php)
+$lockedNotice = ($_GET['locked'] ?? '') === '1';
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars(ra_lang()) ?>">
@@ -81,6 +83,9 @@ $ssoErrors = ['provider', 'state', 'denied', 'token', 'provider_error', 'not_ver
             </div>
             <?php endif; ?>
 
+            <?php if ($lockedNotice): ?>
+                <div class="alert alert-warning mt-3" role="alert"><?= te('auth.locked.msg') ?></div>
+            <?php endif; ?>
             <?php if ($ssoError !== '' && in_array($ssoError, $ssoErrors, true)): ?>
                 <div class="alert alert-danger mt-3" role="alert"><?= te('auth.sso.err.' . $ssoError) ?></div>
             <?php endif; ?>

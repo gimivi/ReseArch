@@ -16,6 +16,7 @@ require_once __DIR__ . '/../api/folders_tools.php';
 require_once __DIR__ . '/../api/visibility.php';
 require_once __DIR__ . '/../api/edit_rights.php';
 require_once __DIR__ . '/../api/ui_level.php';
+require_once __DIR__ . '/../api/order_tools.php';
 
 function json_ok($data = null): void {
   echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
@@ -222,7 +223,7 @@ function resolve_model_web_url(PDO $pdo, int $model_wp_id, int $mod_folder_id, s
 $action = (string)($_GET['action'] ?? '');
 
 // Oggetti visibili del WP con un dato obj_type_A e il file del loro primo modello visibile
-// (mod_id più basso). Per il nodo ReseArch/Object/Index (2026-10-17): la chiave stabile fra
+// (il primo nell'ordine dei modelli dell'oggetto, sort_order). Per il nodo ReseArch/Object/Index (2026-10-17): la chiave stabile fra
 // installazioni è il nome del file, non l'obj_id. Parametro: type_a.
 if ($action === 'index_by_type') {
   $type_a = trim((string)($_GET['type_a'] ?? ''));
@@ -234,7 +235,7 @@ if ($action === 'index_by_type') {
     INNER JOIN object_models_connections c ON c.obj_id = o.obj_id
     INNER JOIN models m ON m.mod_id = c.mod_id
     WHERE o.wp_id = ? AND o.obj_type_A = ?
-    ORDER BY o.obj_id, m.mod_id
+    ORDER BY o.obj_id, c.sort_order, m.mod_id
   ");
   $st->execute([$wp_id, $type_a]);
 
@@ -264,13 +265,13 @@ if ($action === 'index_by_type') {
 if ($action === 'tree') {
   // Objects of current WP (filter visibility server-side)
   $st = $pdo->prepare("
-    SELECT obj_id, wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_app, obj_show
+    SELECT obj_id, wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_order, obj_app, obj_show
     FROM objects
     WHERE wp_id=?
-    ORDER BY obj_type_A, obj_type_B, obj_name
   ");
   $st->execute([$wp_id]);
   $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+  ra_sort_objects($rows);   // Tipo A, Tipo B, obj_order, nome: ordine naturale (api/order_tools.php)
   // Autori e collaboratori, mostrati nel dettaglio dell'oggetto ("creatore et al.")
   $authorsBy = ra_authors_of($pdo, 'object', array_column($rows, 'obj_id'));
 
@@ -347,7 +348,7 @@ if ($action === 'models_by_obj') {
     INNER JOIN models m ON m.mod_id = c.mod_id
     LEFT JOIN folders f ON f.folder_id = m.mod_folder_id
     WHERE c.obj_id = ?
-    ORDER BY m.mod_id DESC
+    ORDER BY c.sort_order, m.mod_id
   ");
   $st->execute([$obj_id]);
   $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];

@@ -69,6 +69,8 @@ $req = '<span aria-hidden="true"> *</span>';   // segno visivo; il campo ha anch
                            autocomplete="new-password">
                 </div>
 
+                <?php $raRoleMode = 'form'; require __DIR__ . '/partials/role_levels.php'; // V/U e richiesta di U ?>
+
                 <button type="submit" class="btn btn-primary w-100" id="registerBtn">
                     <?= te('auth.register.submit') ?>
                 </button>

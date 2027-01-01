@@ -5,14 +5,15 @@
 //
 // Gli oggetti rhino3dm vivono nella memoria WASM: si liberano con delete() alla fine.
 
-import { sceneExpand, curveBeziers, matMul, MAT_ID } from "./scene-json.mjs";
+import { curveBeziers, railPoint, matMul, MAT_ID } from "./scene-json.mjs";
+import { booleanMesh } from "./scene-solids.mjs";
 
 /**
- * { bytes: Uint8Array, count, skipped: [nomi], name } dal JSON di scena (o dal testo). skipped =
- * oggetti che rhino3dm non è riuscito a costruire. Lancia un errore se la scena non è valida.
+ * { bytes: Uint8Array, count, skipped: [nomi], name } da una scena espansa (sceneExpand; con booleane anche
+ * sceneSolve). skipped = oggetti che rhino3dm non è riuscito a costruire. Le booleane diventano mesh; uno sweep
+ * è una superficie NURBS più i due tappi, tre oggetti da unire in Rhino (Join).
  */
-export function sceneTo3dm(rh, input, params = null) {
-    const scene = sceneExpand(input, params);
+export function sceneTo3dm(rh, scene) {
     const bin = [];                                   // da liberare
     const keep = (o) => { if (o && typeof o.delete === 'function') bin.push(o); return o; };
     const doc = keep(new rh.File3dm());
@@ -67,6 +68,48 @@ export function sceneTo3dm(rh, input, params = null) {
             const srf = keep(rh.RevSurface.create(crv, axis, 0, (angleDeg * Math.PI) / 180));
             return srf && keep(rh.Brep.createFromRevSurface(srf, cap, cap));
         };
+        /**
+         * Sezione lungo un percorso: una superficie (u = sezione, v = percorso) e i tappi. La sezione è esatta (archi
+         * razionali); il percorso è esatto se è una spezzata, altrimenti cubico fra le stazioni.
+         */
+        const sweep = (g) => {
+            const cubic = g.section.some(s => s.t === 'b'), arcs = g.section.some(s => s.t === 'c'), du = cubic ? 3 : arcs ? 2 : 1;
+            const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            const cu = [];                            // punti di controllo della sezione: { q: [u,v], w }
+            g.section.forEach((s, i) => {
+                const c = s.t === 'l' ? Array.from({ length: du + 1 }, (_, k) => ({ q: mix(s.p[0], s.p[1], k / du), w: 1 }))
+                    : s.p.map((q, k) => ({ q, w: s.t === 'c' && k === 1 ? s.w : 1 }));
+                cu.push(...(i ? c.slice(1) : c));
+            });
+            const st = g.closed ? [...g.rail, g.rail[0]] : g.rail, last = st.length - 1;
+            const cuts = [0, ...st.map((s, i) => i).filter(i => i > 0 && i < last && st[i].corner), last];
+            const curved = cuts.some((c, i) => i && c - cuts[i - 1] > 1), dv = curved ? 3 : 1;
+            const tracks = cu.map(({ q }) => {        // cammino di ogni punto di controllo
+                const pts = st.map(s => railPoint(s, q));
+                if (!curved) return pts;
+                const out = [pts[0]];
+                for (let i = 1; i < cuts.length; i++) {
+                    const run = pts.slice(cuts[i - 1], cuts[i] + 1);
+                    const bz = run.length > 2 ? curveBeziers(run, g.closed && cuts.length === 2)
+                        : [[0, 1, 2, 3].map(k => run[0].map((v, j) => v + (run[1][j] - v) * k / 3))];
+                    for (const b of bz) out.push(b[1], b[2], b[3]);
+                }
+                return out;
+            });
+            const nu = cu.length, nv = tracks[0].length, rational = arcs && !cubic;
+            const srf = keep(rh.NurbsSurface.create(3, rational, du + 1, dv + 1, nu, nv));
+            const cv = keep(srf.points()), ku = keep(srf.knotsU()), kv = keep(srf.knotsV());
+            for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const p = tracks[i][j], w = rational ? cu[i].w : 1; cv.set(i, j, [p[0] * w, p[1] * w, p[2] * w, w]); }
+            for (let k = 0; k < nu + du - 1; k++) ku.set(k, Math.floor(k / du));
+            for (let k = 0; k < nv + dv - 1; k++) kv.set(k, Math.floor(k / dv));
+            const out = [keep(rh.Brep.createFromSurface(srf))];
+            if (!g.closed) for (const s of [st[0], st[last]]) {
+                const crv = pathCurve(g.section, (u, v) => railPoint(s, [u, v]));
+                const plane = { origin: s.p, xAxis: s.x, yAxis: s.y, zAxis: [0, 1, 2].map(i => s.x[(i + 1) % 3] * s.y[(i + 2) % 3] - s.x[(i + 2) % 3] * s.y[(i + 1) % 3]) };
+                out.push(keep(rh.Brep.createTrimmedPlane(plane, crv)));
+            }
+            return out;
+        };
         const build = (g) => {
             if (g.kind === 'box') {
                 const [a, b, c] = g.size;
@@ -89,6 +132,14 @@ export function sceneTo3dm(rh, input, params = null) {
                 if (!e) return null;
                 for (const h of g.holes) e.addInnerProfile(flat(h));
                 return keep(e.toBrep(true));   // Brep: accetta qualunque trasformazione
+            }
+            if (g.kind === 'sweep') return sweep(g);
+            if (g.kind === 'boolean') {
+                const b = booleanMesh(g), m = keep(new rh.Mesh()), v = keep(m.vertices()), f = keep(m.faces());
+                for (let i = 0; i < b.positions.length; i += 3) v.add(b.positions[i], b.positions[i + 1], b.positions[i + 2]);
+                for (let i = 0; i < b.indices.length; i += 3) f.addTriFace(b.indices[i], b.indices[i + 1], b.indices[i + 2]);
+                keep(m.normals()).computeNormals();
+                return m;
             }
             if (g.kind === 'line') return curve(g.closed ? g.points.slice(0, -1) : g.points, g.smooth, g.closed);
             if (g.kind === 'mesh') {
@@ -122,15 +173,15 @@ export function sceneTo3dm(rh, input, params = null) {
                 const m = matMul(parent, n.matrix);
                 if (n.children) { walk(n.children, m, `${prefix}${n.name}/`); continue; }
                 let g = null;
-                try { g = build(n.geom); if (g) g.transform(xform(m)); }
+                try { g = [build(n.geom)].flat(); for (const q of g) q?.transform(xform(m)); }
                 catch (e) { console.warn('[scene-3dm]', n.name, e); g = null; }
-                if (!g || g.isValid === false) { skipped.push(prefix + n.name); continue; }
+                if (!g?.length || g.some(q => !q || q.isValid === false)) { skipped.push(prefix + n.name); continue; }
                 const at = keep(new rh.ObjectAttributes());
                 at.name = prefix + n.name;   // gruppi nel nome: colonna_1/fusto
                 at.layerIndex = layerOf(n.layer, n.color);
                 at.objectColor = rgba(n.color);
                 at.colorSource = rh.ObjectColorSource.ColorFromObject;
-                objects.add(g, at);
+                for (const q of g) objects.add(q, at);
                 count++;
             }
         };

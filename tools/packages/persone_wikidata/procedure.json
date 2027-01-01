@@ -1,0 +1,80 @@
+{
+  "entry": "persone_wikidata.py",
+  "engine": "ollama",
+  "internet": [
+    "www.wikidata.org"
+  ],
+  "max_hours": 72,
+  "wait": true,
+  "split": {
+    "input": "nomi",
+    "rows": 100
+  },
+  "inputs": [
+    {
+      "key": "nomi",
+      "kind": "file",
+      "ext": [
+        "csv",
+        "json"
+      ],
+      "max_mb": 50,
+      "required": true,
+      "label": {
+        "it": "Nomi con contesto (CSV di persone_contesto.sql)",
+        "en": "Names with context (CSV from persone_contesto.sql)"
+      }
+    },
+    {
+      "key": "modello",
+      "kind": "ollama_model",
+      "default": "qwen3.8:27b",
+      "label": {
+        "it": "Modello di Ollama",
+        "en": "Ollama model"
+      }
+    },
+    {
+      "key": "pausa_wikidata",
+      "kind": "number",
+      "default": 1.0,
+      "min": 0.5,
+      "max": 10,
+      "label": {
+        "it": "Secondi fra due domande a Wikidata",
+        "en": "Seconds between two Wikidata requests"
+      }
+    },
+    {
+      "key": "quanti",
+      "kind": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100000,
+      "label": {
+        "it": "Fermarsi dopo tanti nomi (0 = tutti)",
+        "en": "Stop after this many names (0 = all)"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "key": "risultati",
+      "kind": "file",
+      "file": "risultati.csv",
+      "ext": "csv",
+      "label": {
+        "it": "Risultati da rivedere",
+        "en": "Results to review"
+      }
+    }
+  ],
+  "models": [
+    "qwen3.8:27b"
+  ],
+  "ui": {
+    "obj_id": 697,
+    "wp_id": 11,
+    "name": "[AI] Persone: riconoscimento con Wikidata"
+  }
+}

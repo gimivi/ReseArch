@@ -3,7 +3,7 @@
 -- =============================================================================
 -- Da eseguire PRIMA di caricare i nuovi api/ai_flows.php e ui/modal_ai_tools.php.
 -- Da eseguire UNA volta sola (una seconda volta dà "Duplicate column": innocuo).
--- Documentazione: _doc/arch-server-ai-spark.md §15.2
+-- Documentazione: _doc/arch-server-ai-spark.md §5
 --
 --   env       requisiti letti da ReseArch Publish nel ComfyUI dove si pubblica: versione di
 --             ComfyUI, nodi del nucleo, pacchetti di nodi personalizzati (con l'URL git),

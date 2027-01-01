@@ -10,6 +10,8 @@
 //   POST action=disconnect {live_id, page_key}
 //   POST action=poll {live_id, page_key, panels}  → {command|null}   ogni ~1,5 s; panels = pannelli della pagina
 //   POST action=result {live_id, page_key, cmd_id, status: done|error, result}
+//   POST action=data_write {live_id, page_key, cmd_id, confirm: true|false}  → esegue (o annulla) la scrittura
+//        sul database dei dati che il comando data_write porta con sé (api/mcp_data.php, arch-mcp.md §25)
 //
 // Permesso: utente registrato con 'mcp' («Assistenti esterni»), mai ospiti, mai durante «Accedi come».
 // =============================================================================
@@ -91,6 +93,38 @@ switch ($action) {
     if ($up->rowCount() !== 1) ml_out(true, ['command' => null]);
     ml_out(true, ['command' => ['cmd_id' => (int)$c['cmd_id'], 'command' => $c['command'],
                                 'payload' => json_decode((string)$c['payload'], true) ?: new stdClass()]]);
+  }
+  case 'data_write': {
+    // Conferma dell'utente a una scrittura sul database dei dati (strumento MCP data_execute, arch-mcp.md §25).
+    // Il testo SQL NON arriva dalla pagina: è quello salvato nel comando dal server MCP.
+    require_once __DIR__ . '/mcp_data.php';
+    $s = ml_session($pdo, $uid, $in);
+    $st = $pdo->prepare("SELECT cmd_id, payload FROM mcp_live_commands
+                         WHERE cmd_id = ? AND live_id = ? AND user_id = ? AND status = 'taken' AND command = 'data_write'");
+    $st->execute([(int)($in['cmd_id'] ?? 0), (int)$s['live_id'], $uid]);
+    $c = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$c) ml_out(false, null, 'command not found or already answered', 409);
+    $p = json_decode((string)$c['payload'], true) ?: [];
+    $save = function (string $status, array $res) use ($pdo, $c, $s) {
+      $pdo->prepare("UPDATE mcp_live_commands SET status = ?, result = ?, done_at = NOW() WHERE cmd_id = ? AND live_id = ? AND status = 'taken'")
+          ->execute([$status, json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR),
+                     (int)$c['cmd_id'], (int)$s['live_id']]);
+    };
+    if (empty($in['confirm'])) {
+      $save('error', ['error' => "Cancelled by the user: nothing was changed."]);
+      log_activity('mcp:data_write_cancel', 'mcp_live', (int)$c['cmd_id'], '', ['statements' => (int)($p['statements'] ?? 0)]);
+      ml_out(true, ['cancelled' => true]);
+    }
+    if (!mcp_data_allowed($uid)) { $save('error', ['error' => 'data tools not enabled for this user']); ml_out(false, null, 'not enabled', 403); }
+    try {
+      $res = mcp_data_execute((string)($p['db'] ?? ''), (string)($p['sql'] ?? ''));
+    } catch (Throwable $e) {
+      $res = ['ok' => false, 'error' => $e->getMessage(), 'note' => 'nothing was changed'];
+    }
+    $save('done', $res);
+    log_activity('mcp:data_write', 'mcp_live', (int)$c['cmd_id'], '', ['ok' => $res['ok'] ?? false,
+                 'statements' => $res['statements'] ?? 0, 'rows' => $res['rows'] ?? null, 'reason' => mb_substr((string)($p['reason'] ?? ''), 0, 300)]);
+    ml_out(true, $res);
   }
   case 'result': {
     $s = ml_session($pdo, $uid, $in);

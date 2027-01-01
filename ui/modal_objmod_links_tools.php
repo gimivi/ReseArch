@@ -15,6 +15,7 @@ require_once __DIR__ . '/../api/db.php';
 require_once __DIR__ . '/../api/folders_tools.php';
 require_once __DIR__ . '/../api/log_tool.php';
 require_once __DIR__ . '/../api/edit_rights.php';
+require_once __DIR__ . '/../api/order_tools.php';
 
 function json_ok($data = null): void {
   echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
@@ -201,13 +202,13 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 // -------- GET list_objects (solo WP corrente) --------
 if ($method === 'GET' && $action === 'list_objects') {
   $st = $pdo->prepare("
-    SELECT obj_id, wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_app, obj_show, obj_share
+    SELECT obj_id, wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_order, obj_app, obj_show, obj_share
     FROM objects
     WHERE wp_id = ?
-    ORDER BY obj_id DESC
   ");
   $st->execute([$wp_id]);
   $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+  ra_sort_objects($rows);   // come l'albero (api/order_tools.php)
   foreach ($rows as &$r) {
     $r['can_link'] = links_obj_accepts((int)$r['obj_id'], (int)$r['obj_share']);
   }
@@ -236,7 +237,8 @@ if ($method === 'GET' && $action === 'list_models') {
       m.mod_filename,
       m.mod_share,
       f.folder_name,
-      CASE WHEN c.id IS NULL THEN 0 ELSE 1 END AS linked
+      CASE WHEN c.id IS NULL THEN 0 ELSE 1 END AS linked,
+      COALESCE(c.sort_order, 0) AS sort_order
     FROM models m
     INNER JOIN workpackages wpm ON wpm.wp_id = m.wp_id
     LEFT JOIN folders f ON f.folder_id = m.mod_folder_id
@@ -259,7 +261,9 @@ if ($method === 'GET' && $action === 'list_models') {
     json_err(t('modal.objmod_links.err.invalid_scope'), 400);
   }
 
-  $sql .= " ORDER BY m.mod_id DESC ";
+  // Prima i collegati, nell'ordine dell'oggetto (sort_order, come il pannello);
+  // poi gli altri, il più recente per primo.
+  $sql .= " ORDER BY (c.id IS NULL), c.sort_order, CASE WHEN c.id IS NULL THEN -m.mod_id ELSE m.mod_id END ";
 
   $st = $pdo->prepare($sql);
   $st->execute($params);
@@ -278,7 +282,7 @@ if ($method === 'GET' && $action === 'list_flows_for_object') {
   json_ok(links_filter_rows(links_list_flows($pdo, 'object', $obj_id, $scope), $objAccepts, 'links_flow_linkable'));
 }
 
-// ===== Bersaglio "Dashboard" (2026-10-04, _doc/arch-flow-dashboard.md §7) =====
+// ===== Bersaglio "Dashboard" (2026-10-04, _doc/arch-flow-dashboard.md §5) =====
 // Stesso schema del bersaglio "Oggetti": sopra le Dashboard Config del WP, sotto i
 // flow dashboard, collegati in object_flows_connections (flow_type='dashboard',
 // target_id = dshp_id). Stessi ambiti e soglie flow_share dei flow dell'oggetto.
@@ -336,9 +340,12 @@ if ($method === 'POST') {
     $obj_id = (int)($body['obj_id'] ?? 0);
     $added = $body['added'] ?? [];
     $removed = $body['removed'] ?? [];
+    // order (facoltativo): mod_id collegati nell'ordine voluto, anche solo una parte
+    // (api/order_tools.php ra_link_reorder). Senza, i nuovi collegamenti vanno in fondo.
+    $order = $body['order'] ?? [];
 
     if ($obj_id <= 0) json_err(t('modal.objmod_links.err.missing_id', ['field' => 'obj_id']), 400);
-    if (!is_array($added) || !is_array($removed)) json_err(t('modal.objmod_links.err.invalid_added_removed'), 400);
+    if (!is_array($added) || !is_array($removed) || !is_array($order)) json_err(t('modal.objmod_links.err.invalid_added_removed'), 400);
 
     // obj_id deve appartenere al WP corrente e accettare collegamenti dall'utente (obj_share)
     if (!links_obj_accepts($obj_id, links_obj_share($pdo, $obj_id, $wp_id))) json_err(t('errors.not_authorized'), 403);
@@ -355,12 +362,12 @@ if ($method === 'POST') {
     try {
       // INSERT (idempotente grazie a UNIQUE(obj_id,mod_id))
       if (count($added)) {
-        $stIns = $pdo->prepare("INSERT INTO object_models_connections (obj_id, mod_id) VALUES (?, ?)");
+        $stIns = $pdo->prepare("INSERT INTO object_models_connections (obj_id, mod_id, sort_order) VALUES (?, ?, ?)");
         foreach ($added as $mid) {
           if ($mid <= 0) continue;
 
           try {
-            $stIns->execute([$obj_id, $mid]);
+            $stIns->execute([$obj_id, $mid, ra_link_next_sort($pdo, $obj_id)]);
           } catch (PDOException $e) {
             // duplicate -> ignora
             if ((string)$e->getCode() !== '23000') throw $e;
@@ -376,6 +383,8 @@ if ($method === 'POST') {
           $stDel->execute([$obj_id, $mid]);
         }
       }
+
+      if (count($order)) ra_link_reorder($pdo, $obj_id, $order);
 
       $pdo->commit();
 
@@ -413,7 +422,7 @@ if ($method === 'POST') {
     $added = array_values(array_unique(array_map('intval', $added)));
     $removed = array_values(array_unique(array_map('intval', $removed)));
 
-    // FIX (2026-09-28, audit security-flow-script-execution.md §2.5): conoscendo l'id
+    // FIX (audit del 2026-09-28; regole oggi in arch-permessi.md §11.6): conoscendo l'id
     // si poteva collegare un flow di un altro WP scavalcando flow_share. Ora doppio
     // share (2026-10-10): stesse regole degli elenchi, controllate prima di scrivere.
     links_assert_linkable($added, $removed, fn($id) => links_load_flow($pdo, $id, 'object'),

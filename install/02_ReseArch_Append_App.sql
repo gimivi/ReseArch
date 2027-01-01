@@ -39,13 +39,16 @@ INSERT INTO `app` (`app_id`, `app_cod`, `app_title`, `app_description`) VALUES
 (18, 'OWL', 'OWL Graph', 'Rappresentazione di strutture in formato Web Ontology Language. '),
 (19, 'GSH', 'Google Sheets', 'Dati da Google Sheets in formato tabellare (sola lettura), realizzato con Tabulator - https://www.google.com/sheets/about/'),
 (20, 'TML', 'Timeline', 'Timeline di eventi e periodi, anche avanti Cristo, realizzata con vis-timeline - https://visjs.github.io/vis-timeline/'),
-(21, 'OLY', 'Cartografia', 'Mappe e dati geografici con OpenLayers: OSM, servizi WMS/WMTS, file GeoJSON, KML, GPX, GeoTIFF, sistemi di riferimento italiani - https://openlayers.org/');
+(21, 'OLY', 'Cartografia', 'Mappe e dati geografici con OpenLayers: OSM, servizi WMS/WMTS, file GeoJSON, KML, GPX, GeoTIFF, sistemi di riferimento italiani - https://openlayers.org/'),
+(22, 'SQT', 'SQLite', 'Database SQLite di un oggetto (letture delle fonti, glossari, cataloghi), realizzato con Tabulator - https://sqlite.org/');
 
 -- Ordinamento iniziale nel picker (app_access/app_status restano ai default
 -- 'all'/'active').
 UPDATE `app` SET `app_sort` = `app_id` * 10;
 -- OLY (2026-11-04): in prova, marcata "(beta)" nel picker
 UPDATE `app` SET `app_status` = 'beta' WHERE `app_cod` = 'OLY';
+-- SQT (2026-12-31): in prova, marcata "(beta)" nel picker
+UPDATE `app` SET `app_status` = 'beta' WHERE `app_cod` = 'SQT';
 -- TML (2026-10-07): in prova, marcata "(beta)" nel picker
 UPDATE `app` SET `app_status` = 'beta' WHERE `app_cod` = 'TML';
 

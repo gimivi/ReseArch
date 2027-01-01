@@ -2,7 +2,7 @@
 // =============================================================================
 // api/ai_flows.php — catalogo dei flussi ComfyUI forniti da ReseArch
 // =============================================================================
-// _doc/arch-server-ai-spark.md §15. Nella coda si eseguono SOLO questi flussi (kind 'comfy').
+// _doc/arch-server-ai-spark.md §5. Nella coda si eseguono SOLO questi flussi (kind 'comfy').
 // Un flusso nasce in ComfyUI con i nodi del pacchetto research_bridge e ReseArch Publish
 // (file in custom_nodes/research_bridge/published/); l'amministratore lo carica qui da AI tools.
 //
@@ -29,6 +29,7 @@ require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/visibility.php';
 require_once __DIR__ . '/app_catalog.php';
 require_once __DIR__ . '/ai_common.php';
+require_once __DIR__ . '/ai_offers_lib.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/log_tool.php';
 
@@ -59,6 +60,8 @@ switch ($action) {
       }
       if (!empty($w['info']['comfyui'])) $comfyWorkers[] = $w;
     }
+    // per chi usa i flussi: solo le macchine che lo offrono a lui (§20.3); l'amministratore vede le macchine pronte
+    $avail = ai_offer_available($pdo, $uid);
     $sql = "SELECT name, description, inputs, outputs, requires, env, sources, workflow IS NOT NULL AS has_workflow,
                    version, enabled, updated_at FROM ai_flows"
          . ($isAdmin ? "" : " WHERE enabled = 1") . " ORDER BY name";
@@ -66,7 +69,7 @@ switch ($action) {
     foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $f) {
       $r = ['name' => $f['name'], 'description' => $f['description'], 'version' => (int)$f['version'],
             'inputs' => json_decode((string)$f['inputs'], true) ?: [], 'outputs' => json_decode((string)$f['outputs'], true) ?: [],
-            'workers' => $by[$f['name']] ?? []];
+            'workers' => array_values(array_intersect($by[$f['name']] ?? [], $avail['comfy|' . $f['name']] ?? []))];
       if ($isAdmin) {
         $r['enabled'] = (bool)$f['enabled'];
         $r['requires'] = json_decode((string)$f['requires'], true) ?: [];

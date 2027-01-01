@@ -3,7 +3,9 @@
   Guida dell'App MYS (tabella su database MySQL, Tabulator, lettura e scrittura).
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Tabelle del database (MYS)" }
   Fonti: app/model_MYS.mjs, api/grid.php + api/grid_schema.php (lista bianca delle tabelle), template "MySQL Tabulator".
-  Nessuno script. Agganci per un flow: #rh-help, #rh-sec-pre, #rh-tpl-mys, #rh-sec-edit, #rh-sec-bus, #rh-sec-tips
+  Copre: app/model_MYS.mjs, api/grid.php, cfg/grid_schema.php
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci per un flow: #rh-help, #rh-sec-pre, #rh-tpl-mys, #rh-sec-edit, #rh-sec-bus, #rh-sec-tips, #rh-sec-guides
 -->
 <style>
   .rh-help {
@@ -90,6 +92,7 @@
       <li><a href="#rh-sec-edit"><i class="bi bi-pencil-square" aria-hidden="true"></i>Modificare i dati</a></li>
       <li><a href="#rh-sec-bus"><i class="bi bi-broadcast" aria-hidden="true"></i>Altri pannelli</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -170,15 +173,24 @@
        Compaiono solo i comandi delle azioni ammesse dal server: per esempio senza «elimina» non c'è il cestino, senza «aggiungi» non c'è il pulsante.
        Si possono modificare solo le colonne che il server dichiara modificabili.</p>
     <ul>
-      <li><strong>Doppio clic</strong> su una cella per modificarla, poi ✓ per salvare la riga o ✗ per annullare.</li>
+      <li><strong>Doppio clic</strong> su una cella per modificarla; <kbd>Invio</kbd> o un clic fuori la <strong>salva subito</strong>, <kbd>Esc</kbd> annulla.
+          Se il server rifiuta il valore, la cella torna com'era e il piè di pagina dice perché.</li>
+      <li><span class="rh-ui">Nuova riga</span> aggiunge una riga in cima: riempi almeno un campo, poi ✓ per salvarla o ✗ per scartarla.</li>
       <li>Il cestino elimina la riga, dopo una conferma.</li>
+    </ul>
+    <h4>Barra della tabella</h4>
+    <ul>
+      <li>Casella di ricerca (nelle colonne di <code>searchFields</code>) e contatore «trovati / totali».</li>
+      <li><span class="rh-ui">Visibilità colonne</span> per mostrare o nascondere colonne; le colonne si spostano trascinando l'intestazione.</li>
+      <li><span class="rh-ui">Aggiorna dati</span> rilegge dal database; l'esportazione <strong>CSV</strong> scarica le righe filtrate, con il nome della tabella.</li>
     </ul>
     <p class="rh-note">Le modifiche vanno <strong>subito nel database</strong> e le vedono tutti. Non c'è un "annulla" dopo il salvataggio.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-bus" aria-labelledby="rh-sec-bus-t">
     <h3 id="rh-sec-bus-t"><i class="bi bi-broadcast" aria-hidden="true"></i>Altri pannelli</h3>
-    <p>Con <code>busKey</code> la tabella <strong>parla</strong> e <strong>ascolta</strong>:</p>
+    <p><code>busKey</code> è il campo che la tabella scambia con gli altri pannelli: di solito la chiave della tabella (<code>id</code>), oppure un codice che conoscono
+       anche gli altri pannelli (per esempio il codice di un teatro presente anche nella mappa). Con <code>busKey</code> la tabella <strong>parla</strong> e <strong>ascolta</strong>:</p>
     <ul>
       <li>clic su una riga → gli altri pannelli sanno quale elemento è stato scelto (es. la mappa centra quel teatro);</li>
       <li>un altro pannello sceglie lo stesso elemento (stesso campo, stesso valore) → la riga si evidenzia qui;</li>
@@ -193,6 +205,22 @@
       <li><strong>"Colonna non consentita", "Filtro non consentito", "Ordinamento non consentito".</strong> In <code>fields</code>, <code>where</code> o <code>orderBy</code> c'è una colonna che l'amministratore non ha abilitato per quell'uso.</li>
       <li><strong>Non posso modificare.</strong> La tabella è registrata in sola lettura, oppure il tuo livello non basta.</li>
       <li><strong>Mancano righe.</strong> Controlla <code>limit</code> e i filtri in <code>where</code>.</li>
+      <li><strong>Il piè di pagina dice che manca <code>busKey</code>.</strong> La spec non ha <code>busKey</code>, o il campo non è fra le colonne lette: gli altri pannelli non
+          sapranno quale riga hai scelto.</li>
     </ul>
+    <p class="rh-where">Lo stesso motore mostra anche i database in un file SQLite (App <strong>SQT</strong>), con le stesse regole di modifica e gli stessi nodi dei flow.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-MYS">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-sqt" data-help="help-app-SQT">
+        <i class="bi bi-database-gear" aria-hidden="true"></i> Database SQLite (SQT)
+      </button>
+    </div>
   </section>
 </div>

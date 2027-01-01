@@ -15,7 +15,7 @@ import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
  * Costruisce la forma di _appContext per un pannello MYS — usata sia dal
  * caricamento embedded qui sotto (Contesto 3) sia da _injectTestContext in
  * model_FLE.mjs (Contesto 1, test dev-mode): UNA sola definizione, per non
- * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4.1).
+ * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4).
  *
  * @param {object} state   — stato MYS del pannello (bodyEl[STATE_KEY])
  * @param {object} object  — oggetto ReseArch corrente (per objId)
@@ -23,13 +23,16 @@ import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
 export function buildMYSAppContext(state, object) {
     return {
         objId:         object?.obj_id ?? null,
-        sourceApp:     'MYS',
+        sourceApp:     state.appCode ?? 'MYS',   // anche 'SQT' (model_SQT.mjs usa questo motore)
         sourcePanelId: object?.obj_id ?? null,
         get selectedRow() { return state.selectedRow; },
         get writable()    { return state.writable; },
         localEvents:   state.localEvents,
         cmdUI:         state.cmdUI,
         refresh:       (where) => state.refresh(where),
+        // righe caricate nella griglia (2026-12-30, DBS/MYS/Data/Get Rows): filtered = solo quelle che
+        // passano il filtro della ricerca nella griglia, nell'ordine mostrato
+        getRows:       (filtered) => state.table ? state.table.getData(filtered ? 'active' : undefined) : [],
         insertRow:     (data)  => state.insertRow(data),
         updateRow:     (pk, data) => state.updateRow(pk, data),
         selectRow:     (field, value) => state.selectRow(field, value),

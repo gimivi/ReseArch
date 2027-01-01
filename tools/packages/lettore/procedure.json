@@ -1,0 +1,37 @@
+{
+  "entry": "procedura.py",
+  "engine": "ollama",
+  "internet": [],
+  "python": ["pymupdf"],
+  "max_hours": 72,
+  "wait": true,
+  "resume": true,
+  "inputs": [
+    {"key": "lettura", "kind": "model", "ext": ["sqlite", "sqlite3", "db"], "role": "reading", "edit": true, "required": true,
+     "label": {"it": "File di lettura (modello SQLite: profilo e risultati)", "en": "Reading file (SQLite model: profile and results)"}},
+    {"key": "fonte", "kind": "model", "ext": ["pdf"], "role": "source", "required": true,
+     "label": {"it": "Fonte (modello PDF; opzioni in mod_spec.reading)", "en": "Source (PDF model; options in mod_spec.reading)"}},
+    {"key": "glossario", "kind": "model", "ext": ["sqlite", "sqlite3", "db"], "role": "glossary",
+     "label": {"it": "Glossario (modello SQLite, facoltativo)", "en": "Glossary (SQLite model, optional)"}},
+    {"key": "pagine", "kind": "text", "max_len": 200, "default": "",
+     "label": {"it": "Pagine stampate, es. 140-150 (vuoto = tutte)", "en": "Printed pages, e.g. 140-150 (empty = all)"}},
+    {"key": "letture", "kind": "text", "max_len": 500, "default": "",
+     "label": {"it": "Letture, codici separati da virgole (vuoto = quelle attive)", "en": "Readings, comma-separated codes (empty = the active ones)"}},
+    {"key": "modello", "kind": "ollama_model", "default": "qwen3.8:27b",
+     "label": {"it": "Modello di Ollama per la lettura", "en": "Ollama model for reading"}},
+    {"key": "modello_verifica", "kind": "ollama_model", "default": "gemma4:26b",
+     "label": {"it": "Modello di Ollama per la verifica", "en": "Ollama model for verification"}},
+    {"key": "termini_nuovi", "kind": "bool", "default": false,
+     "label": {"it": "Raccogli i termini nuovi", "en": "Collect new terms"}},
+    {"key": "rifai", "kind": "bool", "default": false,
+     "label": {"it": "Rileggi anche le pagine già lette", "en": "Read again the pages already read"}},
+    {"key": "solo_miei", "kind": "bool", "role": "only_mine", "default": false,
+     "label": {"it": "Solo sui miei server (il lavoro aspetta che uno sia acceso)", "en": "Only on my servers (the job waits until one is on)"}}
+  ],
+  "outputs": [
+    {"key": "risultati", "kind": "file", "file": "risultati.sqlite", "ext": "sqlite",
+     "label": {"it": "Risultati della lettura (aggiunti da soli al file di lettura)", "en": "Reading results (added automatically to the reading file)"}}
+  ],
+  "merge": {"output": "risultati", "into": "lettura"},
+  "models": []
+}

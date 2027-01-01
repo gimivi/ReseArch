@@ -10,7 +10,8 @@
 
 import { THREE } from './TJS-loaders.mjs';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sceneParse, sceneExpand, latheMesh, curveBeziers, sampleBeziers, samplePath } from '../shared/scene-json.mjs';
+import { sceneParse, sceneExpand, latheMesh, sweepMesh, curveBeziers, sampleBeziers, samplePath } from '../shared/scene-json.mjs';
+import { sceneHasBooleans, sceneSolve, booleanMesh } from '../shared/scene-solids.mjs';
 
 /** Geometria Three.js (Z in alto, come il JSON) di una foglia dell'albero. */
 function buildGeometry(g) {
@@ -34,6 +35,14 @@ function buildGeometry(g) {
         const curved = [g.outer, ...g.holes].some(r => r.some(s => s.t !== 'l'));
         return curved ? toCreasedNormals(geo, Math.PI / 9) : geo;
     }
+    if (g.kind === 'sweep' || g.kind === 'boolean') {   // spigoli vivi oltre 20°, il resto sfumato
+        const m = g.kind === 'boolean' ? booleanMesh(g)
+            : sweepMesh(g, (pts) => THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []));
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
+        geo.setIndex(new THREE.Uint32BufferAttribute(m.indices, 1));
+        return toCreasedNormals(geo, Math.PI / 9);
+    }
     if (g.kind === 'line') {
         const pts = g.smooth ? sampleBeziers(curveBeziers(g.points, g.closed), 12) : g.points;
         return new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
@@ -54,11 +63,10 @@ function buildGeometry(g) {
 }
 
 /**
- * THREE.Group della scena JSON (testo o oggetto), con Y in alto come il pannello. Le copie di una
+ * THREE.Group di una scena già espansa (sceneExpand; con booleane anche sceneSolve), con Y in alto come il pannello. Le copie di una
  * ripetizione condividono geometria e materiale. { group, count, params }
  */
-export function tjsBuildScene(input, params = null) {
-    const scene = sceneExpand(input, params);
+export function tjsBuildScene(scene) {
     const geos = new Map(), mats = new Map();
     const geometryOf = (g) => {
         const k = JSON.stringify(g);
@@ -124,7 +132,7 @@ export function registerTJSSceneNodes({ fitCamera, disposeTree, dirty }) {
     }
     TJSSceneFromJSON.error_output = true;
     TJSSceneFromJSON.title = 'Scene From JSON';
-    TJSSceneFromJSON.desc  = 'Builds in the panel a 3D scene described in JSON (boxes, cylinders, revolutions, extrusions, groups, repetitions, parameters): written by a language model (Ollama Chat + Params/Scene/Format) or by hand. If the scene has errors nothing changes';
+    TJSSceneFromJSON.desc  = 'Builds in the panel a 3D scene described in JSON (boxes, cylinders, revolutions, extrusions, sections along a path, boolean operations, groups, repetitions, parameters): written by a language model (Ollama Chat + Params/Scene/Format) or by hand. If the scene has errors nothing changes';
     TJSSceneFromJSON.portHelp = {
         inputs: {
             trigger: 'event — builds the scene',
@@ -158,7 +166,8 @@ export function registerTJSSceneNodes({ fitCamera, disposeTree, dirty }) {
         for (const g of this._built) { g.removeFromParent(); disposeTree(g); }
         this._built = [];
     };
-    TJSSceneFromJSON.prototype.onAction = function () {
+    TJSSceneFromJSON.prototype.onAction = async function () {
+        const seq = this._seq = (this._seq ?? 0) + 1;
         const ctx = this.graph?._appContext;
         const parent = ctx?.modelsRoot ?? ctx?.scene;
         this.clearError?.();
@@ -167,8 +176,12 @@ export function registerTJSSceneNodes({ fitCamera, disposeTree, dirty }) {
         let built;
         try {
             if (input == null || input === '') throw new Error('empty scene');
-            built = tjsBuildScene(input, params && typeof params === 'object' ? params : null);
+            const scene = sceneExpand(input, params && typeof params === 'object' ? params : null);
+            // solo con booleane si aspetta (Manifold): nel frattempo può arrivare una scena più recente
+            if (sceneHasBooleans(scene)) { await sceneSolve(scene); if (seq !== this._seq) return; }
+            built = tjsBuildScene(scene);
         } catch (err) {
+            if (seq !== this._seq) return;
             this._status = '';
             this.triggerError?.(err);
             return;
@@ -191,7 +204,7 @@ export function registerTJSSceneNodes({ fitCamera, disposeTree, dirty }) {
         this._set('params', built.params);
         this.triggerSlot(this.findOutputSlot('done'));
     };
-    TJSSceneFromJSON.prototype.onRemoved = function () { this._clear(); dirty(this); };
+    TJSSceneFromJSON.prototype.onRemoved = function () { this._seq = (this._seq ?? 0) + 1; this._clear(); dirty(this); };
     TJSSceneFromJSON.prototype.onDrawForeground = function (c) {
         if (!this._status || this.research_error || this.flags.collapsed) return;
         c.save();

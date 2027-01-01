@@ -50,7 +50,7 @@ $in      = $isPost ? (json_decode((string)file_get_contents('php://input'), true
 $action  = (string)($_GET['action'] ?? $in['action'] ?? '');
 
 $H = array_merge([
-  'embed_model'  => 'qwen3-embedding:4b',
+  'embed_model'  => AI_HELP_EMBED_MODEL,
   'query_prefix' => "Instruct: Given a question about the ReseArch platform, retrieve the help passages that answer it\nQuery: ",
   'chat_model'   => '',
   'top_k'        => 6,

@@ -18,6 +18,8 @@
    - #rh-go-logo (il logo), #rh-go-panel, #rh-go-workflow: vedi la nota in testa (data-help).
   Nessuno script. Agganci: #rh-help, #rh-go-logo, #rh-sec-start, #rh-sec-org, #rh-sec-header, #rh-sec-menu, #rh-sec-roles,
   #rh-sec-footer, #rh-sec-guides
+  Copre: ui/header.php (menu ☰), ui/foother.php (barra in fondo), account.php (Profilo: livello e richiesta di U)
+  Aggiornata: 2027-01-01 (Profilo: richiesta di passaggio a Utente; account senza password, conferma con l'account esterno)
 -->
 <style>
   .rh-help {
@@ -220,17 +222,30 @@
     <h4>Permessi</h4>
     <ul>
       <li><strong>Utenti del work package</strong>: chi partecipa al WP e con quale ruolo. Per P e W.</li>
-      <li><strong>Revisione dei flow</strong>: approva i flow che contengono codice prima che girino per tutti. Per chi ha questo incarico, di solito l'amministratore.</li>
+      <li><strong>Utenti della ricerca</strong>: chi partecipa alla ricerca e con quale ruolo. Per P.</li>
+      <li><strong>Validazione flow</strong>: approva i flow che contengono codice prima che girino per tutti, e quelli creati dai Ricercatori nel work package.
+          La vede chi ha il permesso di validare (guida <em>Abilitazioni</em>) e chi può modificare un work package (W, P).</li>
+    </ul>
+    <h4>Amministrazione <span class="rh-badge">amministratore</span></h4>
+    <ul>
+      <li><strong>Utenti della piattaforma</strong>: tutti gli utenti, ruolo sulla piattaforma, attivazione, e-mail.</li>
+      <li><strong>Template mod_spec</strong>: le impostazioni pronte dei modelli, per App, con il loro aiuto.</li>
+      <li><strong>Abilitazioni</strong>: profili con App, template, permessi e limiti del server AI (guida <em>Abilitazioni</em>).</li>
+      <li><strong>Libreria nodi</strong>: i nodi personalizzati della piattaforma (un po' di codice con ingressi, uscite, descrizione e versioni), che poi compaiono nel menu dell'editor dei flow.</li>
+      <li><strong>Manutenzione database</strong>: righe rimaste senza l'elemento a cui si riferivano, dati vecchi oltre le soglie, situazioni anomale da sistemare a mano (con la query per verificarle).</li>
     </ul>
     <p>Le voci per creare ricerche e work package e per gestirne gli utenti stanno nelle pagine di scelta della ricerca e del WP,
        non qui nella dashboard.</p>
 
     <h4>AI tools e utente</h4>
     <ul>
-      <li><strong>AI tools</strong>: i programmi della piattaforma da scaricare (ReseArch Tools, il lettore delle fonti, il worker) e i flussi ComfyUI
-          del server AI. Compare solo a chi ha il permesso <em>Server AI</em>: vedi la guida <em>Server AI condiviso</em>.</li>
-      <li><strong>Profilo</strong>: i tuoi dati e la password; con il permesso Server AI anche i <strong>token per programmi</strong>.
-          Chi entra come ospite trova invece <strong>Registrati</strong>.</li>
+      <li><strong>AI tools</strong>: le macchine del server AI (anche da gestire a distanza, se sono tue), i programmi da scaricare, le procedure certificate e i flussi
+          ComfyUI con la loro disponibilità; per l'amministratore anche la pausa della coda e il Rebuild dell'indice. Schede Server, Programmi, Ollama, ComfyUI, Amministrazione.
+          Compare solo a chi ha il permesso <em>Server AI</em>: guide <em>AI tools</em> e <em>Server AI condiviso</em>.</li>
+      <li><strong>Profilo</strong>: i tuoi dati e la password; con il permesso Server AI anche i <strong>token per programmi</strong>, con il permesso MCP i token per
+          collegare un assistente AI esterno. L'osservatore vi trova i livelli di fruizione e <span class="rh-ui">Chiedo il passaggio a Utente (U)</span>.
+          Chi si è registrato con un account esterno non ha una password: per cambiare l'email o impostarne una conferma prima con
+          <span class="rh-ui">Conferma con Google</span> (o ORCID, GitHub). Chi entra come ospite trova invece <strong>Registrati con…</strong>.</li>
       <li><strong>Esci</strong>.</li>
     </ul>
   </section>
@@ -249,8 +264,9 @@
           <tr><td>Amministratore (X)</td><td>Gestisce la piattaforma: vede e modifica tutto.</td></tr>
           <tr><td>Responsabile scientifico (P)</td><td>Può creare ricerche e guidarle.</td></tr>
           <tr><td>Ricercatore (I)</td><td>Può partecipare alle ricerche; vede anche i materiali aperti ai ricercatori della piattaforma.</td></tr>
-          <tr><td>Utente (U)</td><td>Abilitato dall'amministratore; vede i materiali pubblici e può collaborare a una ricerca.</td></tr>
-          <tr><td>Osservatore (V)</td><td>Chi si è registrato e ha confermato l'email: vede i materiali pubblici.</td></tr>
+          <tr><td>Utente (U)</td><td>Come l'osservatore, e in più usa gli strumenti che lavorano in memoria senza salvare, legge i flow e può
+              collaborare a una ricerca. Lo decide l'amministratore, anche su richiesta dal Profilo.</td></tr>
+          <tr><td>Osservatore (V)</td><td>Chi si è registrato: vede i materiali pubblici e quelli delle ricerche a cui è invitato.</td></tr>
           <tr><td>Ospite (G)</td><td>Entra con un account esterno (ORCID, Google, GitHub…): vede solo i materiali aperti agli ospiti.</td></tr>
         </tbody>
       </table>
@@ -281,6 +297,9 @@
       <li>Al centro, <span class="rh-ui"><i class="bi bi-layout-three-columns" aria-hidden="true"></i> nome</span>: la configurazione caricata.</li>
       <li>A destra: dichiarazione di accessibilità, privacy, crediti.</li>
       <li>Con il permesso Server AI, <span class="rh-ui">?</span> a sinistra apre l'<strong>Assistente</strong>: domande sulla piattaforma con risposte tratte da queste guide.</li>
+      <li>Con il permesso MCP, <span class="rh-ui"><i class="bi bi-robot" aria-hidden="true"></i></span> collega a questa dashboard un <strong>assistente esterno</strong>
+          (per esempio Claude) che hai autorizzato con un token: può vedere i pannelli, aprire oggetti e dashboard e provare un flow mentre guardi. Acceso diventa
+          <em>Assistente collegato</em>; un altro clic lo scollega. Le scritture di prova chiedono sempre conferma.</li>
     </ul>
     <p>Non va confusa con il <strong>footer dei pannelli</strong>, la riga di messaggi in fondo a ciascun pannello: è descritto nella guida del pannello Help di dettaglio, se aperto.</p>
   </section>

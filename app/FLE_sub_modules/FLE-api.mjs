@@ -1,7 +1,7 @@
 // app/FLE_sub_modules/FLE-api.mjs
 // Wrapper fetch per api/flows_tool.php (sostituisce api/wp_flows_tool.php e
 // la lettura/scrittura diretta di models.mod_fle — vedi sql/migration_flows.sql
-// e _doc/module-fle-architettura.md §9).
+// e _doc/module-fle-architettura.md §7).
 
 import { ensureLibraryNodes } from './FLE-library-nodes.mjs';
 
@@ -119,7 +119,7 @@ export const fleCreateForObject = (objId, name, fle) => _post({ action: 'create_
 export const fleLoadShared = (flowId, scope = 'wp', flowType = 'object') => _get({ action: 'load_shared', flow_id: flowId, scope, flow_type: flowType });
 /**
  * Crea un flow dashboard con contenuto e lo collega a una Dashboard Config
- * (_doc/arch-flow-dashboard.md §3.4) — usata da model_FLE.mjs al primo salvataggio.
+ * (_doc/arch-flow-dashboard.md §4) — usata da model_FLE.mjs al primo salvataggio.
  */
 export const fleCreateForDashboard = (dshpId, name, fle) => _post({ action: 'create', flow_type: 'dashboard', dshp_id: dshpId, flow_name: name, flow_fle: fle });
 /** Scollega un flow da una Dashboard Config (la copia salvata dall'editor prende il suo posto, §8.1). */

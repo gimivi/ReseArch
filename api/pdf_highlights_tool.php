@@ -6,6 +6,10 @@
 // GET  ?action=context                         → { user_id, can_edit_all }
 // GET  ?action=load&mod_id=N                  → highlights del modello (join type + autore)
 // GET  ?action=search&mod_id=N&q=testo        → fulltext search nel modello
+// GET  ?action=model&mod_id=N                 → (2026-12-31) mod_id, mod_name, mod_abs_url, mod_spec di un PDF che
+//                                               l'utente può leggere, anche non collegato all'oggetto (PDF/Document/Open)
+// Lettura (types, load, search, model): modelli del WP corrente, o di altri WP se l'utente li vede o li può collegare
+// a questo WP (condivisi); scrittura solo sui modelli del WP corrente.
 // POST { action:'save',   mod_id, hlt_id, hl_* } → inserisce annotazione (hl_origin 'manual', hl_ref facoltativo)
 // POST { action:'update', hl_id, mod_id, hlt_id, hl_label, hl_note, hl_tags } → aggiorna
 // POST { action:'delete', hl_id, mod_id }        → cancella annotazione
@@ -13,6 +17,9 @@
 // Tabelle: quelle scelte dal mod_spec del modello ("highlights" → cfg/pdf_highlights_schema.php),
 // altrimenti pdf_highlights / pdf_highlights_type (api/pdf_highlights_tables.php). Gli autori
 // vengono da users del database della piattaforma (stessa connessione).
+//
+// (2026-12-31) In più, in sola lettura, le evidenziazioni dei file di lettura SQLite indicati da mod_spec.readings
+// (api/pdf_reading_highlights.php): types e load le aggiungono, con hl_readonly = 1 e id negativi.
 //
 // Sicurezza: autenticazione sessione + wp_id check tramite models.
 // Scrittura/cancellazione: chi modifica il modello (api/edit_rights.php).
@@ -26,6 +33,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/log_tool.php';
 require_once __DIR__ . '/edit_rights.php';
 require_once __DIR__ . '/pdf_highlights_tables.php';
+require_once __DIR__ . '/pdf_reading_highlights.php';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -81,6 +89,39 @@ function hl_check_mod(PDO $pdo, int $mod_id, int $wp_id): bool {
     return (bool)$st->fetchColumn();
 }
 
+/**
+ * (2026-12-31) Il modello si può LEGGERE? Del WP corrente sì; di un altro WP se l'utente lo vede (mod_show, autori)
+ * o lo può collegare a questo WP (mod_share, regole di api/edit_rights.php). Ritorna il wp_id del modello, o 0.
+ */
+function hl_can_read_mod(PDO $pdo, ?array $user, int $mod_id, int $wp_id): int {
+    $st = $pdo->prepare("SELECT m.wp_id, w.res_id, m.mod_show, m.mod_share FROM models m
+                         JOIN workpackages w ON w.wp_id = m.wp_id WHERE m.mod_id = ? LIMIT 1");
+    $st->execute([$mod_id]);
+    $m = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$m) return 0;
+    if ((int)$m['wp_id'] === $wp_id || ra_vis_user_type($user) === 'X') return (int)$m['wp_id'];
+    $uid = (int)($user['id'] ?? 0);
+    $rp = $pdo->prepare("SELECT perm FROM users_res_permissions WHERE user_id = ? AND res_id = ? LIMIT 1");
+    $rp->execute([$uid, (int)$m['res_id']]);
+    $wq = $pdo->prepare("SELECT perm FROM users_wp_permissions WHERE user_id = ? AND wp_id = ? LIMIT 1");
+    $wq->execute([$uid, (int)$m['wp_id']]);
+    $wPerm = $wq->fetchColumn() ?: null;
+    $au = $pdo->prepare("SELECT 1 FROM authors_models WHERE mod_id = ? AND auth_id = ? LIMIT 1");
+    $au->execute([$mod_id, $uid]);
+    if (ra_can_see_item($user, (int)$m['mod_show'], $rp->fetchColumn() ?: null, $wPerm === 'V' ? null : $wPerm, (bool)$au->fetchColumn())) {
+        return (int)$m['wp_id'];
+    }
+    // condiviso con il WP corrente (stesse regole dei collegamenti oggetto-modello)
+    $sres = $_SESSION['research'] ?? []; $swp = $_SESSION['workpackage'] ?? [];
+    $sResPerm = $sres['res_perm'] ?? $sres['perm'] ?? null;
+    $sWpPerm  = $swp['wp_perm'] ?? $swp['perm'] ?? null;
+    if (ra_item_linkable(false, (int)$m['mod_share'], false, (int)$m['res_id'] === (int)($sres['res_id'] ?? 0),
+                         $user, $sResPerm, $sWpPerm === 'V' ? null : $sWpPerm)) {
+        return (int)$m['wp_id'];
+    }
+    return 0;
+}
+
 // Riga completa (join tipo + autore) per le risposte di save/update.
 function hl_fetch_row(PDO $pdo, array $T, int $hl_id): ?array {
     $st = $pdo->prepare("
@@ -134,17 +175,29 @@ try {
 
         // ── types: tipi delle tabelle del modello (senza mod_id: tabelle di base) ──
         if ($action === 'types') {
-            if ($mod_id > 0 && !hl_check_mod($pdo, $mod_id, $wp_id)) hl_err('Modello non trovato.', 404);
+            if ($mod_id > 0 && !hl_can_read_mod($pdo, $user, $mod_id, $wp_id)) hl_err('Modello non trovato.', 404);
             $T  = $mod_id > 0 ? ra_pdf_hl_tables($pdo, $mod_id) : ra_pdf_hl_base_tables();
             $st = $pdo->query("SELECT * FROM {$T['types']} ORDER BY hlt_order, hlt_id");
             $rows = $st->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as &$r) { $r['hlt_id'] = (int)$r['hlt_id']; $r['hlt_is_view'] = (int)$r['hlt_is_view']; }
             unset($r);
-            hl_ok($rows);
+            hl_ok(array_merge($rows, hl_reading_types($pdo, $mod_id)));
         }
 
         if ($mod_id <= 0) hl_err('mod_id non valido.', 400);
-        if (!hl_check_mod($pdo, $mod_id, $wp_id)) hl_err('Modello non trovato.', 404);
+        $modWp = hl_can_read_mod($pdo, $user, $mod_id, $wp_id);
+        if (!$modWp) hl_err('Modello non trovato.', 404);
+
+        // ── model: il PDF da aprire nel pannello anche se non è collegato all'oggetto (2026-12-31) ──
+        if ($action === 'model') {
+            $f = sqt_model_path($pdo, $mod_id, $modWp);
+            if (!$f || strtolower(pathinfo($f['name'], PATHINFO_EXTENSION)) !== 'pdf') hl_err('Il modello non è un PDF.', 400);
+            $st = $pdo->prepare("SELECT mod_spec FROM models WHERE mod_id = ?");
+            $st->execute([$mod_id]);
+            hl_ok(['mod_id' => $mod_id, 'mod_name' => $f['mod_name'], 'mod_abs_url' => $f['url'], 'mod_filename' => $f['name'],
+                   'mod_spec' => json_decode((string)$st->fetchColumn(), true) ?: new stdClass(), 'wp_id' => $modWp,
+                   'readonly' => $modWp !== $wp_id]);
+        }
         $T = ra_pdf_hl_tables($pdo, $mod_id);
 
         // ── load: highlights del modello ─────────────────────────────────────
@@ -161,7 +214,7 @@ try {
                 ORDER  BY h.hl_page, h.hl_created_at
             ");
             $st->execute([$mod_id]);
-            hl_ok(array_map('hl_cast', $st->fetchAll(PDO::FETCH_ASSOC)));
+            hl_ok(array_merge(array_map('hl_cast', $st->fetchAll(PDO::FETCH_ASSOC)), hl_reading_rows($pdo, $mod_id, $modWp)));
         }
 
         // ── search: fulltext nel modello ─────────────────────────────────────
