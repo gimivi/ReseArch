@@ -17,6 +17,8 @@
     #rh-step-1 … #rh-step-7   i singoli passi       (DOM Query → Set Class "rh-current")
     .rh-cmd[data-cmd]     pulsanti di comando liberi (DOM Query sull'id → On Event click → App Bus Emitter)
   Stile confinato sotto .rh-help; colori dalle variabili Bootstrap, quindi segue il tema chiaro/scuro.
+  Copre: ui/modal_models.php, ui/modal_objects.php, ui/modal_uploads.php, ui/modal_sub_folders.php, ui/modal_objmod_links.php
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -180,6 +182,12 @@
       <li>Imposta <strong>Visibilità</strong> e <strong>Condivisione</strong>, poi salva la tabella.</li>
     </ol>
     <p>La colonna <span class="rh-ui">File?</span> segnala <strong>MANCANTE</strong> se il file non si trova più nel percorso indicato.</p>
+    <p>Sopra l'elenco: <span class="rh-ui">Cerca nei modelli</span> (nome, descrizione, file o numero), <span class="rh-ui">Filtra per cartella</span>,
+       <span class="rh-ui">Raggruppa per cartella</span>, <span class="rh-ui">Solo non collegati</span> (i modelli che nessun oggetto usa) e <span class="rh-ui">Togli i filtri</span>;
+       il contatore dice quanti se ne vedono. Con le caselle a sinistra si scelgono più righe: <span class="rh-ui">Imposta visibilità…</span>,
+       <span class="rh-ui">Imposta condivisione…</span> ed <span class="rh-ui">Elimina selezionati</span> valgono per tutte (le righe che non puoi modificare si saltano;
+       eliminando, la finestra avvisa se un modello è collegato a oggetti). Le modifiche restano in attesa finché non premi Salva. Il pulsante
+       <span class="rh-ui">Nuovo database SQLite</span> crea un file SQLite con il suo modello (guida <em>Database SQLite</em>).</p>
     <details>
       <summary>Cosa contiene la spec</summary>
       <p>Dipende dall'App: per il 3D la camera, i materiali e l'ambiente; per i grafici la sorgente dei dati
@@ -252,6 +260,9 @@
         <i class="bi bi-box2" aria-hidden="true"></i> Apri Oggetti
       </button>
     </div>
+    <p class="rh-note">La colonna d'ordine si <strong>trascina</strong> per cambiare la posizione di un oggetto dentro il suo gruppo Type A / Type B: è l'ordine dell'albero
+       degli oggetti. Per spostarlo in un altro gruppo cambia Type A o Type B. La colonna <span class="rh-ui">Collegamenti</span> dice chi può collegare modelli e flow
+       all'oggetto: solo chi lo modifica, anche i membri del work package, o anche quelli della ricerca.</p>
   </section>
 
   <!-- ─────────────────────────────── 5 ─────────────────────────────── -->
@@ -326,4 +337,20 @@
     I pulsanti "Apri …" aprono le finestre vere della piattaforma: quello che fai lì viene salvato.
     Alcune voci compaiono solo con il ruolo adatto nel work package.
   </p>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-app-elenco" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ricerche-wp" data-help="help-ricerche-wp">
+        <i class="bi bi-boxes" aria-hidden="true"></i> Ricerche e work package
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-fle-collegamenti" data-help="help-fle-collegamenti">
+        <i class="bi bi-bezier2" aria-hidden="true"></i> Collegare i nodi
+      </button>
+    </div>
+  </section>
 </div>

@@ -187,6 +187,8 @@ switch ($action) {
       $st->execute([(int)$c['grant_id']]);
       $g = $st->fetch(PDO::FETCH_ASSOC);
       if (!$g) oa_error('invalid_grant', 'authorization revoked or expired');
+      require_once __DIR__ . '/user_status.php';   // utente sospeso: niente token (arch-permessi.md §11.10)
+      if (ra_user_lock($pdo, (int)$g['user_id'])) oa_error('invalid_grant', 'account suspended');
       oa_json(oauth_issue_tokens($pdo, $g));
     }
 
@@ -201,10 +203,14 @@ switch ($action) {
         oa_error('invalid_grant', 'refresh token already used: authorization revoked');
       }
       if ($r['g_revoked'] !== null || strtotime((string)$r['expires_at']) < time()) oa_error('invalid_grant', 'authorization revoked or expired');
-      $pdo->prepare("UPDATE oauth_refresh SET used_at = NOW() WHERE token_hash = ?")->execute([$r['token_hash']]);
       $st = $pdo->prepare("SELECT * FROM oauth_grants WHERE grant_id = ?");
       $st->execute([(int)$r['grant_id']]);
-      oa_json(oauth_issue_tokens($pdo, $st->fetch(PDO::FETCH_ASSOC)));
+      $g = $st->fetch(PDO::FETCH_ASSOC);
+      // utente sospeso: il rinnovo non si consuma, così alla riattivazione l'assistente riprende da solo
+      require_once __DIR__ . '/user_status.php';
+      if ($g && ra_user_lock($pdo, (int)$g['user_id'])) oa_error('invalid_grant', 'account suspended');
+      $pdo->prepare("UPDATE oauth_refresh SET used_at = NOW() WHERE token_hash = ?")->execute([$r['token_hash']]);
+      oa_json(oauth_issue_tokens($pdo, $g));
     }
     oa_error('unsupported_grant_type', 'grant_type not supported');
   }

@@ -6,7 +6,7 @@
 //
 // Tre famiglie:
 //   DBS/MYS/Events/* — sorgenti (onStart → _pending → onExecute).
-//   DBS/MYS/Data/*   — azioni di lettura/refresh (onAction).
+//   DBS/MYS/Data/*   — azioni di lettura/refresh (onAction); Get Rows (2026-12-30) dà le righe della griglia.
 //   DBS/MYS/Row/*    — azioni di scrittura (onAction, asincrone) — solo se
 //                      l'oggetto è scrivibile (ctx.writable, stesso flag
 //                      che nella UI nasconde "Nuova riga"/disabilita
@@ -147,6 +147,49 @@ export function registerMYSFlowNodes() {
         this.setOutputData(0, ctx?.selectedRow ?? null);
     };
     LG.registerNodeType('DBS/MYS/Data/GetSelectedRow', MYSDataGetSelectedRow);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // DBS/MYS/Data/Get Rows (2026-12-30) — le righe caricate nella griglia
+    // ─────────────────────────────────────────────────────────────────────────
+    function MYSDataGetRows() {
+        this.addProperty('filtered', true, 'boolean');
+        this.addWidget('toggle', 'filtered', true, v => { this.properties.filtered = !!v; }, { property: 'filtered' });
+        this.addInput('trigger', LG.ACTION);
+        this.addOutput('done',  LG.EVENT);
+        this.addOutput('rows',  'array');
+        this.addOutput('count', 'number');
+        this.color   = COLOR;
+        this.bgcolor = BGCOLOR;
+        this.size    = [200, 80];
+    }
+    MYSDataGetRows.error_output = true;
+    MYSDataGetRows.title = 'Data Get Rows';
+    MYSDataGetRows.desc  = 'Gives the rows loaded in the grid of the panel (all, or only those passing the search filter of the grid), e.g. to turn them into a CSV file with Params/Data/Rows To CSV. The grid loads at most the "limit" of the model (default 200, up to the maxLimit of the table, usually 5000)';
+    MYSDataGetRows.portHelp = {
+        inputs: {
+            trigger: 'event — reads the rows now',
+        },
+        outputs: {
+            done:  'event — rows read',
+            rows:  'array of objects — one per row (keys = columns of the table), in the order shown by the grid',
+            count: 'number — rows read',
+            error: 'event — the node is not in the flow of a MYS object (no grid). Port hidden by default: right click → Show error',
+        },
+        properties: {
+            filtered: 'on: only the rows that pass the search filter of the grid · off: all the rows loaded',
+        },
+    };
+    MYSDataGetRows.prototype.onAction = function () {
+        this.clearError?.();
+        const ctx = this.graph?._appContext;
+        if (!ctx?.getRows) { this.triggerError?.(new Error('no MYS grid: use the node in the flow of a MYS object')); return; }
+        const rows = ctx.getRows(!!this.properties.filtered) || [];
+        this.setOutputData(this.findOutputSlot('rows'), rows);
+        this.setOutputData(this.findOutputSlot('count'), rows.length);
+        this.triggerSlot(this.findOutputSlot('done'));
+    };
+    LG.registerNodeType('DBS/MYS/Data/Get Rows', MYSDataGetRows);
 
 
     // ─────────────────────────────────────────────────────────────────────────

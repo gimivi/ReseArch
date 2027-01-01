@@ -2,7 +2,7 @@
 -- ReseArch - Flussi ComfyUI nella coda del server AI - 2026-12-13
 -- =============================================================================
 -- Da eseguire PRIMA di caricare i nuovi api/ai_common.php, api/ai_jobs.php, api/ai_flows.php,
--- api/ai_file.php. Si può rieseguire. Documentazione: _doc/arch-server-ai-spark.md §15
+-- api/ai_file.php. Si può rieseguire. Documentazione: _doc/arch-server-ai-spark.md §5
 --
 --   ai_flows  flussi ComfyUI forniti da ReseArch (pubblicati con ReseArch Publish e caricati
 --             dall'amministratore in AI tools): solo questi si eseguono nella coda (kind 'comfy')

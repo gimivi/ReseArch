@@ -10,6 +10,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: PDF, il pannello" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-…
+  Copre: app/model_PDF.mjs, app/PDF_sub_modules/* (barra, ricerca, pannello annotazioni, finestrella)
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -94,6 +96,7 @@
       <li><a href="#rh-sec-pages"><i class="bi bi-file-earmark" aria-hidden="true"></i>Pagine</a></li>
       <li><a href="#rh-sec-zoom"><i class="bi bi-zoom-in" aria-hidden="true"></i>Zoom e vista</a></li>
       <li><a href="#rh-sec-text"><i class="bi bi-file-text" aria-hidden="true"></i>Testo</a></li>
+      <li><a href="#rh-sec-search"><i class="bi bi-search" aria-hidden="true"></i>Cercare</a></li>
       <li><a href="#rh-sec-notes"><i class="bi bi-bookmarks" aria-hidden="true"></i>Annotazioni</a></li>
       <li><a href="#rh-sec-docs"><i class="bi bi-files" aria-hidden="true"></i>Più documenti</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
@@ -123,7 +126,7 @@
           <tr><td><span class="rh-ui"><i class="bi bi-fullscreen" aria-hidden="true"></i></span> · <span class="rh-ui"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></span></td>
               <td>Adatta la pagina intera al pannello · adatta la larghezza.</td></tr>
           <tr><td><span class="rh-ui"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></span> · <span class="rh-ui"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></span></td>
-              <td>Ruota di 90° a sinistra · a destra (per le tavole in orizzontale).</td></tr>
+              <td>Ruota di 90° a sinistra · a destra (per le tavole in orizzontale); il suggerimento del pulsante dice la rotazione attuale.</td></tr>
           <tr><td><span class="rh-ui"><i class="bi bi-layout-split" aria-hidden="true"></i></span></td>
               <td>Pagine affiancate, a due a due come in un libro; di nuovo per tornare a una pagina.</td></tr>
         </tbody>
@@ -138,6 +141,17 @@
     <p class="rh-where">Un PDF scansionato (una foto delle pagine) non ha testo da selezionare.</p>
   </section>
 
+  <section class="rh-sec" id="rh-sec-search" aria-labelledby="rh-sec-search-t">
+    <h3 id="rh-sec-search-t"><i class="bi bi-search" aria-hidden="true"></i>Cercare nel testo</h3>
+    <ul>
+      <li><span class="rh-ui"><i class="bi bi-search" aria-hidden="true"></i></span> (o <kbd>Ctrl</kbd>+<kbd>F</kbd> sul pannello) apre <span class="rh-ui">Cerca nel testo</span>:
+          scrivi e premi <kbd>Invio</kbd>. La ricerca scorre tutto il documento (si può interrompere) ed evidenzia i risultati.</li>
+      <li><kbd>Invio</kbd> risultato successivo, <kbd>Maiusc</kbd>+<kbd>Invio</kbd> precedente; l'elenco dei risultati mostra la pagina di ognuno.</li>
+      <li><span class="rh-ui">Maiuscole/minuscole</span> distingue «Roma» da «roma».</li>
+    </ul>
+    <p class="rh-where">Un PDF fatto di immagini senza riconoscimento del testo (OCR) non ha testo ricercabile: la finestra lo dice.</p>
+  </section>
+
   <section class="rh-sec" id="rh-sec-notes" aria-labelledby="rh-sec-notes-t">
     <h3 id="rh-sec-notes-t"><i class="bi bi-bookmarks" aria-hidden="true"></i>Annotazioni: evidenziazioni e viste</h3>
     <ul>
@@ -149,8 +163,14 @@
           un clic su una voce porta lì; si cerca e si filtra; la matita modifica, il cestino elimina.</li>
       <li>Nell'elenco: <span class="rh-ui">Tutto</span> mostra le evidenziazioni in tutto il documento,
           <span class="rh-ui">Pagina</span> solo nella pagina corrente, <span class="rh-ui">Nascondi</span> le toglie dalla vista.</li>
+      <li><span class="rh-ui">Cerca nelle annotazioni…</span> filtra per testo, etichetta e nota; i tipi (colori) si accendono e spengono;
+          <span class="rh-ui">Origine delle annotazioni</span> separa le <em>manuali</em> da quelle <em>importate</em> (per esempio da una lettura automatica).
+          Gli elenchi lunghi si allungano con <span class="rh-ui">Mostra altre…</span>.</li>
+      <li>Le evidenziazioni di una <strong>lettura delle fonti</strong> hanno tipi propri (<em>Lettura: proposta, accettata, dubbia, rifiutata</em>) e sono
+          in <strong>sola lettura</strong>: si rivedono nel file di lettura (guida <strong>Lettura delle fonti</strong>).</li>
     </ul>
-    <p class="rh-where">Ognuno modifica ed elimina le proprie annotazioni; chi gestisce l'oggetto anche quelle degli altri.</p>
+    <p class="rh-where">Ognuno modifica ed elimina le proprie annotazioni; chi gestisce l'oggetto anche quelle degli altri. Le annotazioni di un PDF di un altro
+       work package si vedono ma non si modificano.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-docs" aria-labelledby="rh-sec-docs-t">
@@ -166,7 +186,10 @@
       <li><strong>Non riesco a selezionare il testo</strong>: abilita prima la selezione; se ancora non va, il PDF è scansionato.</li>
       <li><strong>Le evidenziazioni non si vedono</strong>: nell'elenco delle annotazioni scegli <span class="rh-ui">Tutto</span>.</li>
       <li><strong>Non vedo «Salva vista corrente»</strong>: serve il diritto di modificare l'oggetto.</li>
-      <li><strong>Il pannello dice «Nessun documento PDF»</strong>: il modello non ha un file.</li>
+      <li><strong>Il pannello dice «Nessun documento PDF»</strong>: il modello non ha un file, oppure l'oggetto non ha modelli e il PDF arriva da un flow
+          (per esempio nella dashboard della lettura, quando scegli una proposta).</li>
+      <li><strong>La ricerca non trova nulla</strong>: controlla Maiuscole/minuscole; un PDF scansionato senza OCR non ha testo.</li>
+      <li><strong>Non riesco a modificare un'evidenziazione</strong>: è di una lettura, di un altro utente o di un altro work package.</li>
     </ul>
   </section>
 
@@ -179,6 +202,9 @@
       </button>
       <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-PDF">
         <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-lettura" data-help="help-lettura-fonti">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti
       </button>
     </div>
   </section>

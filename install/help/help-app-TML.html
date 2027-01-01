@@ -5,6 +5,8 @@
   Fonti: template TML di mod_spec_templates (sql/Eseguiti/migration_app_tml.sql, migration_tml_sheets_templates.sql),
   install/esempi/tml-esempio.json e tml-esempio.css.
   Nessuno script. Agganci: #rh-help, #rh-sec-ways, #rh-tpl-base, #rh-sec-dates, #rh-tpl-sheets, #rh-tpl-layers, #rh-sec-style, #rh-sec-tips
+  Copre: app/model_TML.mjs, app/TML_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: nel codice cambiati solo i rimandi ai documenti nei commenti)
 -->
 <style>
   .rh-help {
@@ -93,6 +95,7 @@
       <li><a href="#rh-tpl-layers"><i class="bi bi-layers" aria-hidden="true"></i>Più livelli</a></li>
       <li><a href="#rh-sec-style"><i class="bi bi-palette" aria-hidden="true"></i>Colori e stile</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -256,5 +259,21 @@
       <li><strong>La vista non è quella scritta nel mod_spec.</strong> Più modelli hanno <code>view</code>, <code>css</code> o <code>layers</code>: vale il più vecchio (avviso in basso). Lascia queste chiavi in un solo modello.</li>
       <li><strong>Corsia con un nome strano.</strong> Un evento cita un gruppo che non c'è nel foglio dei gruppi: diventa una corsia con l'id come nome.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-TML">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-TML">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

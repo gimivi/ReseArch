@@ -18,8 +18,10 @@ const MAX_REPEAT = 2000;      // copie di una ripetizione
 const MAX_POINTS = 20000;     // punti di un profilo o vertici di una mesh
 const MAX_DEPTH  = 12;        // gruppi annidati
 const MAX_ERRORS = 20;
+const MAX_PARTS  = 500;       // solidi di una booleana
+const BOOLEAN_OPS = ['subtract', 'union', 'intersect'];
 
-export const SCENE_KINDS = ['box', 'cylinder', 'sphere', 'torus', 'lathe', 'extrude', 'line', 'mesh', 'group'];
+export const SCENE_KINDS = ['box', 'cylinder', 'sphere', 'torus', 'lathe', 'extrude', 'sweep', 'boolean', 'line', 'mesh', 'group'];
 
 // ── Espressioni ──────────────────────────────────────────────────────────────
 const D2R = Math.PI / 180;
@@ -235,6 +237,66 @@ export function latheMesh(g, segments = 48) {
     return { positions, normals, uvs, indices };
 }
 
+// ── Sezione lungo un percorso (sweep) ────────────────────────────────────────
+// Stazione del percorso: { p, x, y, b, k }: punto, asse a destra e asse in alto della sezione, direzione della
+// piega e suo allungamento (giunto a 45° e simili). Un punto [u,v] della sezione va in p + u·x + v·y, allungato
+// di k lungo b. corner: true = spigolo.
+const v3 = {
+    sub: (a, b) => a.map((v, i) => v - b[i]), dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    unit: (a) => { const l = Math.hypot(...a); return l > 1e-12 ? a.map(v => v / l) : null; },
+    mix: (a, b, k) => a.map((v, i) => v + k * b[i]),
+};
+/** Punto della sezione nella stazione. */
+export function railPoint(s, [u, v]) {
+    const o = [0, 1, 2].map(i => u * s.x[i] + v * s.y[i]);
+    const e = s.k ? v3.dot(o, s.b) * s.k : 0;
+    return o.map((q, i) => s.p[i] + q + (e ? e * s.b[i] : 0));
+}
+/** Punti 3D → stazioni; normal = asse in alto fisso (percorso piano) o null. Lancia un errore se il percorso torna indietro. */
+function makeRail(pts, closed, normal) {
+    const n = pts.length, dirs = [];
+    for (let i = 0; i < (closed ? n : n - 1); i++) dirs.push(v3.unit(v3.sub(pts[(i + 1) % n], pts[i])));
+    const at = pts.map((p, i) => {
+        const a = i > 0 ? dirs[i - 1] : closed ? dirs[n - 1] : dirs[0], b = i < dirs.length ? dirs[i] : a;
+        const c = Math.max(-1, Math.min(1, v3.dot(a, b))), half = Math.sqrt((1 + c) / 2);
+        if (half < 0.1) throw new Error('the path turns back on itself');
+        return { p, t: v3.unit(v3.mix(a, b, 1)), b: v3.unit(v3.sub(b, a)) ?? [0, 0, 0], k: 1 / half - 1, corner: c < 0.966 };   // oltre 15°
+    });
+    const up = normal ?? (at.every(s => Math.abs(s.t[2]) < 0.98) && dirs.every(d => Math.abs(d[2]) < 0.98) ? [0, 0, 1] : null);
+    if (up) for (const s of at) { s.x = v3.unit(v3.cross(s.t, up)); s.y = v3.cross(s.x, s.t); }
+    else {   // tratti verticali: la sezione è trasportata lungo il percorso senza ruotare su sé stessa
+        const t0 = at[0].t;
+        let x = v3.unit(v3.cross(t0, [0, 0, 1])) ?? [1, 0, 0], t = t0;
+        const carry = (v, from, to) => {
+            const ax = v3.cross(from, to), c = v3.dot(from, to);
+            return v3.mix(v3.mix(v.map(q => q * c), v3.cross(ax, v), 1), ax, v3.dot(ax, v) / (1 + c));
+        };
+        if (Math.abs(v3.dot(x, t0)) > 1e-6) x = v3.unit(v3.mix(x, t0, -v3.dot(x, t0)));
+        for (const s of at) { x = v3.unit(carry(x, t, s.t)); t = s.t; s.x = x; s.y = v3.cross(x, t); }
+        if (closed) {   // la torsione che resta alla chiusura si distribuisce
+            const e = carry(x, t, t0), w = Math.atan2(v3.dot(e, at[0].y), v3.dot(e, at[0].x));
+            at.forEach((s, i) => { const a = -w * i / n, c = Math.cos(a), q = Math.sin(a), X = s.x, Y = s.y; s.x = X.map((v, j) => c * v + q * Y[j]); s.y = Y.map((v, j) => c * v - q * X[j]); });
+        }
+    }
+    return at.map(({ p, x, y, b, k, corner }) => ({ p, x, y, b, k, corner: corner && (closed || p !== pts[0] && p !== pts[n - 1]) }));
+}
+/**
+ * Mesh chiusa di uno sweep: { positions, indices } con vertici in comune. triangulate(punti 2D antiorari) → terne
+ * di indici, per i due tappi (THREE.ShapeUtils o Manifold).
+ */
+export function sweepMesh(g, triangulate, n = 8) {
+    const ring = samplePath(g.section, n).slice(0, -1), m = ring.length, st = g.rail, positions = [], tri = [];
+    for (const s of st) for (const q of ring) positions.push(...railPoint(s, q));
+    for (let i = 0; i < (g.closed ? st.length : st.length - 1); i++) {
+        const a = i * m, b = ((i + 1) % st.length) * m;
+        for (let k = 0; k < m; k++) { const l = (k + 1) % m; tri.push([a + k, a + l, b + l], [a + k, b + l, b + k]); }
+    }
+    if (!g.closed) for (const [i, j, k] of triangulate(ring)) { const e = (st.length - 1) * m; tri.push([i, k, j], [e + i, e + j, e + k]); }
+    // x = destra e y = alto visti nel verso del percorso: x × y punta all'indietro, quindi le facce si girano
+    return { positions, indices: tri.flatMap(([a, b, c]) => [a, c, b]) };
+}
+
 // ── Colori ───────────────────────────────────────────────────────────────────
 let _colorCtx = null;
 /** "#rrggbb" da "#rgb", "rrggbb", "#rrggbb" o (nel browser) un nome CSS; null se non è un colore. */
@@ -273,7 +335,8 @@ export function sceneParse(input) {
 
 /**
  * Controlla ed espande la scena: parametri, espressioni e ripetizioni diventano un albero di nodi
- *   { name, kind, layer, color, opacity, matrix (locale), geom, children }
+ *   { name, src, base, kind, layer, color, opacity, matrix (locale), geom, children }
+ * src = percorso nella scena, base = nome scritto nella scena: uguali per tutte le copie di una ripetizione.
  * Tutti gli errori trovati (al più 20) in un solo Error con .errors = [testi].
  * params: valori che sostituiscono quelli della scena (nomi uguali).
  */
@@ -283,14 +346,22 @@ export function sceneExpand(input, params = null) {
     const err = (path, msg) => { if (errors.length < MAX_ERRORS) errors.push(`${path}: ${msg}`); };
 
     // parametri: in ordine, ognuno può usare i precedenti; quelli esterni prevalgono
-    const vars = Object.create(null);
+    // un parametro può essere anche un colore "#rrggbb", richiamato per nome nei campi color
+    const vars = Object.create(null), colors = Object.create(null);
+    const colorOf = (c) => colors[String(c ?? '').trim()] ?? sceneColor(c);
     const own = (scene.params && typeof scene.params === 'object' && !Array.isArray(scene.params)) ? scene.params
         : Array.isArray(scene.params) ? Object.fromEntries(scene.params.filter(p => p && p.name != null).map(p => [p.name, p.value])) : {};
     const over = (params && typeof params === 'object') ? params : {};
     for (const [k, raw] of Object.entries({ ...own, ...Object.fromEntries(Object.entries(over).filter(([k]) => Object.hasOwn(own, k))) })) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) { err(`params.${k}`, 'name not allowed (letters, digits, _)'); continue; }
+        const text = typeof raw === 'string' ? raw.trim() : '';
+        if (text.startsWith('#') || Object.hasOwn(colors, text)) {
+            const hex = colors[text] ?? sceneColor(text);
+            if (hex) colors[k] = hex; else err(`params.${k}`, `"${text.slice(0, 40)}" is not a color: write it as "#rrggbb"`);
+            continue;
+        }
         try { vars[k] = typeof raw === 'number' && Number.isFinite(raw) ? raw : sceneEval(raw, vars); }
-        catch (e) { err(`params.${k}`, e.message); vars[k] = 1; }
+        catch (e) { err(`params.${k}`, `${e.message}. A param is a number, an expression with the params before it, or a color "#rrggbb"; other texts are not allowed`); vars[k] = 1; }
     }
 
     let leaves = 0;
@@ -423,6 +494,48 @@ export function sceneExpand(input, params = null) {
                 : plane === 'yz' ? [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] : null;
             return { geom: { kind, outer, holes, depth }, pre };
         }
+        if (kind === 'sweep') {
+            // sezione: raggio (tubo) o profilo chiuso [destra, alto], visto nel verso del percorso
+            let section;
+            if (o.profile == null || (Array.isArray(o.profile) && !o.profile.length)) {
+                if (o.radius == null) { err(path, 'the section is missing: give "radius" (round) or "profile"'); return null; }
+                const r = positive(o.radius, `${path}.radius`, scope);
+                section = r === BAD ? BAD : arcSegs([0, 0], r, 0, 360);
+            } else section = ring(o.profile, `${path}.profile`, scope, true, false);
+            if (section === BAD) return null;
+            if (!Array.isArray(o.path) || !o.path.length) { err(`${path}.path`, 'a list of points is needed'); return null; }
+            // percorso: punti [x,y,z], oppure nel piano "plane" punti [a,b] e archi
+            const flat = o.path.some(q => q && typeof q === 'object' && !Array.isArray(q) && q.arc) || o.path.every(q => Array.isArray(q) && q.length === 2);
+            let pts, normal = null, shut = false;
+            if (flat) {
+                const plane = o.plane ?? 'xy', put = { xy: ([a, b]) => [a, b, 0], xz: ([a, b]) => [a, 0, b], yz: ([a, b]) => [0, a, b] }[plane];
+                if (!put) { err(`${path}.plane`, 'must be xy, xz or yz'); return null; }
+                const segs = profile(o.path, `${path}.path`, scope, 2, !!o.smooth, false);
+                if (segs === BAD) return null;
+                pts = samplePath(segs, 12).map(put);
+                normal = { xy: [0, 0, 1], xz: [0, -1, 0], yz: [1, 0, 0] }[plane];
+            } else {
+                pts = points(o.path, `${path}.path`, scope, 3, 2);
+                if (pts === BAD) return null;
+                pts = dedupe(pts);
+                if (o.smooth && pts.length > 2) pts = sampleBeziers(curveBeziers(pts, samePt(pts[0], pts[pts.length - 1])), 12);
+            }
+            pts = dedupe(pts);
+            if (pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 1e-6) { shut = true; pts.pop(); }
+            if (pts.length < 2) { err(`${path}.path`, 'the points coincide'); return null; }
+            let rail;
+            try { rail = makeRail(pts, shut, normal); } catch (e) { err(`${path}.path`, e.message); return null; }
+            // piega troppo stretta: la sezione tornerebbe indietro, il solido si attraverserebbe
+            const out = samplePath(section, 4);
+            for (let i = 0; i < (shut ? rail.length : rail.length - 1); i++) {
+                const a = rail[i], b = rail[(i + 1) % rail.length], d = v3.sub(b.p, a.p);
+                if (out.some(q => v3.dot(v3.sub(railPoint(b, q), railPoint(a, q)), d) < -1e-9)) {
+                    err(`${path}.path`, `the bend near [${a.p.map(v => tidy(v.toFixed(2) * 1)).join(', ')}] is too tight for the section: use a smaller section or a wider curve`);
+                    return null;
+                }
+            }
+            return { geom: { kind, section, rail, closed: shut } };
+        }
         if (kind === 'line') {
             let pts = points(o.points, `${path}.points`, scope, 3, 2);
             if (pts === BAD) return null;
@@ -465,6 +578,19 @@ export function sceneExpand(input, params = null) {
                 counts.push(Math.round(c));
             }
             if (counts.reduce((a, b) => a * b, 1) > MAX_LEAVES) { err(p, 'too many copies'); return; }
+            // passo scritto due volte: offset sommato a una position che cresce già con i (errore tipico dei modelli)
+            reps.forEach((rep, r) => {
+                const id = IDX[r], pos = Array.isArray(o.position) ? o.position : [];
+                if (counts[r] < 2 || !Array.isArray(rep.offset)) return;
+                pos.slice(0, 3).forEach((v, a) => {
+                    if (typeof v !== 'string' || !new RegExp(`\\b${id}\\b`).test(v) || Object.hasOwn(scope, id)) return;
+                    try {
+                        const at = (k) => sceneEval(v, Object.assign(Object.create(null), scope, { i: 0, j: 0, k: 0, [id]: k }));
+                        const [p0, p1, p2] = [at(0), at(1), at(2)], off = typeof rep.offset[a] === 'number' ? rep.offset[a] : sceneEval(rep.offset[a], Object.assign(Object.create(null), scope, { i: 0, j: 0, k: 0 }));
+                        if (Math.abs(off) > 1e-9 && Math.abs(p1 - p0) > 1e-9 && Math.abs(p2 - 2 * p1 + p0) < 1e-9) err(`${p}.position[${a}]`, `the step is given twice: "${id}" in position and repeat[${r}].offset[${a}] add up. Keep only one: remove "${id}" from position or set that offset to 0`);
+                    } catch { /* espressione errata: la segnala la lettura normale */ }
+                });
+            });
             const before = errors.length;
             const walk = (r, sc, m, suffix) => {
                 if (errors.length > before) return;   // l'errore di una copia si ripeterebbe in tutte
@@ -492,9 +618,11 @@ export function sceneExpand(input, params = null) {
                 if (opacity === BAD) return;
                 const node = {
                     name: base + suffix,
+                    src: p,
+                    base,
                     kind: o.kind,
                     layer: String(o.layer ?? inherited.layer ?? '').trim(),
-                    color: sceneColor(o.color) ?? inherited.color,
+                    color: colorOf(o.color) ?? inherited.color,
                     opacity: Math.min(1, Math.max(0, opacity)),
                     matrix: matMul(m, matTRS(pos, rot, scl)),
                     geom: null,
@@ -504,6 +632,22 @@ export function sceneExpand(input, params = null) {
                     if (depth >= MAX_DEPTH) { err(p, 'too many nested groups'); return; }
                     if (!Array.isArray(o.children)) { err(`${p}.children`, 'a list of objects is needed'); return; }
                     node.children = expandList(o.children, `${p}.children`, sc, node, depth + 1);
+                } else if (o.kind === 'boolean') {
+                    if (depth >= MAX_DEPTH) { err(p, 'too many nested groups'); return; }
+                    if (!BOOLEAN_OPS.includes(o.op)) { err(`${p}.op`, `must be ${BOOLEAN_OPS.join(', ')}`); return; }
+                    if (!Array.isArray(o.children) || o.children.length < 2) { err(`${p}.children`, 'at least two objects are needed'); return; }
+                    const was = leaves, bad = errors.length;
+                    const parts = expandList(o.children, `${p}.children`, sc, node, depth + 1);
+                    if (errors.length > bad) return;
+                    if (leaves - was > MAX_PARTS) { err(p, `more than ${MAX_PARTS} solids in a boolean`); return; }
+                    leaves = was + 1;      // per la scena è un solo oggetto
+                    const noSolid = (l) => l.find(q => q.children ? noSolid(q.children) : q.geom.kind === 'line' || q.geom.kind === 'mesh');
+                    if (noSolid(parts)) { err(`${p}.children`, 'lines and meshes cannot be used in a boolean'); return; }
+                    const base = parts[0]?.src;
+                    if (!base?.startsWith(`${p}.children[0]`)) { err(`${p}.children[0]`, 'the first child has no copies'); return; }
+                    // solo ciò che conta per la forma: scene uguali danno lo stesso testo (scene-solids.mjs)
+                    const slim = (l) => l.map(q => ({ src: q.src, base: q.base, matrix: q.matrix, ...(q.children ? { children: slim(q.children) } : { geom: q.geom }) }));
+                    node.geom = { kind: 'boolean', op: o.op, base, parts: slim(parts) };
                 } else {
                     if (++leaves > MAX_LEAVES) { if (leaves === MAX_LEAVES + 1) err('scene', `more than ${MAX_LEAVES} objects`); return; }
                     const g = geometry(o, o.kind, p, sc);
@@ -517,7 +661,7 @@ export function sceneExpand(input, params = null) {
         });
         return out;
     }
-    const root = { layer: '', color: sceneColor(scene.color) ?? '#c8c2b4', opacity: 1 };
+    const root = { layer: '', color: colorOf(scene.color) ?? '#c8c2b4', opacity: 1 };
     const children = expandList(scene.objects, 'objects', vars, root, 0);
     if (!errors.length && !leaves) errors.push('scene: no objects');
     if (errors.length) {
@@ -589,7 +733,7 @@ export function sceneText(v, indent = '') {
 // ── Schema e istruzioni per il modello ───────────────────────────────────────
 /**
  * Schema JSON per l'ingresso "format" di Ollama Chat (un livello di gruppi, per tenerlo semplice).
- * maxItems: senza, ogni tanto il modello allunga un elenco all'infinito (visto con i params).
+ * Un livello di booleane, fatte di soli solidi. maxItems: senza, ogni tanto il modello allunga un elenco all'infinito (visto con i params).
  */
 export function sceneSchema() {
     const N = { anyOf: [{ type: 'number' }, { type: 'string' }] };
@@ -598,11 +742,13 @@ export function sceneSchema() {
     const T = { type: 'string' }, B = { type: 'boolean' };
     const ARC = { type: 'object', properties: { arc: V(2), r: N, from: N, to: N }, required: ['arc', 'r', 'from', 'to'] };
     const PA = (min) => ({ type: 'array', items: { anyOf: [V(2), ARC] }, minItems: min });   // punti e archi
-    const repeat = { type: 'array', maxItems: 2, items: { type: 'object', properties: { count: N, offset: V(3), angle: N }, required: ['count'] } };
-    const make = (kind, own, req) => ({
+    const repeat = { type: 'array', maxItems: 2, items: { type: 'object', properties: { count: N, angle: N, offset: V(3) }, required: ['count'] } };
+    const SW_PLANE = { type: 'string', enum: ['xy', 'xz', 'yz'] }, SW_PATH = { type: 'array', items: { anyOf: [V(3), V(2), ARC] }, minItems: 1 };
+    // ordine dei campi = ordine in cui un modello li scrive: i figli di gruppi e booleane in fondo
+    const make = (kind, own, req, last = {}) => ({
         type: 'object',
-        properties: { kind: { type: 'string', enum: [kind] }, name: T, ...own, position: V(3), rotation: V(3), color: T, layer: T, repeat },
-        required: ['kind', 'name', ...req, 'position'],
+        properties: { kind: { type: 'string', enum: [kind] }, name: T, ...own, position: V(3), rotation: V(3), color: T, layer: T, repeat, ...last },
+        required: ['kind', 'name', ...req, 'position', ...Object.keys(last)],
     });
     const solids = [
         make('box',      { size: V(3) }, ['size']),
@@ -611,15 +757,20 @@ export function sceneSchema() {
         make('torus',    { radius: N, tube: N }, ['radius', 'tube']),
         make('lathe',    { profile: PA(1), smooth: B, angle: N }, ['profile']),
         make('extrude',  { plane: { type: 'string', enum: ['xy', 'xz', 'yz'] }, profile: PA(1), depth: N, holes: { type: 'array', items: PA(1) }, smooth: B }, ['plane', 'profile', 'depth']),
+        // due varianti: la sezione è obbligatoria e viene PRIMA del percorso (alcune versioni di Ollama impongono
+        // l'ordine dei campi dello schema: un campo saltato non si può più scrivere, 2026-12-21)
+        make('sweep',    { radius: N, plane: SW_PLANE, path: SW_PATH, smooth: B }, ['radius', 'path']),
+        make('sweep',    { profile: PA(1), plane: SW_PLANE, path: SW_PATH, smooth: B }, ['profile', 'path']),
         make('line',     { points: P(3, 2), smooth: B }, ['points']),
     ];
-    const group = make('group', { children: { type: 'array', items: { anyOf: solids }, minItems: 1, maxItems: 40 } }, ['children']);
+    const boolean = make('boolean', { op: { type: 'string', enum: BOOLEAN_OPS } }, ['op'], { children: { type: 'array', items: { anyOf: solids.filter(s => s.properties.kind.enum[0] !== 'line') }, minItems: 2, maxItems: 20 } });
+    const group = make('group', {}, [], { children: { type: 'array', items: { anyOf: [...solids, boolean] }, minItems: 1, maxItems: 40 } });
     return {
         type: 'object',
         properties: {
             name: T,
             params: { type: 'array', maxItems: 24, items: { type: 'object', properties: { name: T, value: N }, required: ['name', 'value'] } },
-            objects: { type: 'array', items: { anyOf: [...solids, group] }, minItems: 1, maxItems: 80 },
+            objects: { type: 'array', items: { anyOf: [...solids, boolean, group] }, minItems: 1, maxItems: 80 },
         },
         required: ['name', 'params', 'objects'],
     };
@@ -629,20 +780,29 @@ export function sceneSchema() {
 export const SCENE_INSTRUCTIONS = `You model 3D scenes. Answer ONLY with the scene as JSON.
 Units: metres. Z is up; X is right, Y goes away from the viewer (the front faces -Y). Angles in degrees.
 Every number can also be a string with an expression, e.g. "H/2 + 0.1": operators + - * / ^ ( ), functions sin cos tan sqrt abs min max (degrees), the names declared in "params" and, inside a repeat, i (first repeat) and j (second repeat), counting from 0.
-params: list of { name, value }, the main measures and the derived heights. A param can use the previous ones. Use params instead of repeating numbers, at most 24: only the ones that matter.
+params: list of { name, value }, the main measures and the derived heights. A param can use the previous ones. Use params instead of repeating numbers, at most 24: only the ones that matter. A param can also be a color "#rrggbb": then write its name in the color field of the objects.
 OBJECTS (kind):
-- box: size [x,y,z]. position = centre of the bottom face.
+- box: size [x,y,z]. position = centre of the bottom face: x and y are the CENTRE, not a corner.
 - cylinder: radius, height; radiusTop for a tapered shaft or a cone (0). position = centre of the bottom face.
 - sphere: radius. position = centre.
 - torus: radius (to the centre of the tube), tube (radius of the tube), ring lying horizontally. position = centre.
 - lathe: solid of revolution around the vertical axis. profile = [[radius, z], ...] from BOTTOM to TOP, z from 0. The profile is the outer silhouette: never end it at radius 0 unless the shape is really pointed or domed. smooth true = the curve passes through the points. position = where the axis meets z = 0 of the profile.
 - extrude: closed polygon "profile" in a plane, extruded by "depth". plane xy: points [x,y], extruded upwards. plane xz: points [x,z], a vertical front extruded towards +Y (pediments, arches, walls with openings). plane yz: points [y,z], extruded towards +X. holes = list of polygons cut out. position = origin of the profile.
+- sweep: a constant section carried along a path: cornices, skirtings, handrails, pipes, cables, archivolts, ribs. Section: "radius" for a round one, or "profile" = closed polygon [[right, up], ...] seen looking along the path; the section is required and comes BEFORE path, [0,0] = the path. path = points [[x,y,z], ...]; or, with "plane" (xy, xz, yz) like extrude, points [a,b] and arcs, e.g. a moulding around an arch: plane xz, path [{"arc":[0,"zs"],"r":"r","from":180,"to":0}]. smooth true = the path is a curve through its points. Repeat the first point at the end to close it. Corners are mitred. "up" of the section is +Z (for plane xz it is towards the viewer, -Y; for yz it is +X).
+- boolean: op "subtract" = the FIRST child minus all the others; "intersect" = only the part common to all; "union" = one solid. children = solids, with positions relative to the boolean; it takes the color of the boolean. The first child exists only inside the boolean: do not draw it again as another object. Use it only when hole, outline or a lathe profile cannot do it: openings in curved walls, niches, flutes, excavations, vaults (cloister vault = intersect of two crossing barrels; groin vault = a block minus both barrels). A solid to subtract must come out of a face of the first child: a niche in the front of a wall of thickness t centred on y 0 is centred on y "-t/2", its front face. If it stays inside, it makes a hidden void; if it ends exactly on a face, move it out by 0.01.
 - Profiles and holes can contain circular arcs among the points: {"arc":[cx,cy],"r":radius,"from":deg,"to":deg}; 0° = +first axis, 90° = +second axis; to < from = clockwise. The arc is joined to the previous and next points. A full circle is one arc from 0 to 360. Use arcs for round arches, vaults, niches, and for mouldings (quarter circles) in lathe profiles.
 - line: points [[x,y,z], ...].
 - group: children with positions relative to the group; use it for something made of parts that repeats (e.g. a column: base, shaft, capital).
-COMMON FIELDS: name, position [x,y,z], rotation [rx,ry,rz], color "#rrggbb", layer, repeat.
-repeat: list of { count, offset [x,y,z] } for copies in a row (two entries = a grid), or { count, angle } for copies around the vertical axis of the parent: then position must be at the wanted distance from that axis, e.g. 6 stools around a table: position ["R",0,0], repeat [{"count":6,"angle":60}]. Do not list equal objects one by one: use repeat.
+COMMON FIELDS: name, position [x,y,z], rotation [rx,ry,rz], color "#rrggbb" (or the name of a color param), layer, repeat.
+repeat: list of { count, offset [x,y,z] } for copies in a row (two entries = a grid), or { count, angle } for copies around the vertical axis of the parent: then position must be at the wanted distance from that axis, e.g. 6 stools around a table: position ["R",0,0], repeat [{"count":6,"angle":60}]. Do not list equal objects one by one: use repeat. The step goes EITHER in offset OR in position with i, never in both: they would add up.
+One entry can have both angle and offset, in this order: { count, angle, offset }: e.g. spiral steps rising by h each, [{"count":15,"angle":21,"offset":[0,0,"h"]}]. Write the fields of every object in the order of this description.
 RULES: the z of a box, cylinder, lathe or xy extrude is its BOTTOM, never its middle: do not add half of its height. Parts that rest on each other must touch exactly: the z of an object is the top of the one below. Stacked steps shrink upwards, each narrower than the one below. Nothing floats, nothing overlaps. Supports stay within what supports them. Check symmetric sizes: centre rows with "-(n-1)/2*step".
-There are no boolean operations: an opening is a hole, or part of the outline, of an extrude; a hole touching the ground must be part of the outline. Never draw an opening as an object.
+An opening in a flat wall is a hole, or part of the outline, of an extrude (a hole touching the ground must be part of the outline); in a curved wall it is a boolean subtract. Never draw an opening as an object.
 EXAMPLE of a wall W wide and H high with a round arched opening of width 2*r, springing at zs (plane xz, going around the outline): {"kind":"extrude","name":"wall","plane":"xz","profile":[["-W/2",0],["-r",0],{"arc":[0,"zs"],"r":"r","from":180,"to":0},["r",0],["W/2",0],["W/2","H"],["-W/2","H"]],"depth":"t","position":[0,"-t/2",0]}
+Anything with the same section that follows a line (cornice around a volume, handrail, pipe, moulding) is a sweep, never a box, a cylinder or an extrude.
+EXAMPLE of a cornice around a W x D volume, sticking out by s, high h, with its top at z H (the path runs on the faces of the volume, not at a distance s: the profile sticks out by itself; counterclockwise seen from above, so the right side is outside): {"kind":"sweep","name":"cornice","profile":[[0,0],["s*0.3",0],{"arc":["s",0],"r":"s*0.7","from":180,"to":90},["s","h"],[0,"h"]],"path":[["-W/2","-D/2",0],["W/2","-D/2",0],["W/2","D/2",0],["-W/2","D/2",0],["-W/2","-D/2",0]],"position":[0,0,"H-h"]}
+EXAMPLE of a handrail along n steps (riser a, tread p, going up towards +Y) on posts hp high: {"kind":"cylinder","name":"post","radius":0.015,"height":"hp-1.15*r","position":["x","p/2","a"],"repeat":[{"count":"n","offset":[0,"p","a"]}]}, {"kind":"sweep","name":"handrail","radius":"r","path":[["x","p/2","a+hp"],["x","p/2+(n-1)*p","n*a+hp"]],"position":[0,0,0]}
+EXAMPLE of a wall (W x t x H) with an apsidal niche of radius r in its front, from height z0 to the half dome springing at z0+hn: {"kind":"boolean","name":"wall","op":"subtract","position":[0,0,0],"children":[{"kind":"box","name":"body","size":["W","t","H"],"position":[0,0,0]},{"kind":"cylinder","name":"niche","radius":"r","height":"hn","position":[0,"-t/2","z0"]},{"kind":"sphere","name":"dome","radius":"r","position":[0,"-t/2","z0+hn"]}]}
+EXAMPLE of a groin vault on a square of side L, in a block high H, on 4 pillars high hp and wide q (L/2-q = radius of the barrels, H > L/2-q): {"kind":"boolean","name":"vault","op":"subtract","position":[0,0,"hp"],"children":[{"kind":"box","name":"block","size":["L","L","H"],"position":[0,0,0]},{"kind":"cylinder","name":"barrel_y","radius":"L/2-q","height":"L+0.2","position":[0,"L/2+0.1",0],"rotation":[90,0,0]},{"kind":"cylinder","name":"barrel_x","radius":"L/2-q","height":"L+0.2","position":["-L/2-0.1",0,0],"rotation":[0,90,0]}]}, {"kind":"box","name":"pillar","size":["q","q","hp"],"position":["-(L-q)/2","-(L-q)/2",0],"repeat":[{"count":2,"offset":["L-q",0,0]},{"count":2,"offset":[0,"L-q",0]}]}
+EXAMPLE of a semicircular wall (radius R, thickness t) with 5 arched windows: {"kind":"boolean","name":"apse","op":"subtract","position":[0,0,0],"children":[{"kind":"lathe","name":"wall","profile":[["R-t",0],["R",0],["R","H"],["R-t","H"],["R-t",0]],"angle":180,"position":[0,0,0]},{"kind":"extrude","name":"window","plane":"yz","profile":[["-w/2",0],["w/2",0],["w/2","hw"],{"arc":[0,"hw"],"r":"w/2","from":0,"to":180},["-w/2",0]],"depth":"t+0.4","position":["(R-t-0.2)*cos(30+30*i)","(R-t-0.2)*sin(30+30*i)","sill"],"rotation":[0,0,"30+30*i"],"repeat":[{"count":5}]}]}
 EXAMPLE of a row of 4 columns: {"kind":"group","name":"column","position":["-1.5*step",0,"z0"],"repeat":[{"count":4,"offset":["step",0,0]}],"children":[{"kind":"cylinder","name":"shaft","radius":"D/2","radiusTop":"D*0.4","height":"H-hcap","position":[0,0,0]},{"kind":"lathe","name":"echinus","profile":[["D*0.4",0],["D*0.52","hcap*0.3"],["D*0.6","hcap*0.5"]],"smooth":true,"position":[0,0,"H-hcap"]},{"kind":"box","name":"abacus","size":["D*1.2","D*1.2","hcap*0.5"],"position":[0,0,"H-hcap*0.5"]}]}`;

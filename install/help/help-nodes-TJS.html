@@ -11,6 +11,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: App 3D, i nodi" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-ui, #rh-go-spec
+  Copre: app/TJS_sub_modules/TJS-flow-nodes*.mjs
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -143,7 +145,7 @@
         <caption class="visually-hidden">Nodi TJS/Object</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Object/SetPosition</code> · <code>SetRotation</code> · <code>SetScale</code></td><td>Sposta, ruota o scala un oggetto.</td></tr>
+          <tr><td><code>Object/SetPosition</code> · <code>Object/SetRotation</code> · <code>Object/SetScale</code></td><td>Sposta, ruota o scala un oggetto.</td></tr>
           <tr><td><code>Object/SetTransform</code></td><td>Posizione, rotazione e scala insieme.</td></tr>
           <tr><td><code>Object/GetTransform</code></td><td>Legge posizione, rotazione, scala e visibilità di un oggetto.</td></tr>
           <tr><td><code>Object/SetVisibility</code></td><td>Mostra o nasconde un oggetto.</td></tr>
@@ -287,14 +289,16 @@
         <caption class="visually-hidden">Nodi TJS/Geometry</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Geometry/BoxGeometry</code> · <code>PlaneGeometry</code></td><td>Una scatola · un piano.</td></tr>
-          <tr><td><code>Geometry/SphereGeometry</code> · <code>ConeGeometry</code> · <code>CylinderGeometry</code></td>
+          <tr><td><code>Geometry/BoxGeometry</code> · <code>Geometry/PlaneGeometry</code></td><td>Una scatola · un piano.</td></tr>
+          <tr><td><code>Geometry/SphereGeometry</code> · <code>Geometry/ConeGeometry</code> · <code>Geometry/CylinderGeometry</code></td>
               <td>Sfera, cono, cilindro; anche a spicchi o aperti.</td></tr>
           <tr><td><code>Geometry/ExtrudeGeometry</code></td><td>Dà spessore a un profilo piano.</td></tr>
           <tr><td><code>Geometry/LatheGeometry</code></td><td>Superficie di rotazione da un profilo (come al tornio).</td></tr>
-          <tr><td><code>Geometry/Curve/…</code></td>
-              <td>Linee e curve: segmento, arco, ellisse, Bézier, spline, percorso di più tratti. Servono come profili o come percorsi
-                  per <code>Animate/AlongCurve</code>.</td></tr>
+          <tr><td><code>Geometry/Curve/Line</code> · <code>Geometry/Curve/CatmullRom</code> · <code>Geometry/Curve/LineCurve3</code></td>
+              <td>Linee e curve nello spazio: spezzata visibile, curva morbida per punti, segmento 3D. Servono anche come percorsi per <code>Animate/AlongCurve</code>.</td></tr>
+          <tr><td><code>Geometry/Curve/LineCurve</code> · <code>Geometry/Curve/Arc</code> · <code>Geometry/Curve/Ellipse</code> · <code>Geometry/Curve/QuadraticBezier</code> · <code>Geometry/Curve/CubicBezier</code> · <code>Geometry/Curve/Spline</code></td>
+              <td>Curve piane: segmento, arco, ellisse, Bézier quadratica e cubica, spline per punti. Angoli in gradi.</td></tr>
+          <tr><td><code>Geometry/Curve/CurvePath</code></td><td>Un percorso fatto di più curve piane in fila, per esempio il profilo di un'estrusione.</td></tr>
         </tbody>
       </table>
     </div>
@@ -308,10 +312,10 @@
         <caption class="visually-hidden">Nodi TJS/Material e TJS/Texture</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Material/GetAll</code> · <code>GetByName</code></td><td>Elenca i materiali della scena · ne trova uno dal nome.</td></tr>
+          <tr><td><code>Material/GetAll</code> · <code>Material/GetByName</code></td><td>Elenca i materiali della scena · ne trova uno dal nome.</td></tr>
           <tr><td><code>Material/GetObjectsUsingIt</code></td><td>Dice quali oggetti usano un certo materiale.</td></tr>
           <tr><td><code>Material/Create</code></td><td>Crea un materiale nuovo, da dare a un oggetto con <code>Object/AssignMaterial</code>.</td></tr>
-          <tr><td><code>Material/Set…</code> (Standard, Physical, Basic, Lambert, Phong…)</td>
+          <tr><td><code>Material/SetStandard</code> · <code>Material/SetPhysical</code> · <code>Material/SetBasic</code> · <code>Material/SetLambert</code> · <code>Material/SetPhong</code> · <code>Material/SetMatcap</code> · <code>Material/SetNormal</code> · <code>Material/SetDepth</code></td>
               <td>Regolano un materiale esistente: colore, lucentezza, metallo, trasparenza, texture. Uno per ogni tipo di materiale.</td></tr>
           <tr><td><code>Texture/Load</code> · <code>Texture/Map</code></td><td>Caricano un'immagine e la applicano a un materiale come texture.</td></tr>
         </tbody>
@@ -327,7 +331,7 @@
         <caption class="visually-hidden">Nodi TJS/Light</caption>
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
-          <tr><td><code>Light/Set…</code> (Ambient, Directional, Point, Spot, Hemisphere, RectArea, Probe)</td>
+          <tr><td><code>Light/SetAmbient</code> · <code>Light/SetDirectional</code> · <code>Light/SetPoint</code> · <code>Light/SetSpot</code> · <code>Light/SetHemisphere</code> · <code>Light/SetRectArea</code> · <code>Light/SetProbe</code></td>
               <td>Creano una luce o ne cambiano una esistente: colore, intensità, posizione. Uno per tipo di luce.</td></tr>
           <tr><td><code>Light/SetShadow</code></td><td>Regola l'ombra di una luce.</td></tr>
           <tr><td colspan="2" class="rh-where">La luce di base della scena (luce ambiente e sole) non è una di queste: si regola nel pannello

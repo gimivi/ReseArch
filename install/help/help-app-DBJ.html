@@ -4,6 +4,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Tabelle JSON (DBJ)" }
   Fonti: app/model_DBJ.mjs (data.records, view.columns, busKey; ascolta data:refresh), template "JSON Tabulator".
   Nessuno script. Agganci per un flow: #rh-help, #rh-tpl-dbj, #rh-sec-bus, #rh-sec-tips
+  Copre: app/model_DBJ.mjs, app/DBJ_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: nel codice cambiati solo i rimandi ai documenti nei commenti)
 -->
 <style>
   .rh-help {
@@ -88,6 +90,7 @@
       <li><a href="#rh-tpl-dbj"><i class="bi bi-braces" aria-hidden="true"></i>Il template</a></li>
       <li><a href="#rh-sec-bus"><i class="bi bi-broadcast" aria-hidden="true"></i>Collegarla ad altri pannelli</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -152,5 +155,21 @@
       <li><strong>La spec non si salva.</strong> JSON non valido: controlla virgole e virgolette con <span class="rh-ui">Valida</span>.</li>
       <li><strong>Il clic non muove gli altri pannelli.</strong> Manca <code>busKey</code>, oppure il campo indicato non esiste in tutte le righe.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-DBJ">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-DBJ">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

@@ -10,6 +10,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Grafici, il pannello" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-…
+  Copre: app/model_ECH.mjs, app/ECH_sub_modules/*
+  Aggiornata: 2027-01-01 (finestre Sorgente dati e Layout grafico)
 -->
 <style>
   .rh-help {
@@ -139,7 +141,43 @@
           torta, dispersione, radar, heatmap, albero, sankey, grafo di rete…), titolo, etichette degli assi, legenda,
           cursore di zoom, colori e le opzioni proprie di ogni tipo (barre impilate, linee morbide, ciambella…).</li>
     </ul>
-    <p><span class="rh-ui">Salva e aggiorna</span> applica subito le modifiche.</p>
+    <h4>Sorgente dati</h4>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi della finestra Sorgente dati</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Cosa scegli</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rh-ui">Tipo sorgente</span></td><td>JSON (indirizzo o dati scritti qui), <em>CSV URL</em> (un file remoto o un foglio Google pubblicato come CSV),
+              query MySQL (solo amministratore).</td></tr>
+          <tr><td><span class="rh-ui">URL del file JSON</span> · <span class="rh-ui">Dati inline (JSON)</span></td><td>L'indirizzo, oppure i dati scritti nella finestra (usati se l'indirizzo è vuoto).</td></tr>
+          <tr><td><span class="rh-ui">Percorso dei dati</span></td><td>Dove stanno le righe dentro la risposta, per esempio <code>hourly</code> o <code>data.items</code>.</td></tr>
+          <tr><td><span class="rh-ui">Dati a colonne</span> · <span class="rh-ui">Colonna chiave</span></td><td>Se la risposta è fatta a colonne (<code>{time: […], temperatura: […]}</code>): trasformarla in righe
+              <em>larghe</em> (una riga per valore della chiave) o <em>lunghe</em> (chiave, variabile, valore), oppure <em>No</em> se è già un elenco di righe.</td></tr>
+          <tr><td><span class="rh-ui">URL CSV</span> · <span class="rh-ui">Separatore</span> · <span class="rh-ui">Prima riga = intestazione</span></td><td>Indirizzo del CSV, carattere che separa le colonne,
+              se la prima riga ha i nomi delle colonne.</td></tr>
+          <tr><td><span class="rh-ui">Mapping campi</span></td><td>Quale colonna dei dati va in ogni campo del tipo di grafico (<code>category</code>, <code>value</code>…); per un CSV senza
+              intestazione si usano i numeri delle colonne.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h4>Layout grafico</h4>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Campi della finestra Layout grafico</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Cosa scegli</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rh-ui">Tipo grafico</span></td><td>Barre, linee, torta, dispersione, radar, sankey, heatmap, grafo, albero, treemap, raggiera, indicatore, calendario.</td></tr>
+          <tr><td>Titolo, sottotitolo, <span class="rh-ui">Label asse X</span> / <span class="rh-ui">Y</span></td><td>I testi del grafico.</td></tr>
+          <tr><td><span class="rh-ui">Elementi visibili</span></td><td>Legenda, etichetta al passaggio del mouse, barra di zoom.</td></tr>
+          <tr><td><span class="rh-ui">Palette colori</span></td><td>I colori, in ordine.</td></tr>
+          <tr><td><span class="rh-ui">Opzioni specifiche del tipo di grafico</span></td><td>Cambiano con il tipo: per le barre <em>Orizzontale</em> e <em>Stacked</em>; per le linee curve, area e gradini;
+              per la torta ciambella e <em>Rose chart</em>; per il radar <em>Poligono</em> o <em>Cerchio</em>; per sankey e grafo orientamento, curvatura dei collegamenti e
+              colore <em>dal nodo fonte</em>, <em>dal nodo target</em> o a <em>gradiente</em>; per la dispersione la dimensione dei simboli.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><span class="rh-ui">Salva e aggiorna</span> applica subito le modifiche. Il significato di ogni campo, con gli esempi, è nella guida delle specifiche
+       (pulsante <em>Impostazioni del modello</em> in Guide rapide).</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">

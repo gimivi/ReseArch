@@ -65,6 +65,7 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   ('help-pannello-intestazione-footer.html', 'Guida: Intestazione e footer del pannello', 'Guida all''intestazione e al footer dei pannelli.', 'Guida: Intestazione e footer del pannello', NULL),
   ('help-workflow-oggetto.html', 'Guida: definire un oggetto', 'Guida passo passo alla definizione di un oggetto.', 'Guida: definire un oggetto', NULL),
   ('help-fle-collegamenti.html', 'Guida: collegare i nodi dei flow', 'Regole dei collegamenti nel Flow Editor: eventi e dati, tipi delle porte, un filo per ingresso, errori, Subgraph.', 'Guida: collegare i nodi dei flow', NULL),
+  ('help-ui-FLE.html', 'Guida: Flow Editor, l''editor', 'Guida all''uso del Flow Editor: aprire un flow, barra, mouse e tastiera, prova su un pannello, salvataggi, problemi comuni.', 'Guida: Flow Editor, l''editor', NULL),
   -- Schede delle App (help-app-*)
   ('help-app-CSV.html', 'Guida: Tabelle da file CSV', 'Tabelle da file CSV: a cosa serve l''App e come si prepara il modello.', 'Guida: Tabelle da file CSV', NULL),
   ('help-app-DBJ.html', 'Guida: Tabelle JSON (DBJ)', 'Tabelle JSON (DBJ): a cosa serve l''App e come si prepara il modello.', 'Guida: Tabelle JSON (DBJ)', NULL),
@@ -122,6 +123,17 @@ INSERT INTO tmp_help_pages (file, name, description, title, type_B) VALUES
   -- Guide di approfondimento
   ('help-comfyui.html', 'Guida: ComfyUI', 'Guida all''uso di ComfyUI nei flow.', 'Guida: ComfyUI', NULL),
   ('help-server-ai.html', 'Guida: Server AI', 'Il server AI condiviso: permesso, Assistente, nodi, AI tools, token, ReseArch Tools, prestare una macchina.', 'Guida: Server AI', NULL),
+  -- Aggiunte 2027-01-01 (controllo delle guide, _doc/audit-guide-help.md)
+  ('help-ai-tools.html', 'Guida: AI tools', 'La finestra AI tools: schede Server, Programmi, Ollama, ComfyUI, Amministrazione; gestione a distanza delle proprie macchine, procedure e disponibilità.', 'Guida: AI tools', 'App UI'),
+  ('help-abilitazioni.html', 'Guida: Abilitazioni', 'Profili di abilitazione: App, template avanzati, permessi (validare i flow, server AI, MCP), limiti del server AI, CSP.', 'Guida: Abilitazioni', 'User Interface'),
+  ('help-amministrazione.html', 'Guida: Amministrazione della piattaforma', 'Finestre dell''amministratore: utenti della piattaforma e Accedi come, template mod_spec, libreria nodi, manutenzione database, monitor.', 'Guida: Amministrazione della piattaforma', 'User Interface'),
+  ('help-ricerche-wp.html', 'Guida: Ricerche e work package', 'Ruoli, gestione di ricerche e work package, cambio di responsabile scientifico e di WP, Sposta in…, persone, autori e collaboratori.', 'Guida: Ricerche e work package', 'User Interface'),
+  ('help-app-SQT.html', 'Guida: Database SQLite (SQT)', 'L''App SQT: database SQLite come modello, tabelle e viste, modifica, comandi del file, nuovo database, file di lettura.', 'Guida: Database SQLite (SQT)', 'App UI'),
+  ('help-lettura-fonti.html', 'Guida: Lettura delle fonti', 'Lo strumento Lettura delle fonti (WP Equipment): preparare le fonti, avviare, avanzamento, revisione delle proposte, evidenziazioni nel PDF.', 'Guida: Lettura delle fonti', 'Workflow'),
+  ('help-nodes-Flow.html', 'Guida: Flow, i nodi', 'Guida sintetica ai nodi Flow, Time, Cluster e Script: eventi, logica, cicli; una riga per nodo.', 'Guida: Flow, i nodi', 'App Nodes'),
+  ('help-nodes-ReseArch.html', 'Guida: ReseArch, i nodi', 'Guida sintetica ai nodi ReseArch e Web: pannelli, oggetti, modelli, App Bus, librerie, servizi, dispositivi; una riga per nodo.', 'Guida: ReseArch, i nodi', 'App Nodes'),
+  ('help-nodes-AI.html', 'Guida: AI, i nodi', 'Guida sintetica ai nodi AI: coda del server AI, procedure, i miei lavori, Ollama, ComfyUI, Assistente; una riga per nodo.', 'Guida: AI, i nodi', 'App Nodes'),
+  ('help-nodes-Params.html', 'Guida: Dati e strumenti, i nodi', 'Guida sintetica ai nodi Params, Maths, String, Vector, Debug, IoT, Media e Tools/Survey; una riga per nodo.', 'Guida: Dati e strumenti, i nodi', 'App Nodes'),
   ('help-tml-css.html', 'Guida: Timeline, stile CSS', 'Guida allo stile CSS della Timeline.', 'Guida: Timeline, stile CSS', NULL)
   -- Traduzioni: una riga per file tradotto, come questa (togliere i due trattini iniziali):
   -- ,('help-ui-TJS.en.html', 'Guide: 3D App, the panel', 'How to use the 3D App panel (TJS).', 'Guide: 3D App, the panel', NULL)
@@ -169,8 +181,8 @@ JOIN (
 SET k.obj_id = x.obj_id;
 
 -- 5. Oggetti nuovi per le chiavi che non ne hanno
-INSERT INTO objects (wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_app, obj_show, obj_share)
-SELECT @wp, t.name, t.description, c.type_A, COALESCE(t.type_B, c.type_B), 'HTM', @obj_show, @obj_share
+INSERT INTO objects (wp_id, obj_name, obj_description, obj_type_A, obj_type_B, obj_order, obj_app, obj_show, obj_share)
+SELECT @wp, t.name, t.description, c.type_A, COALESCE(t.type_B, c.type_B), t.ord, 'HTM', @obj_show, @obj_share
 FROM tmp_help_keys k
 JOIN tmp_help_pages t ON t.ord = k.ord
 CROSS JOIN tmp_help_cfg c

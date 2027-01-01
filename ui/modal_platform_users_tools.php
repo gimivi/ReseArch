@@ -3,6 +3,9 @@
 // Gestione di users.user_type (ruolo GLOBALE di piattaforma: V/U/I/P — X escluso,
 // resta assegnabile solo modificando la tabella users direttamente) e invio
 // email bulk agli utenti selezionati.
+// Dal 2027-01-01 anche: richieste di passaggio a U (u_request_at, chiuse al cambio di ruolo) e
+// sospensione/riattivazione (locked_*: ruolo e permessi intatti, sessioni chiuse subito) —
+// api/user_status.php, _doc/arch-permessi.md §11.10.
 //
 // Riservato interamente all'amministratore (X): la modale che lo consuma
 // (ui/modal_platform_users.php) è già visibile solo a X nel menu (vedi
@@ -21,6 +24,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../api/i18n.php';
 require_once __DIR__ . '/../api/db.php';
+require_once __DIR__ . '/../api/user_status.php';
 
 function json_ok($data = null): void {
   echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
@@ -57,9 +61,12 @@ try {
   // ------------------------------------------------------------
   if ($method === 'GET' && $action === 'list_users') {
     $sql = "
-      SELECT id AS user_id, last_name, first_name, user_name, email, user_type
-      FROM users
-      WHERE is_verified = 1
+      SELECT u.id AS user_id, u.last_name, u.first_name, u.user_name, u.email, u.user_type,
+             u.u_request_at, u.locked_at, u.locked_until, u.locked_reason,
+             " . ra_sql_locked('u') . " AS locked,
+             (u.password_hash = '') AS no_password
+      FROM users u
+      WHERE u.is_verified = 1
       ORDER BY last_name ASC, first_name ASC
     ";
     $st = $pdo->query($sql);
@@ -76,7 +83,8 @@ try {
     $changes = $body['changes'] ?? null;
     if (!is_array($changes)) json_err(t('errors.invalid_request'));
 
-    $upd = $pdo->prepare("UPDATE users SET user_type = ? WHERE id = ?");
+    // cambio di ruolo: una richiesta di passaggio a U aperta si chiude (resta solo per chi resta V)
+    $upd = $pdo->prepare("UPDATE users SET user_type = ?, u_request_at = IF(? = 'V', u_request_at, NULL) WHERE id = ?");
     $updated = 0;
     $skippedSelf = false;
 
@@ -92,11 +100,56 @@ try {
       // una modifica diretta sul DB).
       if ($user_id === $_ppUserId) { $skippedSelf = true; continue; }
 
-      $upd->execute([$now, $user_id]);
+      $upd->execute([$now, $now, $user_id]);
       $updated++;
     }
 
     json_ok(['updated' => $updated, 'skipped_self' => $skippedSelf]);
+  }
+
+  // ------------------------------------------------------------
+  // POST: sospendi / riattiva un utente; archivia una richiesta di U
+  // ------------------------------------------------------------
+  if ($method === 'POST' && in_array($actionPost, ['lock', 'unlock', 'clear_u_request'], true)) {
+    $uid = (int)($body['user_id'] ?? 0);
+    $st = $pdo->prepare("SELECT id, user_type, first_name, last_name, email FROM users WHERE id = ?");
+    $st->execute([$uid]);
+    $target = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$target) json_err(t('modal.platform_users.err.user_not_found'), 404);
+    require_once __DIR__ . '/../api/log_tool.php';
+    $tName = trim($target['first_name'] . ' ' . $target['last_name']) ?: (string)$target['email'];
+
+    if ($actionPost === 'clear_u_request') {
+      $pdo->prepare("UPDATE users SET u_request_at = NULL WHERE id = ?")->execute([$uid]);
+      log_activity('user:u_request_clear', 'user', $uid, $tName);
+      json_ok(['user_id' => $uid]);
+    }
+    // né sé stessi né un altro amministratore: nessuno si chiude fuori da qui
+    if ($uid === $_ppUserId || $target['user_type'] === 'X') json_err(t('modal.platform_users.err.lock_admin'), 403);
+
+    if ($actionPost === 'unlock') {
+      $pdo->prepare("UPDATE users SET locked_at = NULL, locked_until = NULL, locked_by = NULL, locked_reason = NULL WHERE id = ?")
+          ->execute([$uid]);
+      log_activity('user:unlock', 'user', $uid, $tName);
+      json_ok(['user_id' => $uid]);
+    }
+
+    // lock: data di fine facoltativa (compresa: fino alle 23:59 di quel giorno), motivo facoltativo
+    $until = trim((string)($body['until'] ?? ''));
+    $untilDb = null;
+    if ($until !== '') {
+      $d = DateTime::createFromFormat('!Y-m-d', $until);
+      if (!$d || $d->format('Y-m-d') !== $until) json_err(t('modal.platform_users.err.lock_date'));
+      $d->setTime(23, 59, 59);
+      if ($d->getTimestamp() <= time()) json_err(t('modal.platform_users.err.lock_date'));
+      $untilDb = $d->format('Y-m-d H:i:s');
+    }
+    $reason = mb_substr(trim((string)($body['reason'] ?? '')), 0, 500);
+    $pdo->prepare("UPDATE users SET locked_at = NOW(), locked_until = ?, locked_by = ?, locked_reason = ? WHERE id = ?")
+        ->execute([$untilDb, $_ppUserId, $reason !== '' ? $reason : null, $uid]);
+    $closed = ra_user_kill_sessions($pdo, $uid);   // chi è dentro esce subito
+    log_activity('user:lock', 'user', $uid, $tName, ['until' => $untilDb, 'sessions_closed' => $closed]);
+    json_ok(['user_id' => $uid, 'sessions_closed' => $closed]);
   }
 
   // ------------------------------------------------------------

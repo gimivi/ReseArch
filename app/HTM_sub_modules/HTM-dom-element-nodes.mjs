@@ -5,6 +5,7 @@
 //   HTM/DOM/On Event  — ascolta un evento dell'elemento (click, input, change, submit, keydown
 //                       con filtro tasto es. Ctrl+Enter) ed emette trigger
 //   HTM/DOM/Get Value — legge il valore (campi/textarea → value, checkbox → booleano, altri → testo)
+//   HTM/DOM/Get Form  — tutti i campi con name dentro un elemento → { name: valore } (2026-12-31)
 //   HTM/DOM/Set Value — imposta il valore di un campo
 //   HTM/DOM/Set Text  — scrive il testo di un elemento (sostituisce o aggiunge; mai come HTML)
 //   HTM/DOM/Set Class — aggiunge / toglie / alterna classi
@@ -17,6 +18,7 @@
 //                       chat con AI/Ollama/Chat
 //   HTM/DOM/Button Row — fila di pulsanti da un array (2026-10-21)
 //   HTM/DOM/Slider List — cursori da un elenco (2026-11-25)
+//   HTM/DOM/Check List — caselle da un elenco (2026-12-31)
 //   HTM/DOM/Set HTML  — scrive HTML ripulito (HTM-sanitize.mjs) in un elemento (2026-10-21)
 //   HTM/DOM/On Selection — testo selezionato in un elemento (2026-10-21)
 //   HTM/Frame/Navigate — pagina dell'iframe di un documento mode:"iframe" (2026-10-21)
@@ -28,6 +30,7 @@
 
 import { renderMarkdownDOM } from "./HTM-markdown-dom.mjs";
 import { sanitizeHTML } from "./HTM-sanitize.mjs";
+import { t } from "../shared/i18n.mjs";
 import { pdfEnsureWorker } from "../PDF_sub_modules/PDF-core.mjs";
 
 const COL_EVENT = ['#062a1a', '#0a4a2e'];   // Eventi
@@ -351,6 +354,58 @@ export function registerHTMDomElementNodes(LG) {
         this.setOutputData(this.findOutputSlot('value'), v);
     });
     LG.registerNodeType('HTM/DOM/Get Value', GetValue);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // HTM/DOM/Get Form (2026-12-31): tutti i campi con «name» dentro un elemento → { name: valore }
+    // Per i pannelli di impostazioni: con i name uguali alle chiavi di una procedura l'oggetto va
+    // dritto in "values" di AI/Procedure/Run.
+    // ─────────────────────────────────────────────────────────────────────────
+    function GetForm() {
+        this.addProperty('empty', true, 'boolean');
+        this.addWidget('toggle', 'empty', true, v => { this.properties.empty = !!v; }, { property: 'empty' });
+        this.addInput('trigger', LG.ACTION);
+        this.addInput('el', 'object');
+        this.addOutput('done', LG.EVENT);
+        this.addOutput('values', 'object');
+        this.color = COL_GET[0]; this.bgcolor = COL_GET[1];
+        this.size = [200, 80];
+    }
+    GetForm.title = 'DOM Get Form';
+    GetForm.desc  = 'On trigger reads all the fields that have a "name" inside an element (a form, a fieldset, a div) and gives one object { name: value }: text for fields, textarea and select, true/false for a checkbox, a number for number and range fields, an array for a multiple select, the value of the chosen radio. With names equal to the inputs of a procedure the object goes straight into "values" of AI/Procedure/Run';
+    GetForm.portHelp = {
+        inputs: {
+            trigger: 'event — reads the fields',
+            el:      'element that contains the fields (usually HTM/DOM/Query, e.g. ".settings" or "#form")',
+        },
+        outputs: {
+            done:   'event — values read',
+            values: 'object — { name: value } of the fields with a name, in the order of the page; fields without name are left out (e.g. the checkboxes of HTM/DOM/Check List)',
+            error:  'event — no element in "el". Port hidden by default: right click → Show error',
+        },
+        properties: {
+            empty: 'on = empty text fields are kept (value ""); off = left out, so the procedure uses its default',
+        },
+    };
+    actionNode(GetForm, function () {
+        const root = inEl(this);
+        const out = {};
+        for (const f of root.querySelectorAll('input[name], select[name], textarea[name]')) {
+            const k = f.name;
+            if (!k || f.disabled) continue;
+            const ty = String(f.type || '').toLowerCase();
+            if (['button', 'submit', 'reset', 'file', 'image'].includes(ty)) continue;
+            let v;
+            if (ty === 'checkbox') v = !!f.checked;
+            else if (ty === 'radio') { if (!f.checked) { if (!(k in out)) out[k] = null; continue; } v = String(f.value ?? ''); }
+            else if (ty === 'number' || ty === 'range') v = f.value === '' ? '' : Number(f.value);
+            else if (f.tagName === 'SELECT' && f.multiple) v = [...f.selectedOptions].map(o => o.value);
+            else v = String(f.value ?? '');
+            if (v === '' && !this.properties.empty) continue;
+            out[k] = v;
+        }
+        this.setOutputData(this.findOutputSlot('values'), out);
+    });
+    LG.registerNodeType('HTM/DOM/Get Form', GetForm);
 
     // ─────────────────────────────────────────────────────────────────────────
     // HTM/DOM/Set Value
@@ -1177,6 +1232,118 @@ export function registerHTMDomElementNodes(LG) {
     SliderList.prototype.onStop    = function () { this._stop(); };
     SliderList.prototype.onRemoved = function () { this._stop(); try { this._root?.remove(); } catch {} this._root = null; };
     LG.registerNodeType('HTM/DOM/Slider List', SliderList);
+
+    // ── HTM/DOM/Check List (2026-12-31): una casella per elemento di un elenco ──────────────────────────────
+    // Gemello di Slider List: per scegliere più elementi (le fonti da leggere, le letture, i modelli…).
+    function CheckList() {
+        this.addProperty('checked',  'all', 'string');
+        this.addProperty('label',    '', 'string');
+        this.addProperty('all_none', true, 'boolean');
+        this.addWidget('combo',  'checked',  'all', v => { this.properties.checked = v; }, { values: ['all', 'none', 'item'], property: 'checked' });
+        this.addWidget('text',   'label',    '', v => { this.properties.label = String(v ?? '').trim(); }, { property: 'label' });
+        this.addWidget('toggle', 'all_none', true, v => { this.properties.all_none = !!v; }, { property: 'all_none' });
+        this.addInput('trigger', LG.ACTION);
+        this.addInput('parent',  'object');
+        this.addInput('items',   'array');
+        this.addOutput('done',     LG.EVENT);
+        this.addOutput('change',   LG.EVENT);
+        this.addOutput('selected', 'array');
+        this.addOutput('chosen',   'array');
+        this._root = null;
+        this._items = [];
+        this.color = COL_UI[0]; this.bgcolor = COL_UI[1];
+        this.size = [240, 170];
+    }
+    CheckList.error_output = true;
+    CheckList.title = 'DOM Check List';
+    CheckList.desc  = 'Creates one checkbox for each item of an array (e.g. the PDF models of ReseArch/Model/Find, the readings of a profile) and gives the chosen ones; a new array replaces them. Optional "all · none" links. CSS classes: ra-checks, ra-check, ra-check-all';
+    CheckList.portHelp = {
+        inputs: {
+            trigger: 'event — (re)builds the checkboxes from "items"',
+            parent:  'element in which to put the checkboxes, usually HTM/DOM/Query; if not connected, the document container',
+            items:   'array of texts, or of objects { label, value, checked, title } (e.g. the models of ReseArch/Model/Find: label = name, value = mod_id). Without value the value is the label. Empty array = no checkboxes',
+        },
+        outputs: {
+            done:     'event — checkboxes built ("selected" already has the starting choice)',
+            change:   'event — the user ticked or unticked a checkbox (or used all · none)',
+            selected: 'array — the values of the chosen items, in the order of the list (e.g. mod_id of the chosen PDFs)',
+            chosen:   'array — the chosen items as they arrived (objects with all their fields)',
+            error:    'event — no HTM document to put the checkboxes in, or "items" is not an array. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            checked:  'starting choice: all, none, or item (the "checked" field of each item)',
+            label:    'accessible name of the group of checkboxes, read by screen readers (also shown as a caption)',
+            all_none: 'shows the "all · none" links above the list',
+        },
+    };
+    CheckList.prototype._emit = function (ev) {
+        const boxes = this._root ? [...this._root.querySelectorAll('input.ra-check-box')] : [];
+        const chosen = boxes.map((b, i) => (b.checked ? this._items[i] : null)).filter(x => x);
+        this.setOutputData(this.findOutputSlot('selected'), chosen.map(x => x.value));
+        this.setOutputData(this.findOutputSlot('chosen'), chosen.map(x => x.raw));
+        if (ev) this.triggerSlot(this.findOutputSlot(ev));
+    };
+    CheckList.prototype.onAction = function () {
+        this.clearError?.();
+        const p = this.getInputData(this.findInputSlot('parent'));
+        const parent = isEl(p) ? p : (this.graph?._appContext?.container ?? null);
+        if (!isEl(parent) || parent instanceof HTMLIFrameElement) { this.triggerError?.(new Error('no HTM document: connect "parent" or use the flow of an HTM object in flow mode')); return; }
+        const items = this.getInputData(this.findInputSlot('items'));
+        if (!Array.isArray(items)) { this.triggerError?.(new Error('"items" must be an array')); return; }
+        const root = this._root && this._root.parentNode === parent ? this._root : document.createElement('fieldset');
+        root.className = 'ra-checks';
+        root.style.cssText = 'border:0;padding:0;margin:0';
+        root.replaceChildren();
+        if (this.properties.label) {
+            const lg = document.createElement('legend');
+            lg.className = 'ra-checks-label form-label small mb-1';
+            lg.textContent = this.properties.label;
+            root.append(lg);
+        }
+        const mode = this.properties.checked;
+        this._items = items.map(it => {
+            const o = it && typeof it === 'object' ? it : { label: String(it ?? '') };
+            const label = String(o.label ?? o.name ?? o.value ?? '');
+            return { label, value: o.value ?? label, title: o.title ?? '', raw: it,
+                     checked: mode === 'all' ? true : mode === 'none' ? false : !!o.checked };
+        }).filter(x => x.label !== '');
+        if (this.properties.all_none && this._items.length > 1) {
+            const bar = document.createElement('div');
+            bar.className = 'ra-check-all small mb-1';
+            const link = (txt, val) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'btn btn-link btn-sm p-0'; b.textContent = txt;
+                b.addEventListener('click', () => { root.querySelectorAll('input.ra-check-box').forEach(x => { x.checked = val; }); this._emit('change'); });
+                return b;
+            };
+            const sep = document.createElement('span');
+            sep.textContent = ' · ';
+            sep.setAttribute('aria-hidden', 'true');
+            bar.append(link(t('common.all').toLowerCase(), true), sep, link(t('common.none').toLowerCase(), false));
+            root.append(bar);
+        }
+        for (const it of this._items) {
+            const id = `ra-check-${++_sliderIds}`;
+            const row = document.createElement('div');
+            row.className = 'ra-check form-check';
+            const box = document.createElement('input');
+            box.type = 'checkbox'; box.id = id; box.className = 'ra-check-box form-check-input';
+            box.checked = it.checked;
+            box.addEventListener('change', () => this._emit('change'));
+            const lab = document.createElement('label');
+            lab.className = 'form-check-label';
+            lab.htmlFor = id;
+            lab.textContent = it.label;
+            if (it.title) lab.title = String(it.title);
+            row.append(box, lab);
+            root.append(row);
+        }
+        if (!root.parentNode) parent.append(root);
+        this._root = root;
+        this._emit('done');
+    };
+    CheckList.prototype.onRemoved = function () { try { this._root?.remove(); } catch {} this._root = null; };
+    LG.registerNodeType('HTM/DOM/Check List', CheckList);
 
     // ─────────────────────────────────────────────────────────────────────────
     // HTM/DOM/Set HTML (2026-10-21)

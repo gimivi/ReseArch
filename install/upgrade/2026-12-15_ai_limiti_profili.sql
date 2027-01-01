@@ -3,7 +3,7 @@
 -- =============================================================================
 -- Da eseguire PRIMA di caricare i nuovi api/ai_common.php, api/ai_jobs.php,
 -- ui/modal_capabilities_tools.php. Da eseguire UNA volta sola.
--- Documentazione: _doc/arch-server-ai-spark.md §17
+-- Documentazione: _doc/arch-server-ai-spark.md §3
 --
 -- Limiti per persona del server AI, prima in cfg/cfg_ai_workers.php (batch_parallel.users).
 -- NULL = valore predefinito di cfg_ai_workers.php. Chi è in più profili (compresi quelli che

@@ -109,12 +109,17 @@
      i file di help/ in una cartella dei modelli, poi impostare i PARAMETRI in
      testa allo script (workpackage, cartella, visibilità).
 
- Database aggiuntivi (facoltativi, stesso utente MySQL, chiavi in cfg_MYSQL.php):
-   db_data     tabelle di dati dei singoli progetti, mostrate dagli oggetti MYS
-               (api/grid.php, elenco in cfg/grid_schema.php). Non fanno parte
-               dell'installazione: tenerle separate dal database principale.
-   db_HySpace  dati del museo HySpace (api/hys_*.php); la struttura NON è
-               creata da questi script.
+ Database aggiuntivi (facoltativi, stesso utente MySQL): registro in cfg_MYSQL.php
+ (api/db_registry.php). I nomi fisici stanno SOLO lì; gli altri file di cfg/ usano
+ il nome logico.
+   databases    nome logico → database, es. 'scaenae' => 'nome_db', 'hyspace' => …
+                Dati dei progetti mostrati dagli oggetti MYS (api/grid.php, elenco
+                in cfg/grid_schema.php), annotazioni PDF per ricerca, profili di
+                lettura; 'hyspace' = dati del museo HySpace (api/hys_*.php).
+                Non fanno parte dell'installazione: tenerli separati dal database
+                principale; la struttura NON è creata da questi script.
+   research_db  ricerca (res_id) → nome logico del suo database: una tabella MYS
+                senza "db" usa il database della ricerca del WP.
 
 
 -------------------------------------------------------------------------------

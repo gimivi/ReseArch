@@ -484,7 +484,7 @@ export default {
 
     // Estensioni (walkthrough, audio, zone… installate dai nodi FLE di capacità):
     // si agganciano al ciclo, ai controlli e ai menu di questo pannello — vedi
-    // TJS-extensions.mjs e _doc/module-tjs-threejs.md §5.16.
+    // TJS-extensions.mjs e _doc/module-tjs-threejs.md §7.
     state.ext = TJS_createExtensionHost({
       state, THREE, cmdUI: cmdUI ?? null,
       setControlsMode: (mode) => {

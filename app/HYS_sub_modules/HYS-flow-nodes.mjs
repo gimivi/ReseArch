@@ -3,7 +3,7 @@
 // l'istanza del pannello solo via graph._appContext (vedi HYS-flow-runner.mjs) —
 // mai import diretto di model_HYS.mjs (isolamento per pannello, come MPS/TJS).
 //
-// Famiglie (colori: tassonomia di _doc/module-fle-architettura.md §10):
+// Famiglie (colori: tassonomia di _doc/guide-fle-regole-nodi.md §10):
 //   HYS/Events/*    — sorgenti reattive (onStart → _pending → onExecute)
 //   HYS/Settings/*  — configurazione del museo, applicata all'avvio del grafo
 //   HYS/Material/*  — modifiche ai materiali dei modelli di stanza (Baked GI), applicate

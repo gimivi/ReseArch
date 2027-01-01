@@ -18,6 +18,41 @@ require_once __DIR__ . '/../api/i18n.php';
             <?= te('modal.models.wp.@') ?> <span id="modelsWpLabel"></span>
           </div>
           <div class="ms-auto small text-muted" id="modelsStatus" role="status" aria-live="polite"></div>
+          <!-- (2026-12-31) App SQT: database SQLite nuovo da un file di partenza (app/shared/sqlite-new.mjs) -->
+          <button type="button" class="btn btn-sm btn-outline-primary d-none" id="modelsSqliteNew">
+            <i class="bi bi-database-add" aria-hidden="true"></i> <?= te('sqlite_new.button') ?>
+          </button>
+        </div>
+
+        <!-- Ricerca, filtri e raggruppamento (2026-12-25): ricordati per WP nel browser -->
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2" role="search">
+          <label class="visually-hidden" for="modelsSearch"><?= te('modal.models.tools.search_label') ?></label>
+          <input type="search" class="form-control form-control-sm" id="modelsSearch" style="max-width:260px"
+                 placeholder="<?= te('modal.models.tools.search_placeholder') ?>">
+          <label class="visually-hidden" for="modelsFolderFilter"><?= te('modal.models.tools.folder_label') ?></label>
+          <select class="form-select form-select-sm" id="modelsFolderFilter" style="max-width:220px"></select>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="modelsUnusedOnly">
+            <label class="form-check-label small" for="modelsUnusedOnly"><?= te('modal.models.tools.unused_only') ?></label>
+          </div>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="modelsGroupFolder">
+            <label class="form-check-label small" for="modelsGroupFolder"><?= te('modal.models.tools.group_folder') ?></label>
+          </div>
+          <button type="button" class="btn btn-sm btn-link" id="modelsClearFilters"><?= te('modal.models.tools.clear') ?></button>
+          <div class="ms-auto small text-muted" id="modelsCount" aria-live="polite"></div>
+        </div>
+
+        <!-- Azioni sulle righe selezionate: compare solo con almeno una riga spuntata -->
+        <div class="d-none flex-wrap gap-2 align-items-center mb-2 p-2 border rounded bg-light" id="modelsBulkBar"
+             role="group" aria-label="<?= te('modal.models.bulk.group_label') ?>">
+          <span class="small fw-semibold" id="modelsBulkCount"></span>
+          <label class="visually-hidden" for="modelsBulkShow"><?= te('modal.models.col.show') ?></label>
+          <select class="form-select form-select-sm" id="modelsBulkShow" style="max-width:200px"></select>
+          <label class="visually-hidden" for="modelsBulkShare"><?= te('modal.models.col.share') ?></label>
+          <select class="form-select form-select-sm" id="modelsBulkShare" style="max-width:200px"></select>
+          <button type="button" class="btn btn-sm btn-outline-danger" id="modelsBulkDelete"><?= te('modal.models.bulk.delete') ?></button>
+          <button type="button" class="btn btn-sm btn-link" id="modelsBulkClear"><?= te('modal.models.bulk.deselect') ?></button>
         </div>
 
         <div id="modelsTable"></div>

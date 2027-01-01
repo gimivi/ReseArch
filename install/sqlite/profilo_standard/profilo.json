@@ -1,0 +1,22 @@
+{
+ "_nota": "Profilo standard delle letture (formato 3 del file di lettura, tabella profile). Con regole.md, trascrizione.md e verifica.md: install/sqlite/crea_file_vuoti.py li scrive nel file vuoto e in profilo_standard.sql (usato da api/sqlite_lib.php per aggiornare i file di formato 2). Classi, relazioni e letture stanno nelle tabelle class, property, reading.",
+ "title": "Profilo standard",
+ "max_proposals": 25,
+ "special_classes": [
+  {"code": "DA_CLASSIFICARE", "hint": "nessuna delle precedenti", "use": "both"},
+  {"code": "VALORE", "hint": "solo come oggetto di MISURA", "use": "object"},
+  {"code": "NESSUNO", "hint": "solo come oggetto di ESISTE", "use": "object"}
+ ],
+ "reader_relations": ["ESISTE", "PARTECIPA", "MISURA", "ALTRO"],
+ "fields": [
+  {"name": "mode", "type": "enum", "values": ["attested", "prescribed", "possible", "negated"], "column": "mode"},
+  {"name": "role", "type": "string", "column": "role"},
+  {"name": "when", "type": "string", "column": "when_text"},
+  {"name": "place", "type": "string", "column": "place_text"},
+  {"name": "term", "type": "string", "column": "term"},
+  {"name": "cited_source", "type": "string", "column": "cited_source"},
+  {"name": "note", "type": "string", "column": "model_note"}
+ ],
+ "models": {"reading": "qwen3.8:27b", "verification": "gemma4:26b", "transcription": "qwen3.8:27b"},
+ "ollama_options": {"num_ctx": 8192, "temperature": 0, "seed": 1}
+}

@@ -316,3 +316,22 @@ Formato di una voce:
 - Modifica: testo che comincia con `{` e contiene la chiave `"nodes"` ma non è leggibile (anche dopo la patch 17)
   → messaggio (finestra del browser e console, come la patch 8) e nessun incolla. Ogni altro testo: come prima.
 
+## 19 — Copia e incolla dei gruppi  (versione 0.7.18-research.19, 2026-12-21)
+- File / funzioni: `litegraph.js` — `LGraphCanvas.prototype.copyToClipboard`, `LGraphCanvas.prototype.pasteFromClipboard`,
+  `LiteGraph.researchParseNodesText` (patch 5).
+- Problema: copiando dei nodi, o incollando un flow intero salvato, i gruppi (riquadri colorati con titolo) si perdevano.
+- Modifica: la copia porta anche `groups`, solo i gruppi i cui nodi sono TUTTI selezionati; l'incolla li ricrea spostati
+  come i nodi. Appunti senza `groups`: come prima.
+- Verificato in Chrome headless: flow di 143 nodi e 13 gruppi, e di 32 nodi e 6 gruppi, incollati interi; copia
+  completa con i gruppi, copia di un solo nodo senza.
+
+
+## 20 — Json Parse nei pannelli  (versione 0.7.18-research.20, 2026-12-27)
+- File / funzioni: `litegraph.js` — `JSONParse.prototype.parse`, tolto `JSONParse.prototype.onExecute` (nodo `basic/jsonparse`,
+  in ReseArch `Params/Data/Json Parse`).
+- Problema: nei flow dei pannelli (senza ciclo di esecuzione) il nodo non convertiva mai: con `onExecute` l'azione `parse`
+  veniva rimandata a un giro che non arriva (vedi patch 6 e la nota sulle azioni rimandate); inoltre `parse` controllava il
+  testo letto solo in `onExecute` (vuoto al primo uso) e l'oggetto andava in uscita solo al giro successivo. Nell'editor,
+  dove il ciclo gira, sembrava funzionare. Scoperto con il filtro della tabella di validazione SCAENAE (flow 57).
+- Modifica: `parse` legge subito l'ingresso `json`, scrive `object` in uscita e poi emette `done`; senza `onExecute`.
+  Porte e flow salvati invariati.

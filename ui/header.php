@@ -12,12 +12,16 @@ $_monitor_active = get_active_count();
 
 // showFlowReview: modale "Validazione flow" (2026-09-28, step 6 di
 // _doc/arch-abilitazioni.md) — amministratore o permesso di profilo
-// 'validate_flows'. Su tutte le pagine: la coda è trasversale alle ricerche.
+// 'validate_flows'; dal 2026-12-30 anche WP Leader e PI, per i flow senza codice
+// salvati da un Investigator (_doc/arch-permessi.md §8quater).
+// Su tutte le pagine: la coda è trasversale alle ricerche.
 $showFlowReview = false;
 try {
     if (isset($pdo) && is_array($user ?? null)) {
         if (!function_exists('user_caps')) require_once __DIR__ . '/../api/app_catalog.php';
-        $showFlowReview = user_has_perm(user_caps($pdo, $user), 'validate_flows');
+        if (!function_exists('fv_user_is_any_wp_editor')) require_once __DIR__ . '/../api/flow_validation.php';
+        $showFlowReview = user_has_perm(user_caps($pdo, $user), 'validate_flows')
+                       || fv_user_is_any_wp_editor($pdo, (int)($user['id'] ?? 0));
     }
 } catch (Throwable $e) {
     $showFlowReview = ($user['user_type'] ?? '') === 'X';   // tabelle dei profili non ancora create
@@ -347,8 +351,14 @@ $showWpP =
         <!-- USER COMMAND  -->
             <li class="dropdown-header"><?= te('header.user.title') ?>:</li>
           <?php if (empty($user['guest'])): ?>
-            <li><a class="dropdown-item" href="account.php"><?= te('header.menu.profile') ?></a></li>
+            <li><a class="dropdown-item" href="account.php" data-bs-toggle="modal" data-bs-target="#modalAccount"><?= te('header.menu.profile') ?></a></li>
           <?php else: ?>
+            <?php // ospite: account con lo stesso account esterno, senza password (sso_register.php, _doc/arch-sso-ospiti.md §3.5)
+                  $gProv = (string)($user['provider'] ?? '');
+                  if (!function_exists('ra_sso_enabled')) require_once __DIR__ . '/../api/sso_lib.php';
+                  if (isset(ra_sso_enabled()[$gProv])): ?>
+            <li><a class="dropdown-item" href="api/sso_start.php?provider=<?= htmlspecialchars($gProv) ?>&amp;mode=register"><?= te('header.guest.register_with', ['provider' => RA_SSO_PROVIDERS[$gProv]['label']]) ?></a></li>
+            <?php endif; ?>
             <li><a class="dropdown-item" href="register.php"><?= te('header.guest.register') ?></a></li>
           <?php endif; ?>
             <li><a class="dropdown-item text-danger" href="logout.php"><?= te('header.menu.logout') ?></a></li>
@@ -366,6 +376,36 @@ $showWpP =
   });
 </script>
 
+<?php if (empty($user['guest'])): ?>
+<!-- Profilo in una modale sopra la pagina corrente: account.php?embed=1 in un iframe (stessa origine).
+     La pagina intera account.php resta per i link diretti (e-mail OAuth, ritorno dall'SSO). -->
+<div class="modal fade" id="modalAccount" tabindex="-1" aria-labelledby="modalAccountTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable" style="max-width: 560px;">
+    <div class="modal-content" style="height: min(90vh, 900px);">
+      <div class="modal-header py-2">
+        <h2 class="modal-title h6" id="modalAccountTitle"><?= te('account.page_title') ?></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= te('common.close') ?>"></button>
+      </div>
+      <div class="modal-body p-0">
+        <iframe id="modalAccountFrame" title="<?= te('account.page_title') ?>" class="w-100 h-100 border-0 d-block"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  // L'iframe si carica a ogni apertura (dati aggiornati) e si svuota alla chiusura.
+  // Se dentro è cambiata la lingua, alla chiusura si ricarica la pagina sotto.
+  (() => {
+    const m = document.getElementById('modalAccount'), f = document.getElementById('modalAccountFrame');
+    let reloadOnClose = false;
+    m.addEventListener('show.bs.modal', () => { reloadOnClose = false; f.src = 'account.php?embed=1'; });
+    m.addEventListener('hidden.bs.modal', () => { f.src = 'about:blank'; if (reloadOnClose) location.reload(); });
+    window.addEventListener('message', (ev) => {
+      if (ev.origin === location.origin && ev.source === f.contentWindow && ev.data?.raAccount === 'reload') reloadOnClose = true;
+    });
+  })();
+</script>
+<?php endif; ?>
 <?php if (!$_monitor_no_modal): ?>
 <?php require_once __DIR__ . '/modal_monitor.php'; ?>
 <?php endif; ?>

@@ -1,5 +1,5 @@
 // app/OLY_sub_modules/OLY-draw.mjs
-// Disegno (F4, _doc/module-oly-openlayers.md §11): punti, linee, poligoni; modifica dei vertici;
+// Disegno (F4, _doc/module-oly-openlayers.md §4): punti, linee, poligoni; modifica dei vertici;
 // eliminazione; attributi; salvataggio come GeoJSON con l'upload esistente (ui/modal_uploads_tools.php).
 //
 // Livello di disegno: "Nuovo disegno" (layer in memoria, salvato come NUOVO file .geojson nella cartella

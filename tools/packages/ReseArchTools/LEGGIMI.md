@@ -40,12 +40,12 @@ Con la cartella di ComfyUI indicata (Impostazioni, Macchina: quella con `main.py
 nella versione portable `ComfyUI_windows_portable\ComfyUI`) il gestore installa e aggiorna in
 `custom_nodes` due tipi di pacchetti:
 
-- **Ponte con ReseArch** (`research_bridge`): necessario su ogni macchina che presta ComfyUI;
+- **ReseArch Bridge** (`research_bridge`): necessario su ogni macchina che presta ComfyUI;
 - **Nodi per i flussi** (es. `ComfyUI-DA2` per `RA_Pano_DA2`): servono solo ai flussi indicati.
 
 La cartella `published` del ponte (flussi pubblicati su questa macchina) non viene toccata. Dopo
 un'installazione riavviare ComfyUI. I modelli e la versione di ComfyUI necessari a ogni flusso sono
-sulla piattaforma: AI tools → Flussi ComfyUI → Requisiti.
+sulla piattaforma: AI tools → ComfyUI → Requisiti.
 
 ## Worker
 

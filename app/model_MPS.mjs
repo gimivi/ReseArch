@@ -220,9 +220,9 @@ function _readCurrentView(state) {
 /**
  * Pubblica la vista corrente sull'App Bus (evento custom 'mps:view:changed').
  * Unico trigger: fine pan/zoom/animazione (_onViewSettled) — mai continuo
- * durante il movimento, evita di floodare il bus (vedi arch-app-bus.md §9).
+ * durante il movimento, evita di floodare il bus (vedi arch-app-bus.md §3).
  * Pubblicare è innocuo: nessun pannello MPS lo applica automaticamente —
- * serve un flow esplicito (vedi renderBody più sotto e module-mps-maps.md §8).
+ * serve un flow esplicito (vedi renderBody più sotto e module-mps-maps.md §3).
  */
 function _publishView(state) {
     const view = _readCurrentView(state);

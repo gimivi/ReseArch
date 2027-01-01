@@ -5,9 +5,11 @@
   Fonti: integrations/comfyui/research_bridge/README.md, _doc/integrazione-comfyui.md §9,
   app/FLE_sub_modules/FLE-comfyui-nodes.mjs e FLE-service-nodes.mjs, _doc/esempi/htm-comfyui.html e i suoi flow.
   Nessuno script. Gli schemi sono SVG nella pagina (colori dalle variabili del tema: leggibili anche col tema scuro).
-  Server AI della piattaforma (mode proxy, catalogo dei flussi, AI tools): _doc/arch-server-ai-spark.md §15.
+  Server AI della piattaforma (mode proxy, catalogo dei flussi, AI tools): _doc/arch-server-ai-spark.md §5.
   Agganci: #rh-help, #rh-sec-how, #rh-sec-server, #rh-sec-need, #rh-sec-install, #rh-sec-start, #rh-sec-check, #rh-sec-comfy,
   #rh-sec-fle, #rh-sec-htm, #rh-sec-examples, #rh-sec-tips
+  Copre: app/FLE_sub_modules/FLE-comfyui-nodes.mjs, app/FLE_sub_modules/FLE-comfyui-client.mjs, api/ai_flows.php
+  Aggiornata: 2027-01-01 (disponibilità dei flussi, installazione da AI tools, stile comune)
 -->
 <style>
   .rh-help {
@@ -42,7 +44,12 @@
     border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
     padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
   }
-  .rh-help .rh-sec.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .rh-help .rh-badge {
     font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
     border: 1px solid var(--rh-accent); color: var(--rh-accent);
@@ -59,6 +66,7 @@
     margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
     border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
   }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
   .rh-help .rh-note {
     border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
     background: var(--rh-soft); font-size: 0.88rem;
@@ -110,6 +118,7 @@
       <li><a href="#rh-sec-htm"><i class="bi bi-window-sidebar" aria-hidden="true"></i>La pagina HTM</a></li>
       <li><a href="#rh-sec-examples"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Esempi pronti</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -172,8 +181,8 @@
         <thead><tr><th scope="col"></th><th scope="col">ComfyUI tuo (<code>mode</code> = direct)</th><th scope="col">Server AI (<code>mode</code> = proxy)</th></tr></thead>
         <tbody>
           <tr><th scope="row">Dove lavora</th><td>sul tuo computer, <code>http://127.0.0.1:8188</code></td><td>sulle macchine della piattaforma (Spark e macchine prestate), attraverso la coda</td></tr>
-          <tr><th scope="row">Workflow</th><td>quelli che pubblichi tu</td><td>solo i <strong>flussi forniti da ReseArch</strong> (AI tools → Flussi ComfyUI)</td></tr>
-          <tr><th scope="row">Cosa serve</th><td>ComfyUI e il ReseArch bridge installati, avvio con <code>--enable-cors-header</code></td><td>il permesso <strong>Server AI</strong> (Abilitazioni); nient'altro sul tuo computer</td></tr>
+          <tr><th scope="row">Workflow</th><td>quelli che pubblichi tu</td><td>solo i <strong>flussi forniti da ReseArch</strong> (AI tools → ComfyUI)</td></tr>
+          <tr><th scope="row">Cosa serve</th><td>ComfyUI e il ReseArch Bridge installati, avvio con <code>--enable-cors-header</code></td><td>il permesso <strong>Server AI</strong> (Abilitazioni); nient'altro sul tuo computer</td></tr>
           <tr><th scope="row">Risultati</th><td>file in ComfyUI</td><td>file sulla piattaforma, scaricabili solo da te, tenuti <strong>7 giorni</strong> (e-mail 2 giorni prima della scadenza)</td></tr>
           <tr><th scope="row">Nodi</th><td>tutti i nodi AI/ComfyUI</td><td>Run e Progress; Queue, Jobs, System e Receive solo con ComfyUI tuo</td></tr>
         </tbody>
@@ -183,7 +192,9 @@
     <ol>
       <li><code>ReseArch/Context/Service</code>: <code>type</code> = comfyui, <code>mode</code> = proxy, <code>name</code> = comfy (l'<code>url</code> non conta).
           Lo stato diventa «connected — ComfyUI ReseArch AI server — N flows, M machines».</li>
-      <li><code>AI/ComfyUI/Run</code>: <code>service</code> = comfy; il menu <code>workflow</code> elenca i flussi del catalogo. Le porte nascono dalle key, come sempre.</li>
+      <li><code>AI/ComfyUI/Run</code>: <code>service</code> = comfy; il menu <code>workflow</code> elenca i flussi del catalogo. Le porte nascono dalle key, come sempre.
+          Un flusso gira solo sulle macchine il cui proprietario lo <strong>rende disponibile</strong> a te (a sé, a un work package, a una ricerca o a tutti:
+          guida <em>AI tools</em>).</li>
       <li>Al <code>trigger</code> le immagini vengono caricate sulla piattaforma e il lavoro va in coda: il nodo mostra «queued», poi «running on …» con la macchina, poi «completed».
           Le uscite di modelli 3D e mappe di profondità sono indirizzi dei file sulla piattaforma, da dare a <code>TJS/Model/Load URL</code> o <code>TJS/Panorama/Set Depth</code>.</li>
     </ol>
@@ -194,11 +205,13 @@
     <ol>
       <li>In ComfyUI prepara il grafo con i nodi ReseArch Input/Output e <strong>ReseArch Publish</strong>, poi premi Queue: il file pubblicato è in
           <code>custom_nodes\research_bridge\published\</code> e contiene anche i <strong>requisiti</strong> (versione di ComfyUI, pacchetti di nodi, cartelle dei modelli) e il workflow completo.</li>
-      <li>In <span class="rh-ui">AI tools</span> → Flussi ComfyUI → <span class="rh-ui">Carica un flusso</span>, scegli quel file. Ricaricandolo, la versione sale di uno.</li>
-      <li>La colonna <strong>Macchine</strong> mostra, per ogni macchina con ComfyUI, ✓ pronta oppure cosa le manca (un nodo, un modello, una versione di ComfyUI più recente).
-          <span class="rh-ui">Requisiti</span> elenca cosa installare, con l'indirizzo da cui scaricare ogni modello e il workflow da aprire in ComfyUI.</li>
-      <li>Sulle macchine Windows il <strong>ReseArch bridge</strong> e i <strong>nodi per i flussi</strong> (per esempio ComfyUI-DA2) si installano e si aggiornano con
-          <strong>ReseArch Tools</strong>, sezione ComfyUI. I modelli si copiano nella cartella indicata nei Requisiti; poi si riavvia ComfyUI.</li>
+      <li>In <span class="rh-ui">AI tools</span> → ComfyUI → <span class="rh-ui">Carica un flusso</span>, scegli quel file. Ricaricandolo, la versione sale di uno.</li>
+      <li>Nella scheda del flusso, per ogni macchina con ComfyUI: pronta oppure cosa le manca (un nodo, un modello, una versione di ComfyUI più recente), con i requisiti
+          e il workflow da aprire in ComfyUI. <span class="rh-ui">Attivo nel catalogo</span> lo accende o lo spegne per tutti.</li>
+      <li>Il <strong>proprietario</strong> di ogni macchina installa da lì, anche a distanza: <span class="rh-ui">Installa i nodi del flusso su…</span> (pacchetti mancanti e
+          modelli, scaricati uno alla volta), poi <em>Riavvia ComfyUI</em> dalla scheda Server; <span class="rh-ui">Aggiorna i requisiti da…</span> ricava quelli veri dalla sua
+          macchina. Poi sceglie a chi rendere disponibile il flusso. Sulle macchine Windows il <strong>ReseArch Bridge</strong> si installa con <strong>ReseArch Tools</strong>,
+          sezione ComfyUI. I modelli senza indirizzo si copiano a mano nella cartella indicata.</li>
     </ol>
   </section>
 
@@ -555,9 +568,25 @@
           (<code>Tools/Survey/Depth Scale</code>). Se il punto resta sulla sfera, la sfera non è marcata con <code>TJS/Panorama/Mark</code>
           o la mappa non è arrivata (topic App Bus diverso, oppure il workflow non ha la key <code>depth_exr</code>).</li>
       <li><strong>Server AI: «nessuna macchina attiva lo sa eseguire».</strong> Nessuna macchina accesa ha tutto quello che serve al flusso:
-          l'amministratore lo vede in AI tools → Flussi ComfyUI, colonna Macchine, con quello che manca.</li>
+          l'amministratore lo vede in AI tools → ComfyUI, colonna Macchine, con quello che manca.</li>
       <li><strong>Server AI: il risultato non si scarica più.</strong> I file dei risultati restano 7 giorni: riesegui il flusso.</li>
       <li><strong>Il lavoro resta "in coda".</strong> ComfyUI ha una sola coda per tutti: se altri lo usano, aspetti il tuo turno. Lo vedi con ComfyUI Queue.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-ai" data-help="help-nodes-AI">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi AI
+      </button>
+    </div>
   </section>
 </div>

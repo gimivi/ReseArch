@@ -1,7 +1,7 @@
 // modal_objmod_links.js (UPDATED — toggle Models/Flows, bersaglio Oggetti/Dashboard)
 // Richiede global: Tabulator, research[res_id,res_perm], workpackage[wp_id,wp_perm], user[user_type]
 //
-// Bersaglio (2026-10-04, _doc/arch-flow-dashboard.md §7): in cima si sceglie A COSA
+// Bersaglio (2026-10-04, _doc/arch-flow-dashboard.md §5): in cima si sceglie A COSA
 // si aggancia — "Oggetti" (predefinito: sopra gli oggetti, sotto Models o Flows)
 // oppure "Dashboard" (sopra le Dashboard Config del WP, sotto i flow dashboard).
 // Esporta window.openLinksForDashboard(dshpId): apre la modale sul bersaglio
@@ -54,6 +54,13 @@ import { t, te } from "../app/shared/i18n.mjs";
   const dirtyAdded = new Set();
   const dirtyRemoved = new Set();
 
+  // Ordine dei modelli dell'oggetto (2026-12-25, api/order_tools.php): i collegati stanno
+  // in cima, nell'ordine con cui il pannello li riceve; si trascinano per la maniglia.
+  // Un modello appena spuntato va in fondo ai collegati. Al Salva si manda l'ordine dei
+  // collegati visibili (anche solo una parte: gli altri restano al loro posto).
+  let orderDirty = false;
+  let movingByCode = false;
+  const orderable = () => currentTarget() === "objects" && currentKind() === "models";
   function currentTarget() {
     return targetDash.checked ? "dashboard" : "objects";
   }
@@ -79,7 +86,7 @@ import { t, te } from "../app/shared/i18n.mjs";
   }
 
   function setSaveEnabled() {
-    btnSave.disabled = !(targetCanLink() && (dirtyAdded.size > 0 || dirtyRemoved.size > 0));
+    btnSave.disabled = !(targetCanLink() && (dirtyAdded.size > 0 || dirtyRemoved.size > 0 || orderDirty));
     btnSave.title = (selectedObj && !targetCanLink()) ? t("modal.objmod_links.no_permission.@") : "";
   }
 
@@ -95,7 +102,7 @@ import { t, te } from "../app/shared/i18n.mjs";
 
     const total = data.length;
     const linked = data.filter(r => !!r.linked).length;
-    const dirty = dirtyAdded.size + dirtyRemoved.size;
+    const dirty = dirtyAdded.size + dirtyRemoved.size + (orderDirty ? 1 : 0);
 
     counterEl.style.display = "";
     counterEl.className = "ms-auto small " + (dirty > 0 ? "text-warning-emphasis fw-semibold" : "text-muted");   // giallo su bianco: contrasto insufficiente
@@ -107,6 +114,7 @@ import { t, te } from "../app/shared/i18n.mjs";
   function resetDirty() {
     dirtyAdded.clear();
     dirtyRemoved.clear();
+    orderDirty = false;
     setSaveEnabled();
     updateCounter();
   }
@@ -273,6 +281,10 @@ import { t, te } from "../app/shared/i18n.mjs";
 
         const newVal = !d.linked;
         row.update({ linked: newVal });
+        if (orderable()) {
+          if (newVal) moveAfterLastLinked(row);
+          refreshPositions();
+        }
 
         const id = Number(d[idField()]);
         const orig = !!d._orig_linked;
@@ -295,13 +307,23 @@ import { t, te } from "../app/shared/i18n.mjs";
   }
 
   function modelColumns() {
+    const filt = { headerFilter: "input", headerFilterPlaceholder: t("modal.objmod_links.filter_placeholder") };
     return [
+      {
+        rowHandle: true, formatter: "handle", headerSort: false, frozen: true, width: 30, minWidth: 30,
+        headerTooltip: t("modal.objmod_links.col.order_tooltip.@"),
+      },
+      {
+        title: "#", field: "_pos", width: 50, hozAlign: "right", headerSort: false,
+        headerTooltip: t("modal.objmod_links.col.pos_tooltip.@"),
+        formatter: c => c.getValue() ? String(c.getValue()) : "",
+      },
       { title: t("common.id"), field: "mod_id", width: 60, hozAlign: "right" },
-      { title: t("common.name"), field: "mod_name", minWidth: 180, widthGrow: 2 },
-      { title: t("common.description"), field: "mod_description", minWidth: 260, widthGrow: 2 },
+      { title: t("common.name"), field: "mod_name", minWidth: 180, widthGrow: 2, ...filt },
+      { title: t("common.description"), field: "mod_description", minWidth: 260, widthGrow: 2, ...filt },
       { title: t("modal.objmod_links.col.wp.@"), field: "wp_id", width: 70, hozAlign: "right" },
-      { title: t("common.folder"), field: "folder_name", minWidth: 160, widthGrow: 1 },
-      { title: t("common.file"), field: "mod_filename", minWidth: 220, widthGrow: 2 },
+      { title: t("common.folder"), field: "folder_name", minWidth: 160, widthGrow: 1, ...filt },
+      { title: t("common.file"), field: "mod_filename", minWidth: 220, widthGrow: 2, ...filt },
       { title: t("modal.objmod_links.col.share"), field: "mod_share", width: 80, hozAlign: "right" },
       linkColumnDef(),
     ];
@@ -319,14 +341,59 @@ import { t, te } from "../app/shared/i18n.mjs";
   }
 
   function initModTable() {
+    const ord = orderable();
     modTable = new Tabulator(modTableEl, {
       layout: "fitColumns",
-      height: "20vh",
+      height: ord ? "32vh" : "20vh",
       placeholder: currentTarget() === "dashboard" ? t("modal.objmod_links.placeholder.dashboard") : t("modal.objmod_links.placeholder.objects.@"),
       reactiveData: true,
       index: idField(),
+      // modelli: l'ordine della tabella è l'ordine dei collegati, niente ordinamento per colonna
+      movableRows: ord,
+      columnDefaults: ord ? { headerSort: false } : {},
       columns: currentKind() === "flows" ? flowColumns() : modelColumns(),
     });
+    if (ord) {
+      modTable.on("rowMoved", (row) => {
+        if (movingByCode) return;
+        if (!row.getData().linked) return;   // la posizione di un non collegato non conta
+        if (!targetCanLink()) return;
+        orderDirty = true;
+        refreshPositions();
+        setSaveEnabled();
+        updateCounter();
+      });
+    }
+  }
+
+  /** Numera 1..n i collegati, nell'ordine della tabella (colonna #). */
+  function refreshPositions() {
+    if (!modTable || !orderable()) return;
+    let n = 0;
+    modTable.getRows().forEach(r => {
+      const d = r.getData();
+      const pos = d.linked ? ++n : 0;
+      if (d._pos !== pos) r.update({ _pos: pos });
+    });
+  }
+
+  /** Un modello appena collegato va in fondo ai collegati. */
+  function moveAfterLastLinked(row) {
+    const linked = modTable.getRows().filter(r => r !== row && r.getData().linked);
+    const target = linked[linked.length - 1];
+    movingByCode = true;
+    try {
+      if (target) row.move(target, true);
+      else {
+        const first = modTable.getRows().find(r => r !== row);
+        if (first) row.move(first, false);
+      }
+    } finally { movingByCode = false; }
+  }
+
+  /** mod_id collegati nell'ordine della tabella (righe visibili coi filtri attivi). */
+  function linkedOrder() {
+    return modTable.getRows("active").map(r => r.getData()).filter(d => d.linked).map(d => Number(d.mod_id));
   }
 
   function rebuildModTableForKind() {
@@ -365,13 +432,14 @@ import { t, te } from "../app/shared/i18n.mjs";
     }));
 
     await modTable.replaceData(rows);
+    refreshPositions();
     modTable.redraw(true);
     resetDirty();
   }
 
   async function saveChanges() {
     if (!targetCanLink()) return;
-    if (dirtyAdded.size === 0 && dirtyRemoved.size === 0) return;
+    if (dirtyAdded.size === 0 && dirtyRemoved.size === 0 && !orderDirty) return;
 
     const isDash = currentTarget() === "dashboard";
     const payload = isDash
@@ -379,6 +447,7 @@ import { t, te } from "../app/shared/i18n.mjs";
       : { action: currentKind() === "flows" ? "save_flow_links" : "save_links", obj_id: selectedObj.obj_id };
     payload.added = Array.from(dirtyAdded);
     payload.removed = Array.from(dirtyRemoved);
+    if (orderable()) payload.order = linkedOrder();
 
     try {
       await apiPost(payload);

@@ -31,7 +31,7 @@ export function registerECHFlowNodes() {
     // Helper comune ai nodi Events/*: onStart auto-pulente (rimuove una
     // sottoscrizione precedente prima di ricrearla — onStart può essere
     // richiamato più volte quando il contesto del grafo cambia, vedi
-    // model_FLE.mjs::_reinitGraphNodes / module-fle-architettura.md §4.2).
+    // model_FLE.mjs::_reinitGraphNodes / module-fle-architettura.md §4).
     function _wireLocalEvent(node, eventName) {
         node._cleanup?.();
         node._cleanup = null;

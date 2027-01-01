@@ -11,6 +11,8 @@
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: PDF, i nodi" }
 
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-ui, #rh-go-spec
+  Copre: app/PDF_sub_modules/PDF-flow-nodes.mjs
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -112,7 +114,9 @@
         <tbody>
           <tr><td><code>Nav/GoToPage</code> · <code>Nav/NextPage</code> · <code>Nav/PrevPage</code></td><td>Va a una pagina · alla successiva · alla precedente.</td></tr>
           <tr><td><code>Nav/GetCurrentPage</code></td><td>Pagina attuale e numero di pagine.</td></tr>
-          <tr><td><code>Document/Open</code></td><td>Apre un altro dei PDF dell'oggetto.</td></tr>
+          <tr><td><code>Document/Open</code></td><td>Apre un altro dei PDF dell'oggetto (per posizione), oppure un PDF qualsiasi dal suo <code>mod_id</code>, anche non collegato
+              all'oggetto, se lo vedi o lo puoi collegare al work package (per esempio una fonte scelta con <code>ReseArch/Model/Find</code>). Le annotazioni di un PDF di un altro
+              work package si leggono soltanto.</td></tr>
           <tr><td><code>Document/OpenUrl</code></td><td>Apre un PDF da un indirizzo web, fuori dai modelli dell'oggetto (senza annotazioni). Se il sito non lascia leggere i suoi file ad altri siti, il PDF passa dal server della piattaforma: solo PDF, fino a 60 MB. L'oggetto PDF deve avere almeno un modello, anche «Nessun file».</td></tr>
         </tbody>
       </table>
@@ -171,6 +175,7 @@
         <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
         <tbody>
           <tr><td><code>Events/OnPageChange</code> · <code>Events/OnScaleChange</code></td><td>Scatta quando cambia la pagina · lo zoom.</td></tr>
+          <tr><td><code>Events/OnDocumentOpened</code></td><td>Scatta quando il pannello apre un documento dell'oggetto (il primo e ogni cambio); dà <code>mod_id</code>, nome e pagine. Se il documento è già aperto quando parte il flow, scatta subito.</td></tr>
           <tr><td><code>Events/OnTextSelected</code></td><td>Scatta quando si seleziona del testo (con la selezione abilitata).</td></tr>
           <tr><td><code>Events/OnHighlightSelected</code></td><td>Scatta quando si sceglie un'annotazione.</td></tr>
           <tr><td><code>Events/OnAnnotationSaved</code> · <code>Events/OnAnnotationDeleted</code></td><td>Scatta quando un'annotazione viene salvata · eliminata.</td></tr>

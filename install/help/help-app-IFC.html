@@ -5,6 +5,8 @@
   Fonti: app/model_IFC.mjs (carica .ifc/.frag di tutti i modelli collegati; mod_spec: solo "views" del primo modello), _doc/module-ifc-bim.md
   (.frag e .ifc funzionano dal 2026-11-03; toolbar: Inquadra tutto, Proprietà, Albero, Categorie, Isola/Mostra tutto, Sezione, Misure; flow con nodi IFC/*, App Bus solo via flow), cfg/cfg_Upload.php (.ifc e .frag ammessi dal 2026-10-13). Template "Modello BIM (Fragments)" da sql/migration_mod_spec_templates_2026-10-13.sql.
   Nessuno script. Agganci: #rh-help, #rh-sec-state, #rh-sec-file, #rh-sec-spec, #rh-sec-tips
+  Copre: app/model_IFC.mjs, app/IFC_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: campi dei template mod_spec attivi e funzioni del modulo)
 -->
 <style>
   .rh-help {
@@ -91,6 +93,7 @@
       <li><a href="#rh-sec-file"><i class="bi bi-file-earmark-binary" aria-hidden="true"></i>Preparare il file</a></li>
       <li><a href="#rh-sec-spec"><i class="bi bi-braces" aria-hidden="true"></i>Modelli e spec</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -177,5 +180,21 @@
       <li><strong>Il modello è sparito dalla vista.</strong> Premi <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Inquadra tutto.</li>
       <li><strong>Il modello compare a pezzi mentre giri la vista.</strong> È normale: i dettagli si caricano quando la camera si ferma.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-IFC">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-IFC">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

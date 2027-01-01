@@ -56,6 +56,17 @@ if ($token === '') {
 
                 $pdo->commit();
 
+                // Richiesta di passaggio a U fatta alla registrazione: la mail agli amministratori
+                // parte solo ora, a email confermata (api/user_status.php, _doc/arch-sso-ospiti.md §3.5)
+                if ((int)$row['is_verified'] === 0) {
+                    try {
+                        require_once __DIR__ . '/api/user_status.php';
+                        ra_u_request_notify($pdo, (int)$row['user_id']);
+                    } catch (Throwable $e) {
+                        error_log('verify_email u_request: ' . $e->getMessage());
+                    }
+                }
+
                 $verificationMessage = t('verify.success');
             }
         }

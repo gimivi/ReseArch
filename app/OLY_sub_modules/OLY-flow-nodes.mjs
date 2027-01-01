@@ -1,5 +1,5 @@
 // app/OLY_sub_modules/OLY-flow-nodes.mjs
-// Nodi LiteGraph per i pannelli OLY (cartografia, OpenLayers) — _doc/module-oly-openlayers.md §10.
+// Nodi LiteGraph per i pannelli OLY (cartografia, OpenLayers) — _doc/module-oly-openlayers.md §5.
 // Leggono e comandano il pannello solo via graph._appContext (OLY-flow-runner.mjs):
 //   ctx.oly          → API del pannello (makeFlowApi in model_OLY.mjs)
 //   ctx.localEvents  → eventi del pannello (select, deselect, click, moveEnd, layersLoaded)

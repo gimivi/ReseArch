@@ -35,7 +35,7 @@
   // 'FLE' = editor dei flow (sigla interna, non un'APP degli oggetti: vedi
   // SPEC_REGISTRY in template_XXX.mjs e ui/modal_flow_embedded.js).
   const APPS = [
-    'CSV','DBJ','ECH','FLE','GSH','HTM','HYS','IFC','JSX','MPS','MYS','OLY','OSD','OWL','PDF','PJS','TJS','TML','VID','PSG'
+    'CSV','DBJ','ECH','FLE','GSH','HTM','HYS','IFC','JSX','MPS','MYS','OLY','OSD','OWL','PDF','PJS','TJS','TML','VID','PSG','SQT'
   ];
 
   const RENDERERS = Object.fromEntries(

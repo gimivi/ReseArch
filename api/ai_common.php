@@ -7,9 +7,10 @@
 // =============================================================================
 declare(strict_types=1);
 
-const AI_KINDS   = ['chat', 'generate', 'embed', 'comfy'];   // comfy: flusso ComfyUI di ai_flows (§15)
+const AI_KINDS   = ['chat', 'generate', 'embed', 'comfy', 'proc'];   // comfy: flusso ComfyUI di ai_flows (§15); proc: procedura certificata (§20)
 const AI_CLASSES = ['realtime', 'batch'];
 const AI_FINAL   = ['done', 'error', 'cancelled'];
+const AI_HELP_EMBED_MODEL = 'qwen3-embedding:4b';   // modello dell'indice dell'Assistente, se cfg help.embed_model manca
 
 /** Configurazione (cfg/cfg_ai_workers.php) o null se manca / spenta. */
 function ai_cfg(): ?array {
@@ -88,15 +89,17 @@ function ai_via_token(): bool {
 
 /**
  * Utente di un token personale (prefisso rat_, solo impronta SHA-256 in ai_user_tokens):
- * token non revocato, utente esistente con l'abilitazione 'ai_server'. Esce con 401/403.
+ * token non revocato, utente esistente e non sospeso con l'abilitazione 'ai_server'. Esce con 401/403.
  */
 function ai_token_user(PDO $pdo, string $token): int {
   if (!preg_match('/^rat_[a-f0-9]{48}$/', $token)) ai_json_err(t('ai.err.token'), 401);
+  require_once __DIR__ . '/user_status.php';   // utente sospeso: la chiave non vale (arch-permessi.md §11.10)
   // scope 'ai' (tutti i token creati prima del 2026-12-13 lo hanno) e scadenza: arch-mcp.md §5.2
   $st = $pdo->prepare("SELECT t.token_id, t.scopes, u.id, u.user_type
                        FROM ai_user_tokens t JOIN users u ON u.id = t.user_id
                        WHERE t.token_sha256 = ? AND t.revoked_at IS NULL
-                         AND (t.expires_at IS NULL OR t.expires_at > NOW())");
+                         AND (t.expires_at IS NULL OR t.expires_at > NOW())
+                         AND NOT " . ra_sql_locked('u'));
   $st->execute([hash('sha256', $token)]);
   $r = $st->fetch(PDO::FETCH_ASSOC);
   if (!$r) ai_json_err(t('ai.err.token'), 401);
@@ -136,10 +139,12 @@ function ai_require_worker(array $cfg): array {
   return [$name, $w];
 }
 
-/** Lavoratori visti da poco (attivi), con classi, tipi e modelli. */
+/** Lavoratori visti da poco (attivi) e non in pausa (ai_machines.paused, 2026-12-30), con classi, tipi e modelli. */
 function ai_active_workers(PDO $pdo, array $cfg): array {
-  $st = $pdo->prepare("SELECT worker, classes, kinds, models, info, last_seen_at FROM ai_workers
-                       WHERE last_seen_at >= NOW(3) - INTERVAL ? SECOND ORDER BY worker");
+  $st = $pdo->prepare("SELECT w.worker, w.classes, w.kinds, w.models, w.info, w.last_seen_at FROM ai_workers w
+                       LEFT JOIN ai_machines m ON m.worker = w.worker
+                       WHERE w.last_seen_at >= NOW(3) - INTERVAL ? SECOND AND COALESCE(m.paused, 0) = 0
+                       ORDER BY w.worker");
   $st->execute([(int)($cfg['worker_timeout_s'] ?? 60)]);
   $out = [];
   foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -220,7 +225,7 @@ function ai_wait_job(PDO $pdo, int $jobId, float $timeoutS = 60.0): array {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// FLUSSI COMFYUI E FILE DEI LAVORI (_doc/arch-server-ai-spark.md §15)
+// FLUSSI COMFYUI E FILE DEI LAVORI (_doc/arch-server-ai-spark.md §5)
 // ═════════════════════════════════════════════════════════════════════════════
 const AI_FLOW_INPUTS  = ['ReseArchTextInput' => 'text', 'ReseArchNumberInput' => 'number', 'ReseArchImageInput' => 'image'];
 const AI_FLOW_OUTPUTS = ['ReseArchTextOutput' => 'text', 'ReseArchNumberOutput' => 'number', 'ReseArchImageOutput' => 'image',
@@ -397,7 +402,7 @@ function ai_files_housekeeping(PDO $pdo, array $cfg): void {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// PAUSA DELLA CODA PER AGGIORNAMENTO (_doc/arch-server-ai-spark.md §16)
+// PAUSA DELLA CODA PER AGGIORNAMENTO (_doc/arch-server-ai-spark.md §3)
 // ═════════════════════════════════════════════════════════════════════════════
 // Su IIS un file PHP in esecuzione non si sovrascrive (FTP 550): i worker tengono quasi sempre aperto
 // api/ai_jobs.php con il long polling di claim. In pausa il server risponde subito «pausa» e i worker

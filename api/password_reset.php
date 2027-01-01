@@ -34,13 +34,15 @@ if ($password !== $confirm)                  prr_json(400, false, t('validation.
 
 try {
     $pdo->beginTransaction();
-    $stmt = $pdo->prepare("SELECT t.prt_id, t.user_id, t.used_at, (t.expires_at <= NOW()) AS expired, u.password_hash
+    require_once __DIR__ . '/user_status.php';   // sospeso: il link non vale (arch-permessi.md §11.10)
+    $stmt = $pdo->prepare("SELECT t.prt_id, t.user_id, t.used_at, (t.expires_at <= NOW()) AS expired, u.password_hash,
+                                  " . ra_sql_locked('u') . " AS locked
                            FROM password_reset_tokens t JOIN users u ON u.id = t.user_id
                            WHERE t.token_hash = :hash LIMIT 1 FOR UPDATE");
     $stmt->execute([':hash' => hash('sha256', $token)]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if (!$row || $row['used_at'] !== null || empty($row['password_hash'])) {
+    if (!$row || $row['used_at'] !== null || empty($row['password_hash']) || (int)$row['locked'] === 1) {
         $pdo->rollBack();
         prr_json(400, false, t('auth.reset.invalid'));
     }

@@ -12,6 +12,8 @@
   Pulsanti con data-dshp="<nome della configurazione>": caricano un'altra configurazione della dashboard
   (stesso flow: On Event click con attr = data-dshp → Dashboard Open, ingresso name).
   Nessuno script. Agganci: #rh-help, #rh-sec-…, #rh-go-…
+  Copre: app/model_renderers.js (APPS), tabella app
+  Aggiornata: 2027-01-01
 -->
 <style>
   .rh-help {
@@ -353,6 +355,22 @@
             <i class="bi bi-sliders" aria-hidden="true"></i> Specifiche
           </button>
           <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-MYS" data-help="help-nodes-MYS" aria-label="Database: guida dei nodi">
+            <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi
+          </button>
+        </span>
+      </li>
+      <li class="rh-app">
+        <i class="bi bi-database-gear rh-app-ico" aria-hidden="true"></i>
+        <span class="rh-app-txt"><span class="rh-app-name">Database SQLite</span><span class="rh-app-cod">SQT</span>
+          <span class="rh-app-desc">Un database in un file del work package (tabelle e viste, modificabili): anche i file di lettura delle fonti e i glossari.</span></span>
+        <span class="rh-actions">
+          <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-spec-SQT" data-help="help-app-SQT" aria-label="Database SQLite: guida dell'App">
+            <i class="bi bi-sliders" aria-hidden="true"></i> Guida
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-lettura-SQT" data-help="help-lettura-fonti" aria-label="Database SQLite: lettura delle fonti">
+            <i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-SQT" data-help="help-nodes-MYS" aria-label="Database SQLite: guida dei nodi">
             <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi
           </button>
         </span>

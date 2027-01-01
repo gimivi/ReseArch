@@ -1,6 +1,6 @@
 // app/TML_sub_modules/TML-sources.mjs
 // Sorgenti dei dati di una timeline TML: file JSON del modello e fogli Google Sheets.
-// Progetto: _doc/module-tml-timeline.md §3.3 (fogli) e §3.5 (livelli).
+// Progetto: _doc/module-tml-timeline.md §3 (fogli) e §3.5 (livelli).
 //
 // Ogni modello dell'oggetto è una sorgente:
 //   - file JSON (mod_abs_url *.json)      → { groups, items } così come sono nel file

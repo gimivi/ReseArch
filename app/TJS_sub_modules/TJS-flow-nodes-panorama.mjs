@@ -27,7 +27,7 @@ export function registerTJSPanoramaNodes() {
     const ACTION = LG.ACTION ?? -1;
     const EVENT  = LG.EVENT  ?? -1;
 
-    // Tassonomia colori (_doc/module-fle-architettura.md §10): Set / Calcolo
+    // Tassonomia colori (_doc/guide-fle-regole-nodi.md §10): Set / Calcolo
     const SETCOLOR  = '#2a1a4a', SETBGCOLOR  = '#4a1d96';
     const CALCCOLOR = '#1e3a5f', CALCBGCOLOR = '#1e40af';
 

@@ -4,7 +4,7 @@
 // Mostra: dot pulsante + quanti flow dashboard sono in esecuzione (nomi nel
 // tooltip, con quelli sospesi perché aperti nell'editor) + bottone Stop.
 // Dal 2026-10-04 il runtime esegue tutti i flow della Config caricata
-// (_doc/arch-flow-dashboard.md §3.3): l'indicatore segue 'fle:runtime:changed'.
+// (_doc/arch-flow-dashboard.md §3): l'indicatore segue 'fle:runtime:changed'.
 // Stop ferma tutto fino al prossimo caricamento di una Config.
 // Esporta: initFlowToolbar()
 

@@ -15,6 +15,7 @@ Questi file sono copiati nel repository; ogni cartella contiene il testo della p
 | MQTT.js | — | MIT | `lib/mqtt/` | https://github.com/mqttjs/MQTT.js |
 | qrcode-generator (Kazuhiko Arase) | 2.0.4 | MIT | `lib/qrcode/` | https://github.com/kazuhikoarase/qrcode-generator |
 | rhino3dm | 8.17.0 | MIT | `lib/rhino3dm/` | https://github.com/mcneel/rhino3dm |
+| Manifold (`manifold-3d`) | 4.0.0 | Apache-2.0 | `lib/manifold/` | https://github.com/elalish/manifold |
 | Design Tokens Italia | — | BSD-3-Clause | `lib/design-tokens-italia/` | https://github.com/italia/design-tokens-italia |
 | Titillium Web (font) | — | SIL Open Font License 1.1 | `lib/fonts/titillium-web/` | https://fonts.google.com/specimen/Titillium+Web |
 | PHPMailer | 7.0.1 | LGPL-2.1 | `phpmailer/` | https://github.com/PHPMailer/PHPMailer |

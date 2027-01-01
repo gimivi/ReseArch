@@ -7,6 +7,8 @@
 //   setHighlights(arr, types)     → carica dati, tipi, aggiorna lista
 //   setCurrentUser(userId, canEditAll) → permessi edit/delete per l'utente corrente
 //   setCurrentPage(n)             → aggiorna il filtro "pagina corrente"
+//   setSelected(hl_id)            → voce dell'annotazione raggiunta: la porta in vista e ne fa
+//                                   lampeggiare barra e icona per 10 s (anche se la lista si ridisegna)
 //   onSelect(hl)                  → callback: utente clicca una voce
 //   onEdit(hl)                    → callback: utente clicca matita
 //   onShowAll()                   → callback: pulsante "Tutto"
@@ -36,6 +38,9 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
   let filterOrigin = null;   // null = tutte | 'manual' | 'import'
   let shown        = 0;      // righe già mostrate nella lista
   const PAGE_SIZE  = 200;
+  let selectedId   = null;   // annotazione raggiunta per ultima (setSelected)
+  let blinkStart   = 0;      // inizio del lampeggio (ms)
+  const BLINK_MS   = 10000;  // durata del lampeggio: 5 cicli da 2 s (1 s bianco, 1 s colore)
   let currentPage  = 1;
   let currentUserId  = null;
   let canEditAll     = false;
@@ -212,12 +217,45 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     _renderList();   // ricrea le righe con i pulsanti aggiornati
   }
 
+  function setSelected(hl_id) {
+    selectedId = hl_id ?? null;
+    blinkStart = Date.now();
+    listEl.querySelectorAll('.pdf-hl-panel-row--blink').forEach(r => r.classList.remove('pdf-hl-panel-row--blink'));
+    if (selectedId === null) return;
+    let row = _rowOf(selectedId);
+    if (!row) {
+      // voce oltre «Mostra altre»: carica le righe fino a lei (se un filtro la esclude, resta nascosta)
+      const filtered = _filteredHighlights();
+      const idx = filtered.findIndex(h => String(h.hl_id) === String(selectedId));
+      if (idx < 0 || shown === 0) return;
+      while (shown <= idx) _appendRows(filtered);
+      row = _rowOf(selectedId);
+    }
+    if (!row) return;
+    _blink(row);
+    row.scrollIntoView({ block: 'center' });
+  }
+
+  function _rowOf(hl_id) {
+    return listEl.querySelector(`.pdf-hl-panel-row[data-hl-id="${CSS.escape(String(hl_id))}"]`);
+  }
+
+  // Lampeggio di barra e icona; se la riga viene ricreata riprende dal punto giusto (ritardo negativo).
+  function _blink(row) {
+    const elapsed = Date.now() - blinkStart;
+    if (elapsed >= BLINK_MS) return;
+    row.classList.remove('pdf-hl-panel-row--blink');
+    void row.offsetWidth;                              // riavvia l'animazione
+    row.style.setProperty('--pdf-hl-blink-delay', `-${elapsed}ms`);
+    row.classList.add('pdf-hl-panel-row--blink');
+  }
+
   function dispose() {
     hoverCard.remove();
     panel.remove();
   }
 
-  Object.assign(api, { show, hide, toggle, isVisible, setHighlights, setCurrentPage, setCurrentUser, dispose });
+  Object.assign(api, { show, hide, toggle, isVisible, setHighlights, setCurrentPage, setCurrentUser, setSelected, dispose });
 
   // ── Render filtri tipo ────────────────────────────────────────────────────
 
@@ -356,6 +394,8 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
   function _makeRow(hl) {
     const row  = document.createElement('div');
     row.className = 'pdf-hl-panel-row';
+    row.dataset.hlId = hl.hl_id;
+    row.style.setProperty('--pdf-hl-color', (hl.hlt_color ?? '#888').substring(0, 7));
 
     // Striscia colore tipo
     const stripe = document.createElement('div');
@@ -397,7 +437,8 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     btns.className = 'pdf-hl-panel-row-btns';
 
     // Livello del pannello (_doc/arch-permessi.md §11.4): modifica/eliminazione solo da 30 in su
-    const canModify = panelLevel(containerEl) >= 30
+    // (2026-12-31) hl_readonly: evidenziazioni dei file di lettura SQLite (api/pdf_reading_highlights.php)
+    const canModify = panelLevel(containerEl) >= 30 && !hl.hl_readonly
       && (canEditAll || (currentUserId !== null && hl.hl_user_id === currentUserId));
 
     if (canModify) {
@@ -424,6 +465,7 @@ export function pdfCreateHighlightPanel({ containerEl, signal } = {}) {
     }
 
     row.append(stripe, ico, info, btns);
+    if (selectedId !== null && String(hl.hl_id) === String(selectedId)) _blink(row);
 
     // Click su riga → naviga + flash
     row.addEventListener('click', (e) => {

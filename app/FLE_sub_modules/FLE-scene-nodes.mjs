@@ -3,6 +3,7 @@
 //
 //   Params/Scene/Format    schema e istruzioni del linguaggio, per Ollama Chat (format, system)
 //   Params/Scene/Read      controlla la scena, dà i cursori dei parametri, applica altri valori
+//   Params/Scene/Check     cerca compenetrazioni e oggetti sospesi (scene-check.mjs)
 //   Params/Scene/Save 3DM  scarica la scena come .3dm (superfici NURBS) con rhino3dm, preso da un
 //                          contesto (ReseArch/Context/Library List + Library)
 //
@@ -10,6 +11,9 @@
 // Linguaggio: app/shared/scene-json.mjs, _doc/arch-scene-json.md.
 
 import { sceneSchema, SCENE_INSTRUCTIONS, sceneParse, sceneExpand, sceneSliders, sceneSetParams, sceneText } from "../shared/scene-json.mjs";
+import { sceneHasBooleans, sceneSolve } from "../shared/scene-solids.mjs";
+import { sceneCheck } from "../shared/scene-check.mjs";
+import { t } from "../shared/i18n.mjs";
 import { sceneTo3dm } from "../shared/scene-3dm.mjs";
 import { fleUseContext } from "./FLE-context-nodes.mjs";
 
@@ -65,6 +69,7 @@ export function registerSceneNodes(LG) {
         this.addInput('trigger', LG.ACTION);
         this.addInput('scene',   0);
         this.addInput('values',  'object');
+        this.addInput('reset',   LG.ACTION);
         this.addOutput('done',    LG.EVENT);
         this.addOutput('scene',   'object');
         this.addOutput('text',    'string');
@@ -84,6 +89,7 @@ export function registerSceneNodes(LG) {
             trigger: 'event — reads and checks the scene',
             scene:   'text or object — the scene JSON, e.g. "response" or "data" of Ollama Chat, the text of a field, the payload of an App Bus Receiver',
             values:  'object { name: number } — values to give to the parameters, e.g. "values" of HTM/DOM/Slider List; names not declared in the scene are ignored, empty = the scene as it is',
+            reset:   'event — forgets the scene: the outputs become empty and a check in progress is dropped. Use it when a new work starts, so the previous scene cannot come back',
         },
         outputs: {
             done:    'event — the scene is valid, the outputs are ready',
@@ -95,8 +101,15 @@ export function registerSceneNodes(LG) {
             error:   'event — not valid JSON, or a scene with errors: the message lists them and the outputs keep the previous scene. Port hidden by default: right click → Show error',
         },
     };
-    SceneRead.prototype.onAction = function () {
+    SceneRead.prototype.onAction = async function (action) {
+        const seq = this._seq = (this._seq ?? 0) + 1;
         this.clearError?.();
+        if (action === 'reset') {
+            for (const [n, v] of [['scene', null], ['text', ''], ['sliders', []], ['name', ''], ['count', 0]]) this.setOutputData(this.findOutputSlot(n), v);
+            this._status = '';
+            this.setDirtyCanvas(true, false);
+            return;
+        }
         const inp = (n) => this.getInputData(this.findInputSlot(n));
         const raw = inp('scene'), values = inp('values');
         let scene, full;
@@ -105,7 +118,10 @@ export function registerSceneNodes(LG) {
             const { objId, sourceApp, ...own } = sceneParse(raw);   // senza i campi aggiunti dal bus
             scene = sceneSetParams(own, values && typeof values === 'object' ? values : null);
             full = sceneExpand(scene);
+            // una booleana senza risultato è un errore della scena: si calcola qui (il pannello TJS riusa il risultato)
+            if (sceneHasBooleans(full)) { await sceneSolve(full); if (seq !== this._seq) return; }
         } catch (err) {
+            if (seq !== this._seq) return;
             this._status = '';
             this.triggerError?.(err);
             return;
@@ -120,8 +136,92 @@ export function registerSceneNodes(LG) {
         this.setDirtyCanvas(true, false);
         this.triggerSlot(this.findOutputSlot('done'));
     };
+    SceneRead.prototype.onRemoved = function () { this._seq = (this._seq ?? 0) + 1; };
     SceneRead.prototype.onDrawForeground = function (c) { drawText(this, c, this._status); };
     LG.registerNodeType('Params/Scene/Read', SceneRead);
+
+    // ── Params/Scene/Check ───────────────────────────────────────────────────
+    function SceneCheck() {
+        this.addProperty('delay', 0, 'number');
+        this.addWidget('number', 'delay (ms)', 0, v => { this.properties.delay = Math.max(0, Math.round(v)); }, { min: 0, max: 5000, step: 1000, precision: 0, property: 'delay' });
+        this.addInput('trigger', LG.ACTION);
+        this.addInput('scene',   0);
+        this.addOutput('done',     LG.EVENT);
+        this.addOutput('count',    'number');
+        this.addOutput('report',   'string');
+        this.addOutput('problems', 'array');
+        this._status = '';
+        this.color   = '#1e3a5f';   // famiglia Calcolo
+        this.bgcolor = '#1e40af';
+        this.size    = [230, 130];
+    }
+    SceneCheck.error_output = true;
+    SceneCheck.title = 'Scene Check';
+    SceneCheck.desc  = 'Checks the geometry of a scene described in JSON: solids that enter one another, objects that rest on nothing, boolean cuts that remove nothing or stay hidden inside. The scene is not changed: some cases may be wanted (a suspended object, two walls crossing). Lines and free meshes count as supports but are not judged';
+    SceneCheck.portHelp = {
+        inputs: {
+            trigger: 'event — checks the scene',
+            scene:   'text or object — the scene JSON, e.g. "scene" of Scene Read',
+        },
+        outputs: {
+            done:     'event — check finished, also when nothing was found',
+            count:    'number — kinds of problem found, 0 = none (the copies of a repetition count once)',
+            report:   'text — the problems, one per line, in the language of the interface: to show them, or to ask a language model to correct them. Empty = none',
+            problems: 'array of { type: "overlap" | "floating" | "useless" | "hidden", a, b, below, times, depth, gap, … } — the same list as data, in metres',
+            error:    'event — not a valid scene. Port hidden by default: right click → Show error',
+        },
+        properties: { delay: 'milliseconds to wait before checking: triggers closer than this become one, with the last scene. Use about 400 with sliders; 0 = immediate' },
+    };
+    const MAX_LINES = 12;
+    function checkReport({ problems, complete }) {
+        const lines = problems.slice(0, MAX_LINES).map(p => {
+            const key = p.type === 'useless' || p.type === 'hidden' ? p.type : p.type === 'floating' ? (p.beside ? 'beside' : p.below ? 'floating' : 'floating_ground') : p.copies ? 'copies' : 'overlap';
+            const r = p.beside ?? p;   // intervalli da confrontare lungo un asse
+            const own = r.axis ? { axis: r.axis.toUpperCase(), a0: r.aRange[0], a1: r.aRange[1], b0: r.bRange[0], b1: r.bRange[1], beside: r.name } : {};
+            const text = {
+                overlap: () => t('app.scene.check.overlap', { ...p, ...own }),
+                hidden: () => t('app.scene.check.hidden', p),
+                useless: () => t('app.scene.check.useless', p),
+                copies: () => t('app.scene.check.copies', { ...p, ...own }),
+                beside: () => t('app.scene.check.beside', { ...p, ...own }),
+                floating: () => t('app.scene.check.floating', p),
+                floating_ground: () => t('app.scene.check.floating_ground', p),
+            }[key]();
+            return '• ' + text + (p.times > 1 && key !== 'copies' ? ' ' + t('app.scene.check.times', { times: p.times }) : '');
+        });
+        if (problems.length > MAX_LINES) lines.push(t('app.scene.check.more', { count: problems.length - MAX_LINES }));
+        if (!complete) lines.push(t('app.scene.check.partial'));
+        return lines.join('\n');
+    }
+    SceneCheck.prototype._run = function () {
+        this._timer = null;
+        const raw = this.getInputData(this.findInputSlot('scene'));
+        let res;
+        try {
+            if (raw == null || raw === '') throw new Error('empty scene');
+            res = sceneCheck(raw);
+        } catch (err) {
+            this._status = '';
+            this.triggerError?.(err);
+            return;
+        }
+        const out = (n, v) => this.setOutputData(this.findOutputSlot(n), v);
+        out('count', res.problems.length);
+        out('report', checkReport(res));
+        out('problems', res.problems);
+        this._status = `${res.problems.length} problems · ${res.objects} objects${res.complete ? '' : ' · partial'}`;
+        this.setDirtyCanvas(true, false);
+        this.triggerSlot(this.findOutputSlot('done'));
+    };
+    SceneCheck.prototype.onAction = function () {
+        this.clearError?.();
+        clearTimeout(this._timer);
+        const ms = Number(this.properties.delay) || 0;
+        if (ms > 0) this._timer = setTimeout(() => this._run(), ms); else this._run();
+    };
+    SceneCheck.prototype.onRemoved = function () { clearTimeout(this._timer); };
+    SceneCheck.prototype.onDrawForeground = function (c) { drawText(this, c, this._status); };
+    LG.registerNodeType('Params/Scene/Check', SceneCheck);
 
     // ── Params/Scene/Save 3DM ────────────────────────────────────────────────
     function SceneSave3DM() {
@@ -175,7 +275,9 @@ export function registerSceneNodes(LG) {
             const rh = await fleUseContext(this, this.properties.context);
             if (seq !== this._seq) return;
             if (!rh?.File3dm) throw new Error(`the context "${this.properties.context}" is not the rhino3dm library`);
-            out = sceneTo3dm(rh, scene, paramsIn && typeof paramsIn === 'object' ? paramsIn : null);
+            const full = sceneExpand(scene, paramsIn && typeof paramsIn === 'object' ? paramsIn : null);
+            if (sceneHasBooleans(full)) { await sceneSolve(full); if (seq !== this._seq) return; }
+            out = sceneTo3dm(rh, full);
             if (out.skipped.length) throw new Error(`objects not built: ${out.skipped.slice(0, 8).join(', ')}${out.skipped.length > 8 ? '…' : ''}`);
         } catch (err) {
             if (seq !== this._seq) return;

@@ -33,9 +33,14 @@ function ra_pdf_hl_tables(PDO $pdo, int $mod_id): array {
         return ra_pdf_hl_base_tables();
     }
     $ok = static fn($s) => is_string($s) && preg_match('/^[A-Za-z0-9_]{1,64}$/', $s);
-    $db = (string)($c['db'] ?? '');
-    if (($db !== '' && !$ok($db)) || !$ok($c['table'] ?? null) || !$ok($c['types'] ?? null)) {
+    if (!$ok($c['table'] ?? null) || !$ok($c['types'] ?? null)) {
         throw new RuntimeException("Configurazione delle annotazioni '$key' non valida.");
+    }
+    // "db" = nome logico del registro di cfg_MYSQL.php (api/db_registry.php); vuoto = database della piattaforma
+    $db = '';
+    if ((string)($c['db'] ?? '') !== '') {
+        require_once __DIR__ . '/db_registry.php';
+        $db = ra_db_physical((string)$c['db']);
     }
     $q = static fn($t) => ($db !== '' ? "`$db`." : '') . "`$t`";
     return ['hl' => $q($c['table']), 'types' => $q($c['types']), 'key' => $key];

@@ -185,6 +185,8 @@ export function pdfCreateHighlightPopup({ containerEl, signal } = {}) {
   // ── Internals ─────────────────────────────────────────────────────────────
 
   function _populate(types) {
+    // (2026-12-31) i tipi delle letture SQLite (hlt_readonly, api/pdf_reading_highlights.php) non si scelgono
+    types = types.filter(ty => !ty.hlt_readonly);
     typeEl.innerHTML = '';
     for (const ty of types) {
       const opt = document.createElement('option');

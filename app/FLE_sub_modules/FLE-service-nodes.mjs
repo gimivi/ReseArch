@@ -191,7 +191,8 @@ function createAiServerClient(jobClass = 'realtime') {
                 workersAt = Date.now();
                 cards.clear();
                 for (const w of workers) for (const m of w.models || []) {
-                    if (m?.name && !cards.has(m.name)) cards.set(m.name, {
+                    // i lavoratori offrono anche flussi di ComfyUI ("comfy:nome") e procedure ("proc:id"): non sono modelli linguistici
+                    if (m?.name && !/^(comfy|proc):/.test(m.name) && !cards.has(m.name)) cards.set(m.name, {
                         capabilities:   Array.isArray(m.capabilities) ? m.capabilities : [],
                         family:         m.family ?? '',
                         parameters:     m.parameters ?? '',
@@ -205,7 +206,8 @@ function createAiServerClient(jobClass = 'realtime') {
             .finally(() => { inflight = null; });
         return inflight;
     }
-    const names = () => [...cards.keys()].sort();
+    // senza i modelli che non scrivono testo (solo incorporazioni); capacità ignote = si lasciano
+    const names = () => [...cards].filter(([, c]) => !c.capabilities.length || c.capabilities.includes('completion')).map(([n]) => n).sort();
     return {
         type: 'ollama',
         url: 'ReseArch AI server',
@@ -369,7 +371,8 @@ export function registerServiceNodes(LG) {
     ContextService.desc  = 'Defines the connection to an external service (Ollama or ComfyUI) and makes it available to the other nodes of the flow under a context name, without links (critical node: requires flow validation)';
     ContextService.portHelp = {
         inputs: {
-            trigger: 'event — checks the connection again (e.g. after starting the service)',
+            trigger: 'event — checks the connection again (e.g. after starting the service), with the current "mode"',
+            mode:    'text — direct or proxy, e.g. from a menu of the page; read at every trigger, when connected and not empty it overrides the widget. The address stays the one of the node (optional: right click → Inputs)',
         },
         outputs: {
             done:    'event — service reachable (checked when the flow opens, at every change and at every trigger)',
@@ -393,7 +396,9 @@ export function registerServiceNodes(LG) {
         this._registered = null;
         this.clearError?.();
         this.setOutputData(this.findOutputSlot('service'), null);
-        const { name, type, mode, url } = this.properties;
+        const { name, type, url } = this.properties;
+        const mi = this.findInputSlot('mode');   // ingresso opzionale (2026-12-21): prevale sul widget
+        const mode = (mi !== -1 ? String(this.getInputData(mi) ?? '').trim() : '') || this.properties.mode;
         const fail = (msg) => { this._status = ''; this.triggerError?.(new Error(msg)); };
         if (!name) { this._status = 'set name'; this.setDirtyCanvas(true, false); return; }
         if (!/^[A-Za-z_$][\w$]*$/.test(name)) { fail('invalid name (letters, digits, _)'); return; }
@@ -439,7 +444,13 @@ export function registerServiceNodes(LG) {
     };
     ContextService.prototype.onAction    = function () { this._connect(); };
     ContextService.prototype.onAdded     = function () { this._connect(); };
-    ContextService.prototype.onConfigure = function () { this._connect(); };
+    ContextService.prototype.onConfigure = function () {
+        for (const s of this.inputs ?? []) if (s.name === 'mode') s.removable = true;
+        this._connect();
+    };
+    ContextService.prototype.onGetInputs = function () {
+        return this.findInputSlot('mode') === -1 ? [['mode', 'string', { removable: true }]] : [];
+    };
     // grafo fermato (runner, editor): chiude le connessioni aperte; chi ascolta si riaggancia in onStart
     ContextService.prototype.onStop = function () { this._client?.close?.(); };
     ContextService.prototype.onRemoved = function () {
@@ -464,6 +475,26 @@ export function registerServiceNodes(LG) {
         if (card?.thinking) return ['default', ...card.thinking.values.map(v => v === false ? 'off' : v === true ? 'on' : String(v))];
         if (card?.capabilities?.length && !card.capabilities.includes('thinking')) return ['default'];
         return ['default', 'off', 'on'];
+    }
+    /**
+     * Risposta di un modello senza i segni di fine turno rimasti in coda (es. muse-glimmer con lo schema
+     * e il ragionamento spento: `{…}<|eot|>`, che non è più JSON). 2026-12-21
+     */
+    const stripEndTokens = (text) => String(text ?? '').replace(/(\s*<\|[^|<>]*\|>)+\s*$/, '');
+    /**
+     * JSON dentro una risposta (2026-12-21): alcuni modelli ignorano lo schema e scrivono il JSON in un blocco
+     * ```json … ``` o con del testo prima o dopo. { data, text } o null se non c'è un JSON completo.
+     */
+    function extractJson(text) {
+        const tries = [];
+        const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+        if (fence) tries.push(fence[1].trim());
+        for (const [a, b] of [['{', '}'], ['[', ']']]) {
+            const i = text.indexOf(a), j = text.lastIndexOf(b);
+            if (i !== -1 && j > i) tries.push(text.slice(i, j + 1));
+        }
+        for (const t of tries) { try { return { data: JSON.parse(t), text: t }; } catch { /* la prossima */ } }
+        return null;
     }
     const IMG_MAX_SIDE = 1536;   // immagini per i modelli vision: oltre, Ollama le riduce comunque
 
@@ -546,7 +577,7 @@ export function registerServiceNodes(LG) {
             data:         'object or array — the response read as JSON, when the "format" input is connected; null otherwise (optional)',
             thinking:     'text — the reasoning of the model before the response, updated while it thinks; empty with "think" off or with models that do not reason. It does not enter the conversation memory (optional)',
             history:  'array of { role, content } — the conversation updated after the response, without the system message (optional: right click → Outputs)',
-            error:    'event — service not reachable, missing model, empty prompt, or (with "format") response that is not complete JSON, e.g. cut off because the context is too small. Port hidden by default: right click → Show error',
+            error:    'event — service not reachable, missing model, empty prompt, or (with "format") response that is not complete JSON, e.g. cut off because the context is too small; then "response" holds the text received, e.g. to show it for a correction by hand. A JSON inside a ```json block or with text around it is accepted and extracted. Port hidden by default: right click → Show error',
         },
         properties: {
             service:     'name of a ReseArch/Context/Service node of type ollama',
@@ -759,12 +790,19 @@ export function registerServiceNodes(LG) {
         // con "format": la risposta deve essere JSON completo (se è troncata non lo è)
         let data = null;
         if (format) {
+            text = stripEndTokens(text);
             try { data = JSON.parse(text); }
             catch {
-                this._setOut('response', text);
-                fail(new Error(stats?.done_reason === 'length'
+                const found = extractJson(text);
+                if (found) { data = found.data; text = found.text; }
+            }
+            if (data == null) {
+                this._setOut('response', text);   // resta leggibile: il flow può mostrarla per correggerla a mano
+                fail(new Error(stats?.done_reason === 'length' && !text.trim()
+                    ? `the reasoning used up the whole context (${stats.tokens} tokens) before the response: raise num_ctx, or choose a lower level of think (off = no reasoning)`
+                    : stats?.done_reason === 'length'
                     ? `response cut off after ${stats.tokens} tokens: raise num_ctx${thinkMode === 'off' ? '' : ', or set think to off'}`
-                    : 'the response is not complete JSON'));
+                    : `the response is not valid JSON (${text.length} characters): the model may have ignored the format, or stopped too early`));
                 return;
             }
         }

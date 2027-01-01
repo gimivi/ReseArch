@@ -1,7 +1,7 @@
 <?php
 // api/map_proxy.php
 // Passaggio dal server per i servizi WMS del catalogo dell'App OLY (lib/map-services.json) che il
-// browser non può usare da solo (2026-11-04, _doc/module-oly-openlayers.md §13):
+// browser non può usare da solo (2026-11-04, _doc/module-oly-openlayers.md §3):
 //   - servizi solo http (Geoportale Nazionale): una pagina https non può caricarli;
 //   - servizi senza CORS (Catasto AdE): le immagini si vedono ma la mappa non si esporta in PNG e
 //     le informazioni sugli elementi (GetFeatureInfo) non si leggono.

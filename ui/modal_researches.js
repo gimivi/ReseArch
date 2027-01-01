@@ -130,15 +130,12 @@
       height: "60vh",
       placeholder: t("researches.none.@"),
       reactiveData: true,
-      selectable: 1,
+      index: "res_id",     // per table.selectRow(res_id) dopo la creazione
+      selectableRows: 1,   // Tabulator 6: «selectable» non esiste più
 
       ajaxURL: `${API_URL}?action=list`,
       ajaxResponse: function (url, params, response) {
         return response.data || [];
-      },
-
-      rowSelectionChanged: function (data, rows) {
-        btnDel.disabled = !(rows && rows.length === 1);
       },
 
       columns: [
@@ -271,8 +268,16 @@
 
         // Campi derivati utili (non editabili): PI / Investigators (già calcolati in tools? al momento list ritorna solo res_perm+folder)
         // Se vuoi mostrarli, possiamo estendere list per includerli come in researches.php.
+        { title: t("modal.researches.col.pi.@"), field: "pi_name", width: 170, headerSort: true, tooltip: tooltipFull },
         { title: t("modal.researches.col.perm"), field: "res_perm", width: 50, headerSort: true },
       ],
+    });
+
+    // Tabulator 6: i callback di selezione sono eventi (table.on), non opzioni del costruttore
+    table.on("rowSelectionChanged", (data, rows) => {
+      const one = !!(rows && rows.length === 1);
+      btnDel.disabled = !one;
+      if (btnSetPi) btnSetPi.disabled = !one;
     });
   }
 
@@ -384,6 +389,67 @@
       btnDel.disabled = true;
     } catch (e) {
       alert(e.message);
+    }
+  });
+
+  // ===== Cambia PI (solo amministratore) =====
+  // Un solo PI per ricerca; il PI precedente resta nella ricerca come I (modal_researches_tools.php, set_pi).
+  const btnSetPi = document.getElementById("btnResearchSetPi");
+  const modalSetPiEl = document.getElementById("modalResearchSetPi");
+  const setPiResTitleEl = document.getElementById("setPiResTitle");
+  const setPiCurrentEl = document.getElementById("setPiCurrent");
+  const setPiUserEl = document.getElementById("setPiUser");
+  const setPiErrEl = document.getElementById("setPiError");
+  const btnSetPiSave = document.getElementById("btnSetPiSave");
+  let setPiRow = null;
+
+  function setPiError(msg) {
+    setPiErrEl.textContent = msg || "";
+    setPiErrEl.classList.toggle("d-none", !msg);
+  }
+
+  btnSetPi?.addEventListener("click", async function () {
+    if (!table) return;
+    const rows = table.getSelectedRows();
+    if (!rows || rows.length !== 1) return;
+    setPiRow = rows[0];
+    const d = setPiRow.getData();
+    setPiResTitleEl.textContent = d.res_title ?? "";
+    setPiCurrentEl.textContent = d.pi_name || t("modal.researches.pi.none.@");
+    setPiUserEl.innerHTML = "";
+    btnSetPiSave.disabled = true;
+    setPiError("");
+    try {
+      const res = await apiFetch(`${API_URL}?action=pi_candidates`, { method: "GET" });
+      const list = res.data || [];
+      setPiUserEl.innerHTML = [`<option value="">${escapeHtml(t("modal.researches.pi.choose"))}</option>`]
+        .concat(list.map(u => `<option value="${Number(u.user_id)}"${Number(u.user_id) === Number(d.pi_id) ? " disabled" : ""}>${escapeHtml(u.name || ("#" + u.user_id))}${u.email ? " — " + escapeHtml(u.email) : ""}</option>`))
+        .join("");
+      if (!list.length) setPiError(t("modal.researches.pi.no_candidates.@"));
+    } catch (e) {
+      setPiError(e.message);
+    }
+    new bootstrap.Modal(modalSetPiEl).show();
+  });
+
+  setPiUserEl?.addEventListener("change", () => { btnSetPiSave.disabled = !setPiUserEl.value; });
+
+  btnSetPiSave?.addEventListener("click", async function () {
+    if (!setPiRow || !setPiUserEl.value) return;
+    const d = setPiRow.getData();
+    const newName = setPiUserEl.options[setPiUserEl.selectedIndex]?.text ?? "";
+    if (!confirm(t("modal.researches.pi.confirm.@", { title: d.res_title ?? "", name: newName }))) return;
+    btnSetPiSave.disabled = true;
+    try {
+      const res = await apiFetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "set_pi", res_id: d.res_id, user_id: Number(setPiUserEl.value) }),
+      });
+      await setPiRow.update({ pi_id: res.data.pi_id, pi_name: res.data.pi_name });
+      bootstrap.Modal.getInstance(modalSetPiEl)?.hide();
+    } catch (e) {
+      setPiError(e.message);
+      btnSetPiSave.disabled = false;
     }
   });
 

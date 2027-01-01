@@ -155,6 +155,7 @@ export default {
       // Wrapper sottili su funzioni module-level già usate dalla UI — nessuna
       // logica duplicata, stesso principio di model_MPS.mjs/model_MYS.mjs.
       openDocument:    (index)        => _loadDoc(index, state),
+      openModel:       (modId)        => _openModel(modId, state),
       openUrl:         (url, opts)    => _loadUrl(url, state, opts),
       // (2026-12-03) mod_id facoltativo: se è un altro modello dell'oggetto, apre prima quel documento.
       // Asincrona: aspetta il documento e le sue annotazioni; ritorna true se l'annotazione c'è.
@@ -573,6 +574,27 @@ export default {
 // Caricamento documento
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * (2026-12-31) Apre un modello PDF per mod_id (nodo PDF/Document/Open, ingresso mod_id): se è collegato all'oggetto
+ * è quello; altrimenti la piattaforma dà indirizzo e mod_spec di un PDF che l'utente vede o può collegare a questo WP
+ * (api/pdf_highlights_tool.php action model) e si aggiunge ai documenti del pannello. Le annotazioni di un PDF di un
+ * altro WP si leggono; scriverle si può solo nel suo WP.
+ */
+async function _openModel(modId, state) {
+  const id = Number(modId);
+  if (!(id > 0)) throw new Error('mod_id not valid');
+  let idx = state.models.findIndex(m => Number(m.mod_id) === id);
+  if (idx < 0) {
+    const r = await fetch(`${HL_API_URL}?action=model&mod_id=${id}`, { credentials: 'same-origin', signal: state.signal });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+    state.models.push(j.data);
+    idx = state.models.length - 1;
+  }
+  await _loadDoc(idx, state);
+  return idx;
+}
+
 async function _loadDoc(index, state) {
   const { models, docs, viewport, hlLayer, hlPanel, cmdUI, signal } = state;
   const m = models[index];
@@ -621,6 +643,10 @@ async function _loadDoc(index, state) {
     }
 
     cmdUI?.show?.({ status: '', controls: state.navEl });
+
+    // Nodo PDF/Events/OnDocumentOpened (2026-12-26): quale modello è ora aperto nel pannello
+    state.docOpened = { mod_id: state.modId, name: _modelLabel(m, index), pages: doc.numPages ?? null };
+    state.localEvents?.dispatchEvent(new CustomEvent('documentOpened', { detail: { ...state.docOpened } }));
 
   } catch (e) {
     if (signal?.aborted || e?.name === 'AbortError') return;
@@ -771,6 +797,7 @@ function _goToHighlight(state, hl) {
     hlLayer.flashItem(hl);
     hlLayer.setPin(hl);
   });
+  state.hlPanel?.setSelected?.(hl.hl_id);           // voce nell'elenco: in vista e lampeggiante
 
   // Sorgente per PDF/Events/OnHighlightSelected (flow embedded).
   state.localEvents?.dispatchEvent(new CustomEvent('highlightSelected', { detail: hl }));

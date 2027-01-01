@@ -53,6 +53,7 @@ import { registerSignalNodes } from "./FLE-signal-nodes.mjs";
 import { registerTextNodes } from "./FLE-text-nodes.mjs";
 import { registerWebNodes } from "./FLE-web-nodes.mjs";
 import { registerSceneNodes } from "./FLE-scene-nodes.mjs";
+import { registerModelNodes } from "./FLE-model-nodes.mjs";
 import { layoutMarkdown, drawLayout } from "./FLE-markdown-canvas.mjs";
 import { panelCmdUI, panelOfGraph, openObjectInPanel } from "../shared/panel-flow.mjs";
 
@@ -1201,7 +1202,7 @@ export function registerFlowNodes() {
         }
         const timerCls = _builtIn['events/timer'];
         if (timerCls) {
-            timerCls.desc = "Emits an EVENT every N milliseconds ('interval' property/input) — the first trigger fires IMMEDIATELY when the graph starts (this.time starts at 0), then it repeats regularly. The node title always shows the current interval (e.g. 'Timer: 1000ms').";
+            timerCls.desc = "Emits an EVENT every N milliseconds ('interval' property/input) — the first trigger fires IMMEDIATELY when the graph starts (this.time starts at 0), then it repeats regularly. The node title always shows the current interval (e.g. 'Timer: 1000ms'). It ticks ONLY where the graph has a continuous loop (the Flow Editor): in the flow of a panel (ECH, HTM, PDF…) it never fires — use Flow/Events/Every there.";
             timerCls.portHelp = { inputs: { interval: "Interval in milliseconds between one tick and the next (optional, otherwise uses the 'interval' property)." }, outputs: { on_tick: "EVENT emitted every time the interval elapses." } };
         }
         const delayCls = _builtIn['events/delay'];
@@ -1751,7 +1752,7 @@ export function registerFlowNodes() {
     // "Update", NESSUNO spazio testo. Non adatto per note/istruzioni — da
     // qui questo nodo dedicato, non un fix del Panel nativo.
     // Colore: famiglia "UI (grafo o APP)" della tassonomia — vedi
-    // _doc/module-fle-architettura.md §10 (finora solo proposta, mai
+    // _doc/guide-fle-regole-nodi.md §10 (finora solo proposta, mai
     // assegnata a un nodo reale: questo è il primo).
     //
     // FIX (2026-09-21): il widget 'text' nativo con multiline:true (click →
@@ -2092,6 +2093,85 @@ export function registerFlowNodes() {
         this.setOutputData(2, models.length);
     };
     LG.registerNodeType('ReseArch/Object/Model List', ObjectModelList);
+
+
+    // =========================================================================
+    // ReseArch/Model/Find (2026-12-31) — modelli che l'utente può usare nel WP del pannello: del WP, della ricerca
+    // o della piattaforma, con le regole di condivisione della finestra dei collegamenti oggetti-modelli
+    // (ui/modal_objmod_links_tools.php action list_models: gli stessi che l'utente potrebbe collegare all'oggetto
+    // del pannello). Filtri per estensione e cartella. Pensato per scegliere le fonti PDF di una lettura
+    // (HTM/DOM/Check List → AI/Procedure/Run items) senza raccoglierle in un oggetto.
+    // =========================================================================
+    function ModelFind() {
+        this.addProperty('scope',  'wp', 'string');
+        this.addProperty('ext',    'pdf', 'string');
+        this.addProperty('folder', '', 'string');
+        this.addWidget('combo', 'scope',  'wp', v => { this.properties.scope = v; }, { values: ['wp', 'res', 'global', 'all'], property: 'scope' });
+        this.addWidget('text',  'ext',    'pdf', v => { this.properties.ext = String(v ?? '').trim(); }, { property: 'ext' });
+        this.addWidget('text',  'folder', '', v => { this.properties.folder = String(v ?? '').trim(); }, { property: 'folder' });
+        this.addInput('trigger', LG.ACTION);
+        this.addOutput('done',   LG.EVENT);
+        this.addOutput('models', 'array');
+        this.addOutput('count',  'number');
+        this.color   = '#78350f';
+        this.bgcolor = '#92400e';
+        this.size    = [240, 130];
+    }
+    ModelFind.error_output = true;
+    ModelFind.title = 'Model Find';
+    ModelFind.desc  = 'Lists the models the user can use in the work package of the panel (of the WP, of the research or of the whole platform, with the sharing rules), filtered by file extension and folder — e.g. the PDF sources of a reading, ready for HTM/DOM/Check List';
+    ModelFind.portHelp = {
+        inputs: {
+            trigger: 'event — reads the list from the platform (asynchronous)',
+        },
+        outputs: {
+            done:   'event — "models" is ready',
+            models: 'array of { mod_id, name, file, folder, wp_id, linked, label, value } sorted by folder and name; label = name, value = mod_id, so it goes straight into HTM/DOM/Check List',
+            count:  'number — how many models',
+            error:  'event — the panel has no object (dashboard flow), or the platform did not answer. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            scope:  'wp = models of the work package; res = of the whole research (those shared with this WP); global = shared with the whole platform; all = the three together',
+            ext:    'file extensions, comma-separated (e.g. "pdf" or "glb, gltf"); empty = any file (models without a file are always left out)',
+            folder: 'only the models of this folder of the WP (its name, e.g. "Fonti"); empty = all folders',
+        },
+    };
+    ModelFind.prototype.onAction = async function () {
+        this.clearError?.();
+        const objId = this.graph?._appContext?.objId;
+        if (!objId) { this.triggerError?.(new Error('this node needs the flow of an object (the list is the one of the models linkable to it)')); return; }
+        const scopes = this.properties.scope === 'all' ? ['wp', 'res', 'global'] : [this.properties.scope || 'wp'];
+        const exts = String(this.properties.ext || '').toLowerCase().split(',').map(x => x.trim().replace(/^\./, '')).filter(Boolean);
+        const folder = String(this.properties.folder || '').trim().toLowerCase();
+        try {
+            const seen = new Map();
+            for (const sc of scopes) {
+                const r = await fetch(`ui/modal_objmod_links_tools.php?action=list_models&scope=${encodeURIComponent(sc)}&obj_id=${encodeURIComponent(objId)}`,
+                                      { credentials: 'same-origin', cache: 'no-store' });
+                const j = await r.json().catch(() => null);
+                if (!r.ok || !j?.success) throw new Error(j?.error || j?.message || `HTTP ${r.status}`);
+                for (const m of j.data || []) {
+                    const file = String(m.mod_filename || '');
+                    if (!file) continue;
+                    const ext = file.includes('.') ? file.split('.').pop().toLowerCase() : '';
+                    if (exts.length && !exts.includes(ext)) continue;
+                    if (folder && String(m.folder_name || '').toLowerCase() !== folder) continue;
+                    if (!seen.has(m.mod_id)) seen.set(m.mod_id, {
+                        mod_id: Number(m.mod_id), name: m.mod_name || file, file, folder: m.folder_name || '',
+                        wp_id: Number(m.wp_id), linked: !!Number(m.linked), label: m.mod_name || file, value: Number(m.mod_id),
+                    });
+                }
+            }
+            const list = [...seen.values()].sort((a, b) => a.folder.localeCompare(b.folder, undefined, { numeric: true })
+                                                   || a.name.localeCompare(b.name, undefined, { numeric: true }));
+            this.setOutputData(this.findOutputSlot('models'), list);
+            this.setOutputData(this.findOutputSlot('count'), list.length);
+            this.triggerSlot(this.findOutputSlot('done'));
+        } catch (err) {
+            this.triggerError?.(err);
+        }
+    };
+    LG.registerNodeType('ReseArch/Model/Find', ModelFind);
 
 
     // =========================================================================
@@ -4415,8 +4495,8 @@ export function registerFlowNodes() {
     registerHTMFlowNodes();   // HTM/DOM/* e HTM/HYS/* (scheda esercitazione) nel menu fin da subito
     registerJSXFlowNodes();   // JSX/Script (2026-09-28): sostituisce i file .mjs dei modelli JSX
     registerTMLFlowNodes();   // TML/* timeline (2026-10-07), vedi _doc/module-tml-timeline.md §6
-    registerIFCFlowNodes();   // IFC/* BIM (2026-11-04), vedi _doc/module-ifc-bim.md §2.5
-    registerOLYFlowNodes();   // OLY/* cartografia (2026-11-04), vedi _doc/module-oly-openlayers.md §10
+    registerIFCFlowNodes();   // IFC/* BIM (2026-11-04), vedi _doc/module-ifc-bim.md §3
+    registerOLYFlowNodes();   // OLY/* cartografia (2026-11-04), vedi _doc/module-oly-openlayers.md §5
     registerPSGFlowNodes();   // PSG/* panorami sferici (2026-12-08), vedi _doc/module-psg-panorama.md
     registerLoopNodes(LG);    // Flow/Loop/* + Params/Array/Series (2026-10-03), vedi FLE-loop-nodes.mjs
     registerSurveyNodes(LG);  // Tools/Survey/* teodoliti virtuali (2026-12-08), vedi _doc/module-psg-panorama.md
@@ -4428,7 +4508,8 @@ export function registerFlowNodes() {
     registerTreeNodes(LG);    // Params/Data/Tree Filter (2026-10-07), vedi FLE-tree-nodes.mjs
     registerServiceNodes(LG); // ReseArch/Context/Service, AI/Ollama/Chat (2026-10-04), vedi FLE-service-nodes.mjs
     registerComfyNodes(LG);   // AI/ComfyUI/Run, AI/ComfyUI/Receive (2026-10-04), vedi FLE-comfyui-nodes.mjs
-    registerAiJobNodes(LG);   // AI/Job/Submit|Status|Servers|Cancel, server AI condiviso (2026-12-11), vedi FLE-aijob-nodes.mjs
+    registerAiJobNodes(LG);   // AI/Job/Submit|Status|Servers|Cancel (2026-12-11), AI/Procedure/List|Run (2026-12-30), vedi FLE-aijob-nodes.mjs
+    registerModelNodes(LG);   // ReseArch/Model/Save, ReseArch/Model/Load (2026-12-21), vedi FLE-model-nodes.mjs
     registerSceneNodes(LG);   // Params/Scene/Format, Params/Scene/Save 3DM (2026-11-25), vedi FLE-scene-nodes.mjs
     registerDeviceNodes(LG);  // ReseArch/Context/Device, IoT/* (2026-10-12), vedi FLE-device-nodes.mjs
     registerSignalNodes(LG);  // IoT/Smooth|Map Range|Throttle|Calibrate (2026-10-12), vedi FLE-signal-nodes.mjs

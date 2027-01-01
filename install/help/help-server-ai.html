@@ -1,11 +1,15 @@
 <meta charset="utf-8">
 <!--
-  Guida: il server AI condiviso della piattaforma (chi lo usa, Assistente, nodi AI, AI tools, token per
-  programmi, ReseArch Tools, prestare una macchina, privacy).
+  Guida: il server AI condiviso della piattaforma (coda, chi lo usa, Assistente, procedure certificate, lotti ed elementi,
+  recupero dei lotti, I miei lavori AI, nodi AI, token per programmi, ReseArch Tools, prestare una macchina, privacy).
   Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Server AI" }
-  Fonti: _doc/arch-server-ai-spark.md, _doc/guida-aggiungere-macchina-ai.md, tools/packages/ReseArchTools/LEGGIMI.md.
-  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-access, #rh-sec-assistant, #rh-sec-nodes, #rh-sec-tools,
-  #rh-sec-tokens, #rh-sec-manager, #rh-sec-lend, #rh-sec-privacy, #rh-sec-tips
+  Copre: api/ai_jobs.php, api/ai_common.php, api/ai_tools_lib.php, api/ai_offers_lib.php, app/FLE_sub_modules/FLE-aijob-nodes.mjs,
+         integrations/ai-worker/worker.py, tools/packages/ReseArchTools
+  Aggiornata: 2027-01-01
+  Fonti: _doc/arch-server-ai-spark.md (§9 privacy, §14 limiti, §19 macchine, §20 procedure), _doc/guida-aggiungere-macchina-ai.md,
+         tools/packages/ReseArchTools/LEGGIMI.md.
+  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-access, #rh-sec-assistant, #rh-sec-procs, #rh-sec-lots, #rh-sec-mine,
+  #rh-sec-nodes, #rh-sec-tools, #rh-sec-tokens, #rh-sec-manager, #rh-sec-lend, #rh-sec-privacy, #rh-sec-tips, #rh-sec-guides
 -->
 <style>
   .rh-help {
@@ -40,7 +44,12 @@
     border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
     padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
   }
-  .rh-help .rh-sec.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .rh-help .rh-badge {
     font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
     border: 1px solid var(--rh-accent); color: var(--rh-accent);
@@ -57,6 +66,7 @@
     margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
     border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
   }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
   .rh-help .rh-note {
     border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
     background: var(--rh-soft); font-size: 0.88rem;
@@ -68,7 +78,6 @@
   .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
   .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
   .rh-help th { background: var(--rh-soft); }
-
 </style>
 
 <div class="rh-help" id="rh-help" lang="it">
@@ -77,8 +86,8 @@
   <h2><i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso</h2>
   <p class="rh-lead">
     La piattaforma ha un suo server di intelligenza artificiale: una coda di lavori eseguita dalle macchine del progetto (la DGX Spark)
-    e da quelle che alcuni utenti prestano. Modelli linguistici (Ollama) e flussi per immagini e modelli 3D (ComfyUI) girano lì,
-    senza servizi esterni: i contenuti non escono dalle macchine del progetto.
+    e da quelle che alcuni utenti prestano. Modelli linguistici (Ollama), flussi per immagini e modelli 3D (ComfyUI) e procedure certificate
+    girano lì, senza servizi esterni: i contenuti non escono dalle macchine del progetto.
   </p>
 
   <nav aria-label="Sezioni della guida">
@@ -86,6 +95,9 @@
       <li><a href="#rh-sec-what"><i class="bi bi-diagram-2" aria-hidden="true"></i>Come funziona</a></li>
       <li><a href="#rh-sec-access"><i class="bi bi-person-check" aria-hidden="true"></i>Chi lo usa</a></li>
       <li><a href="#rh-sec-assistant"><i class="bi bi-question-circle" aria-hidden="true"></i>Assistente</a></li>
+      <li><a href="#rh-sec-procs"><i class="bi bi-patch-check" aria-hidden="true"></i>Procedure certificate</a></li>
+      <li><a href="#rh-sec-lots"><i class="bi bi-stack" aria-hidden="true"></i>Elenchi e lotti</a></li>
+      <li><a href="#rh-sec-mine"><i class="bi bi-bar-chart" aria-hidden="true"></i>I miei lavori</a></li>
       <li><a href="#rh-sec-nodes"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nodi nei flow</a></li>
       <li><a href="#rh-sec-tools"><i class="bi bi-tools" aria-hidden="true"></i>AI tools</a></li>
       <li><a href="#rh-sec-tokens"><i class="bi bi-key" aria-hidden="true"></i>Token per programmi</a></li>
@@ -93,6 +105,7 @@
       <li><a href="#rh-sec-lend"><i class="bi bi-pc-display" aria-hidden="true"></i>Prestare una macchina</a></li>
       <li><a href="#rh-sec-privacy"><i class="bi bi-shield-lock" aria-hidden="true"></i>Privacy</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -103,7 +116,8 @@
           e rimandano il risultato: nessuna macchina è raggiungibile da Internet.</li>
       <li>Due <strong>classi</strong> di lavoro: <strong>realtime</strong> (chat, Assistente: risposta subito, pochi lavori insieme) e <strong>batch</strong>
           (lavori lunghi, anche molti in coda: lettura delle fonti, flussi ComfyUI).</li>
-      <li>Tre <strong>tipi</strong>: <code>chat</code> e <code>embed</code> per i modelli linguistici di Ollama, <code>comfy</code> per i flussi ComfyUI forniti da ReseArch.</li>
+      <li>I <strong>tipi</strong>: <code>chat</code> e <code>embed</code> per i modelli linguistici di Ollama, <code>comfy</code> per i flussi ComfyUI forniti da ReseArch,
+          <code>proc</code> per le <strong>procedure certificate</strong> (programmi verificati dalla piattaforma che girano sulle macchine, per esempio la lettura delle fonti).</li>
       <li>Ogni macchina dichiara i modelli e i flussi che sa eseguire: un lavoro aspetta finché una macchina adatta è libera.</li>
     </ul>
   </section>
@@ -111,7 +125,7 @@
   <section class="rh-sec" id="rh-sec-access" aria-labelledby="rh-sec-access-t">
     <h3 id="rh-sec-access-t"><i class="bi bi-person-check" aria-hidden="true"></i>Chi lo usa e con quali limiti</h3>
     <p>Serve il permesso <strong>Server AI</strong>. Lo assegna l'amministratore: <span class="rh-ui">Abilitazioni</span> → <span class="rh-ui">Profili</span>,
-       in un profilo si spunta il permesso e si aggiungono le persone. Gli ospiti non lo hanno mai.</p>
+       in un profilo si spunta il permesso e si aggiungono le persone (guida <strong>Abilitazioni</strong>). Gli ospiti non lo hanno mai.</p>
     <p>Nello stesso profilo, il riquadro <strong>Limiti del server AI</strong> stabilisce quanto ognuno può chiedere insieme:</p>
     <div class="rh-tablewrap">
       <table>
@@ -134,6 +148,60 @@
     <p>La conversazione non viene conservata: domanda e risposta sono cancellate dal server pochi minuti dopo la fine.</p>
   </section>
 
+  <section class="rh-sec" id="rh-sec-procs" aria-labelledby="rh-sec-procs-t">
+    <h3 id="rh-sec-procs-t"><i class="bi bi-patch-check" aria-hidden="true"></i>Procedure certificate</h3>
+    <p>Programmi forniti e verificati dalla piattaforma (per esempio <em>Persone e Wikidata</em>, <em>Lettura delle fonti</em>) che girano sulle macchine della coda.
+       Ogni procedura dichiara i suoi ingressi (valori, file, modelli della piattaforma come un PDF o un file di lettura), le uscite e i requisiti.</p>
+    <ul>
+      <li><strong>Chi la esegue</strong>: le macchine il cui proprietario l'ha installata e la <strong>rende disponibile</strong> a te (a sé, a un work package, a una ricerca
+          o a tutta la piattaforma: guida <strong>AI tools</strong>). La scelta vale subito, anche per i lavori già in coda: spenta l'offerta, la macchina finisce il lavoro
+          che sta facendo e non ne prende altri.</li>
+      <li><strong>Come si lancia</strong>: da un flow, con <code>AI/Procedure/Run</code> (valori in <code>values</code>, file in <code>files</code>); il nodo segue il lavoro
+          e dà i link ai risultati. Il lavoro continua anche se chiudi la pagina: l'ingresso <code>resume</code> riprende a seguirlo da qualunque browser.</li>
+      <li><strong>In attesa</strong>: alcune procedure restano in coda se nessuna macchina adatta è accesa, e partono appena una si collega.</li>
+      <li><strong>Solo i miei server</strong>: alcune procedure hanno questa opzione: girano solo sulle macchine di cui sei proprietario.</li>
+      <li><strong>Ripresa</strong>: se una macchina si ferma a metà, il lavoro torna in coda e riprende dal punto in cui era (la cartella di lavoro resta sulla
+          macchina 30 giorni).</li>
+      <li><strong>Risultati aggiunti da soli</strong>: una procedura può aggiungere il suo risultato a un modello (la lettura delle fonti nel file di lettura),
+          dopo una copia di sicurezza; il file resta comunque fra i risultati.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-lots" aria-labelledby="rh-sec-lots-t">
+    <h3 id="rh-sec-lots-t"><i class="bi bi-stack" aria-hidden="true"></i>Elenchi e lotti</h3>
+    <ul>
+      <li><strong>Un lavoro per elemento</strong>: collegando un elenco all'ingresso <code>items</code> di <code>AI/Procedure/Run</code> (per esempio le fonti scelte),
+          parte un lavoro per ogni elemento, tutti nello stesso <strong>gruppo</strong>; <code>item_key</code> dice quale ingresso della procedura riceve l'elemento.</li>
+      <li><strong>Lotti</strong>: una procedura con un elenco lungo (per esempio <em>Persone e Wikidata</em>, 100 nomi per lotto) si divide da sola in lotti.
+          Le macchine li prendono man mano: per aggiungere una macchina la accendi (con l'offerta), per toglierla la metti in pausa o spegni l'offerta.
+          Alla fine i risultati dei lotti riusciti si uniscono in un solo file.</li>
+      <li>Il nodo segue tutto il gruppo: il messaggio dice lotti finiti, in corso (e su quali macchine), in errore; l'uscita <code>jobs</code> dà lo stato di ogni lavoro.</li>
+    </ul>
+    <h4>Lotti falliti</h4>
+    <ul>
+      <li><strong>Da solo</strong>: un lavoro che fallisce su una macchina torna in coda <strong>una volta</strong> per un'altra macchina (se ce n'è un'altra che lo può
+          prendere); la macchina che ha fallito non lo riprende. Se fallisce anche lì resta in errore: di solito è un problema dei dati.</li>
+      <li><strong>A mano</strong>: l'ingresso <code>retry</code> di <code>AI/Procedure/Run</code>, il nodo <code>AI/Job/Retry Failed</code>, la voce
+          <span class="rh-ui">Recupera lotti falliti</span> o un clic sulla barra gialla del grafico <em>I miei lavori AI</em> rimettono in coda i lotti in errore
+          (non quelli annullati da te). I lotti finiti restano; se il gruppo era già chiuso, il file unito si rifà con anche i lotti recuperati.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-mine" aria-labelledby="rh-sec-mine-t">
+    <h3 id="rh-sec-mine-t"><i class="bi bi-bar-chart" aria-hidden="true"></i>I miei lavori AI</h3>
+    <p>Un grafico (oggetto <em>I miei lavori AI</em> del work package Equipment, da aprire in qualunque dashboard) che ogni 10 secondi mostra i <strong>tuoi</strong>
+       lavori: ognuno vede solo i propri.</p>
+    <ul>
+      <li>Una barra per <strong>macchina al lavoro</strong>: macchina, procedura, lotto; la percentuale del lotto, la durata dell'ultimo lotto finito da quella macchina
+          e la stima di fine con l'orario.</li>
+      <li>In fondo a ogni gruppo la barra <strong>Σ total</strong>, nel colore della procedura: lotti finiti, in corso, in coda, stima di fine del gruppo
+          (calcolata sulla velocità attuale delle macchine al lavoro). Le barre delle macchine hanno lo stesso colore, meno saturo.</li>
+      <li>La barra gialla <strong>⚠ failed</strong> quando ci sono lotti in errore: un clic li rimette in coda.</li>
+      <li>Nel piè di pagina del pannello: quanti lavori in corso, in coda e falliti.</li>
+    </ul>
+    <p>Lo stesso grafico si costruisce in ogni ricerca con i nodi <code>Flow/Events/Every</code> → <code>AI/Job/Mine</code> → <code>ECH/Chart/SetData</code>.</p>
+  </section>
+
   <section class="rh-sec" id="rh-sec-nodes" aria-labelledby="rh-sec-nodes-t">
     <h3 id="rh-sec-nodes-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>Nodi nei flow</h3>
     <div class="rh-tablewrap">
@@ -146,6 +214,10 @@
           <tr><td><code>AI/Job/Status</code></td><td>Stato e risultato di un lavoro dal suo numero.</td></tr>
           <tr><td><code>AI/Job/Cancel</code></td><td>Annulla un lavoro in coda o in esecuzione.</td></tr>
           <tr><td><code>AI/Job/Servers</code></td><td>Macchine accese, con classi, modelli e flussi offerti.</td></tr>
+          <tr><td><code>AI/Job/Mine</code></td><td>I tuoi lavori in corso e in coda, una riga per lavoro, con i totali e i falliti di ogni gruppo: per il grafico <em>I miei lavori AI</em>.</td></tr>
+          <tr><td><code>AI/Job/Retry Failed</code></td><td>Rimette in coda i lotti in errore dei tuoi gruppi (tutti, uno, o quello della barra cliccata).</td></tr>
+          <tr><td><code>AI/Procedure/List</code></td><td>Le procedure certificate disponibili per te e su quali macchine.</td></tr>
+          <tr><td><code>AI/Procedure/Run</code></td><td>Lancia una procedura (anche un lavoro per elemento di un elenco), la segue, dà i link ai risultati; <code>retry</code> recupera i lotti falliti.</td></tr>
           <tr><td><code>AI/Help/Ask</code></td><td>Una domanda all'Assistente da un flow.</td></tr>
           <tr><td><code>AI/ComfyUI/Run</code></td><td>Esegue un flusso ComfyUI; con <code>ReseArch/Context/Service</code> in <code>mode</code> = proxy usa il server AI (guida <em>ComfyUI</em>).</td></tr>
         </tbody>
@@ -153,18 +225,14 @@
     </div>
     <p>Per un flusso ComfyUI con <code>AI/Job/Submit</code>: <code>kind</code> = comfy, <code>params</code> = <code>{"flow": "nome", "values": {"key": valore}}</code>;
        le immagini vengono caricate prima. Il risultato, in <code>AI/Job/Status</code>, ha <code>result.outputs.&lt;key&gt;</code> con <code>value</code> (testi, numeri) o <code>url</code> (file).</p>
+    <div class="rh-note">Per ripetere un'azione ogni tot secondi in un pannello usa <code>Flow/Events/Every</code>: <code>Time/Timer</code> scatta solo nel Flow Editor.</div>
   </section>
 
   <section class="rh-sec" id="rh-sec-tools" aria-labelledby="rh-sec-tools-t">
     <h3 id="rh-sec-tools-t"><i class="bi bi-tools" aria-hidden="true"></i>AI tools</h3>
     <p class="rh-where">Menu principale <span class="rh-ui">☰</span> → <span class="rh-ui">AI tools</span></p>
-    <ul>
-      <li><strong>Programmi da scaricare</strong>, con versione e impronta SHA-256: ReseArch Tools (il gestore per Windows), il lettore delle fonti, il worker.</li>
-      <li><strong>Flussi ComfyUI</strong>: i flussi forniti da ReseArch, con ingressi, uscite e le macchine che li sanno eseguire.</li>
-      <li>Per l'amministratore, sotto i flussi: <strong>Carica un flusso</strong>, i <strong>Requisiti</strong> di ognuno (versione di ComfyUI, nodi, modelli con l'indirizzo
-          da cui scaricarli, workflow da aprire in ComfyUI), lo stato di ogni macchina e la <strong>Pausa della coda</strong>, per aggiornare i file del server
-          senza lavori in corso.</li>
-    </ul>
+    <p>La finestra delle macchine della coda (e della gestione a distanza delle tue), dei programmi da scaricare, delle procedure e dei flussi ComfyUI
+       con la loro disponibilità, e per l'amministratore della pausa della coda e del Rebuild dell'indice. Tutto nella guida <strong>AI tools</strong>.</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-tokens" aria-labelledby="rh-sec-tokens-t">
@@ -175,6 +243,7 @@
       <li>Il token si vede <strong>una volta sola</strong>, appena creato: copialo subito nel programma. La piattaforma ne conserva solo un'impronta.</li>
       <li>Si può revocare in ogni momento; un token revocato smette subito di funzionare.</li>
       <li>Un token per programma o per computer: se ne perdi uno, revochi solo quello.</li>
+      <li>Con il permesso <strong>MCP</strong> lo stesso riquadro crea anche i token per collegare un assistente AI esterno (Claude, ChatGPT, Gemini).</li>
     </ul>
   </section>
 
@@ -185,8 +254,10 @@
       <li>Scaricalo da <span class="rh-ui">AI tools</span>, estrai lo zip in una cartella tua e avvia <code>ReseArchTools.cmd</code>: la prima volta prepara Python e crea i collegamenti.</li>
       <li>In <strong>Impostazioni</strong> scrivi l'indirizzo della piattaforma e il tuo token personale.</li>
       <li>In <strong>Pacchetti</strong> installa e aggiorna i programmi; il pulsante Terminale apre una finestra pronta per usarli (per esempio il lettore).</li>
-      <li>Nella sezione <strong>ComfyUI</strong>, dopo aver indicato la cartella di ComfyUI, installa il <strong>ReseArch bridge</strong> e i <strong>nodi per i flussi</strong>.</li>
+      <li>Nella sezione <strong>ComfyUI</strong>, dopo aver indicato la cartella di ComfyUI, installa il <strong>ReseArch Bridge</strong> e i <strong>nodi per i flussi</strong>.</li>
     </ol>
+    <p>Per una macchina che presta il worker: accendi <strong>Avvia all'accesso</strong> e <strong>Comandi da remoto</strong> (così il proprietario la gestisce da
+       AI tools anche da un altro computer) e togli la sospensione automatica di Windows mentre lavora.</p>
     <p>I token sono cifrati sul disco con la protezione di Windows del tuo utente. Il gestore si aggiorna scaricandolo di nuovo ed estraendolo sopra la sua cartella.</p>
   </section>
 
@@ -195,12 +266,15 @@
     <p>Una macchina con una buona scheda video può lavorare per la piattaforma quando è accesa: il <strong>worker</strong> prende i lavori dalla coda e li esegue
        con l'Ollama e il ComfyUI della macchina.</p>
     <ol>
-      <li>L'amministratore assegna alla macchina un <strong>nome</strong> e un <strong>token della macchina</strong> (diverso dal token personale).</li>
-      <li>In ReseArch Tools: Impostazioni → <em>Macchina</em>, nome e token; si scelgono i programmi offerti (Ollama, ComfyUI), le classi di lavoro e quanti lavori insieme.</li>
-      <li>Nella sezione <strong>Worker</strong>, <span class="rh-ui">Accendi</span>. Spento, la macchina non prende lavori.</li>
+      <li>L'amministratore assegna alla macchina un <strong>nome</strong>, un <strong>token della macchina</strong> (diverso dal token personale) e il suo <strong>proprietario</strong>.</li>
+      <li>Su Windows, in ReseArch Tools: Impostazioni → <em>Macchina</em>, nome e token; si scelgono i programmi offerti (Ollama, ComfyUI), le classi di lavoro e quanti
+          lavori insieme; nella sezione <strong>Worker</strong>, <span class="rh-ui">Accendi</span>. Su Linux il worker è un servizio di sistema (<code>systemd</code>):
+          le istruzioni sono nel pacchetto del worker.</li>
+      <li>Dalla finestra <span class="rh-ui">AI tools</span> il proprietario la gestisce anche a distanza: pausa, modelli, aggiornamenti, riavvii, registro; installa le
+          procedure e i flussi e sceglie a chi renderli disponibili.</li>
     </ol>
     <p class="rh-note">Ollama e ComfyUI restano raggiungibili solo dalla macchina stessa (<code>127.0.0.1</code>): non vanno mai aperti alla rete.
-       Su Linux il worker è un servizio di sistema: le istruzioni sono nel pacchetto del worker.</p>
+       Per togliere una macchina da un lavoro lungo senza interromperlo: <em>In pausa</em> (finisce il lavoro in corso e non ne prende altri).</p>
   </section>
 
   <section class="rh-sec" id="rh-sec-privacy" aria-labelledby="rh-sec-privacy-t">
@@ -211,6 +285,8 @@
       <li>Dei lavori la piattaforma tiene solo le <strong>misure di impegno</strong>: modello, macchina, token elaborati, durate.</li>
       <li>I <strong>file dei flussi ComfyUI</strong> (immagini e modelli 3D prodotti) restano <strong>7 giorni</strong>, scaricabili solo da chi ha chiesto il lavoro;
           due giorni prima della scadenza arriva un'e-mail. Le immagini inviate sono cancellate a lavoro finito.</li>
+      <li>Lo stesso per i <strong>file prodotti dalle procedure</strong> (per esempio il CSV di un gruppo di lotti): 7 giorni, con l'e-mail prima della scadenza.
+          Quelli che la procedura aggiunge da sola a un modello (i risultati di una lettura nel file di lettura) restano nel modello.</li>
     </ul>
   </section>
 
@@ -218,11 +294,35 @@
     <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
     <ul>
       <li><strong>Non vedo AI tools né l'Assistente.</strong> Manca il permesso Server AI: chiedilo all'amministratore.</li>
-      <li><strong>«Nessuna macchina disponibile».</strong> Nessuna macchina accesa offre quel modello o quel flusso. <code>AI/Job/Servers</code> mostra cosa c'è.</li>
+      <li><strong>«Nessuna macchina disponibile».</strong> Nessuna macchina accesa offre quel modello, quel flusso o quella procedura a te. <code>AI/Job/Servers</code> e
+          <code>AI/Procedure/List</code> mostrano cosa c'è.</li>
+      <li><strong>Il lavoro resta «in attesa di una macchina».</strong> La procedura aspetta una macchina adatta: accendila, o controlla offerta e modelli in AI tools.</li>
       <li><strong>«Troppi lavori».</strong> Hai raggiunto un limite del tuo profilo: aspetta che i lavori finiscano o annulla quelli che non servono.</li>
+      <li><strong>Una procedura fallisce subito su una macchina.</strong> Mancano un modello o un modulo Python (per esempio PyMuPDF): guarda il <em>Registro</em> della
+          macchina in AI tools. Il lotto torna da solo in coda per un'altra macchina; spegni l'offerta di quella macchina finché non è sistemata.</li>
       <li><strong>Il programma risponde 401.</strong> Token personale errato o revocato: creane uno nuovo nel profilo.</li>
       <li><strong>Worker: CERTIFICATE_VERIFY_FAILED.</strong> Windows non riconosce il certificato del sito: aggiorna i certificati di Windows o usa ReseArch Tools, che porta i suoi.</li>
-      <li><strong>Una macchina risulta spenta mentre lavora.</strong> Le macchine si annunciano ogni pochi secondi: se resta spenta, controlla il registro del worker in ReseArch Tools.</li>
+      <li><strong>Una macchina risulta spenta mentre lavora.</strong> Le macchine si annunciano ogni pochi secondi: se resta spenta, controlla il registro del worker.
+          Un'interruzione di rete breve non ferma le procedure: il worker riprova per mezz'ora.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-capabilities" data-help="help-abilitazioni">
+        <i class="bi bi-person-check" aria-hidden="true"></i> Abilitazioni
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-comfyui" data-help="help-comfyui">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> ComfyUI
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-lettura" data-help="help-lettura-fonti">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti
+      </button>
+    </div>
   </section>
 </div>

@@ -1,5 +1,5 @@
 // app/OLY_sub_modules/OLY-layers.mjs
-// Catalogo dei servizi (lib/map-services.json) e costruzione dei layer di OLY (_doc/module-oly-openlayers.md §8).
+// Catalogo dei servizi (lib/map-services.json) e costruzione dei layer di OLY (_doc/module-oly-openlayers.md §4).
 //
 // Un modello = un layer, riconosciuto dall'estensione del file e dalla spec:
 //   .geojson / .json      → vettoriale GeoJSON      (spec: style, dataProjection)

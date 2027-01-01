@@ -1,0 +1,226 @@
+<meta charset="utf-8">
+<!--
+  Guida: la finestra Abilitazioni (profili, APP, template, permessi, limiti del server AI, CSP).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Abilitazioni" }
+  Copre: ui/modal_capabilities.php, ui/modal_capabilities.js, ui/modal_capabilities_tools.php, api/app_catalog.php (user_caps, cap_perm_labels)
+  Aggiornata: 2027-01-01
+  Fonti: _doc (abilitazioni: capabilities-apps-templates-nodes-design), _doc/arch-server-ai-spark.md §3.
+  Nessuno script. Agganci: #rh-help, #rh-sec-what, #rh-sec-profiles, #rh-sec-grants, #rh-sec-ai, #rh-sec-members,
+  #rh-sec-apps, #rh-sec-csp, #rh-sec-tips, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-person-check" aria-hidden="true"></i> Abilitazioni</h2>
+  <p class="rh-lead">
+    Le abilitazioni decidono <strong>cosa può fare</strong> ogni utente sulla piattaforma, al di là del suo ruolo nelle ricerche:
+    quali APP può usare per creare oggetti, quali template vede, se può usare il server AI, collegare un assistente esterno
+    o validare i flow. Si assegnano per <strong>profili</strong>. La finestra è dell'amministratore.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-what"><i class="bi bi-info-circle" aria-hidden="true"></i>Come funziona</a></li>
+      <li><a href="#rh-sec-profiles"><i class="bi bi-collection" aria-hidden="true"></i>Profili</a></li>
+      <li><a href="#rh-sec-grants"><i class="bi bi-check2-square" aria-hidden="true"></i>Cosa dà un profilo</a></li>
+      <li><a href="#rh-sec-ai"><i class="bi bi-cpu" aria-hidden="true"></i>Limiti del server AI</a></li>
+      <li><a href="#rh-sec-members"><i class="bi bi-people" aria-hidden="true"></i>Utenti assegnati</a></li>
+      <li><a href="#rh-sec-apps"><i class="bi bi-grid" aria-hidden="true"></i>Scheda APP</a></li>
+      <li><a href="#rh-sec-csp"><i class="bi bi-shield-check" aria-hidden="true"></i>Scheda CSP</a></li>
+      <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-what" aria-labelledby="rh-sec-what-t">
+    <h3 id="rh-sec-what-t"><i class="bi bi-info-circle" aria-hidden="true"></i>Come funziona</h3>
+    <ul>
+      <li>Menu ☰ → <span class="rh-ui">Abilitazioni</span> <span class="rh-badge">amministratore</span>. Tre schede: <strong>Profili</strong>,
+          <strong>APP</strong>, <strong>CSP</strong>.</li>
+      <li>Le abilitazioni di un utente sono l'<strong>unione</strong> dei suoi profili, più quelli che <em>valgono per tutti</em>.
+          Basta un profilo che dia una cosa perché l'utente la abbia.</li>
+      <li>L'<strong>amministratore ha sempre tutto</strong>: non serve assegnargli profili.</li>
+      <li>Abilitazioni e <strong>ruoli</strong> sono cose diverse: il ruolo (Responsabile scientifico, WP Leader, Ricercatore, Collaboratore)
+          decide cosa vedi e modifichi in una ricerca; l'abilitazione decide quali strumenti hai. Servono entrambi: per esempio
+          per validare i flow di una ricerca servono il permesso e un ruolo in quella ricerca.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-profiles" aria-labelledby="rh-sec-profiles-t">
+    <h3 id="rh-sec-profiles-t"><i class="bi bi-collection" aria-hidden="true"></i>Profili</h3>
+    <p>A sinistra l'elenco dei profili; <span class="rh-ui">Nuovo profilo</span> ne crea uno (il nome è obbligatorio). Selezionato un profilo,
+       a destra si scelgono cosa dà e a chi. <span class="rh-ui">Salva profilo</span> registra tutto insieme; cambiando profilo con modifiche
+       non salvate la finestra chiede se scartarle. <span class="rh-ui">Elimina profilo</span> lo toglie a tutti i suoi utenti.</p>
+    <p>Un profilo con <strong>Vale per tutti gli utenti</strong> non si assegna: lo hanno tutti (esclusi gli ospiti dove la funzione lo vieta,
+       come il server AI).</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-grants" aria-labelledby="rh-sec-grants-t">
+    <h3 id="rh-sec-grants-t"><i class="bi bi-check2-square" aria-hidden="true"></i>Cosa dà un profilo</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Voci di un profilo</caption>
+        <thead><tr><th scope="col">Voce</th><th scope="col">Effetto</th></tr></thead>
+        <tbody>
+          <tr><td><strong>APP</strong></td><td>le APP con accesso <em>su abilitazione</em> (scheda APP) con cui l'utente può <strong>creare</strong> oggetti.
+              Le altre sono già per tutti (<em>già per tutti</em>) o solo dell'amministratore (<em>solo admin</em>).</td></tr>
+          <tr><td><strong>Template</strong> → <span class="rh-ui">Vede i template avanzati</span></td><td>nella finestra Modelli propone anche i template
+              <em>avanzati</em> dei <code>mod_spec</code> (quelli <em>base</em> li vedono tutti).</td></tr>
+          <tr><td><strong>Permessi</strong> → validare i flow</td><td>può validare i flow con nodi critici (codice) nelle ricerche in cui ha un ruolo
+              (finestra <span class="rh-ui">Validazione flow</span>).</td></tr>
+          <tr><td><strong>Permessi</strong> → server AI</td><td>può usare il server AI condiviso: Assistente, nodi AI, procedure, finestra
+              <span class="rh-ui">AI tools</span>, token personali per i programmi.</td></tr>
+          <tr><td><strong>Permessi</strong> → MCP</td><td>può collegare assistenti AI esterni (Claude, ChatGPT, Gemini) alla piattaforma, con i token MCP
+              del Profilo utente.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rh-note">Le regole sulle APP limitano la <strong>creazione</strong> di oggetti, mai la <strong>visualizzazione</strong>:
+      chi non ha un'APP apre comunque gli oggetti che può vedere.</div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-ai" aria-labelledby="rh-sec-ai-t">
+    <h3 id="rh-sec-ai-t"><i class="bi bi-cpu" aria-hidden="true"></i>Limiti del server AI</h3>
+    <p>Nel profilo, il riquadro <strong>Limiti del server AI</strong> stabilisce quanto ciascun utente può chiedere insieme:</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Limiti per persona del server AI</caption>
+        <thead><tr><th scope="col">Campo</th><th scope="col">Cosa conta</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rh-ui">Batch insieme</span></td><td>lavori batch in esecuzione nello stesso momento, su tutte le macchine
+              (per esempio lotti di una procedura o fonti lette in parallelo)</td></tr>
+          <tr><td><span class="rh-ui">Realtime in coda</span></td><td>lavori realtime in coda o in esecuzione</td></tr>
+          <tr><td><span class="rh-ui">Batch in coda</span></td><td>lavori batch in coda o in esecuzione</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Vuoto = valore predefinito della piattaforma (mostrato in grigio). Chi è in più profili ha il valore <strong>più alto</strong>.
+       Questi limiti valgono anche per gli amministratori. Ogni macchina ha poi i suoi posti (quanti lavori fa insieme): un utente con
+       «Batch insieme» alto occupa tutte le macchine libere, non di più.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-members" aria-labelledby="rh-sec-members-t">
+    <h3 id="rh-sec-members-t"><i class="bi bi-people" aria-hidden="true"></i>Utenti assegnati</h3>
+    <p>Nel riquadro <strong>Utenti assegnati</strong> si spuntano le persone del profilo; <span class="rh-ui">Cerca utente…</span> filtra l'elenco e
+       <span class="rh-ui">Mostra solo gli assegnati</span> nasconde gli altri. Accanto al titolo, quanti sono. Gli amministratori sono segnati
+       «ha già tutto».</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-apps" aria-labelledby="rh-sec-apps-t">
+    <h3 id="rh-sec-apps-t"><i class="bi bi-grid" aria-hidden="true"></i>Scheda APP</h3>
+    <p>Una riga per APP (codice e nome), con:</p>
+    <ul>
+      <li><strong>Accesso</strong>: <em>per tutti</em>, <em>su abilitazione (profili)</em> o <em>solo amministratore</em>: chi può creare oggetti con quell'APP.</li>
+      <li><strong>Stato</strong>: <em>Attiva</em>, <em>Beta</em> o <em>Nascosta</em>. Nascosta = non proposta per i nuovi oggetti, ma gli oggetti che
+          ci sono si aprono comunque.</li>
+      <li><strong>Ordine</strong> in cui le APP sono proposte.</li>
+    </ul>
+    <p><span class="rh-ui">Salva APP</span> registra le modifiche della scheda.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-csp" aria-labelledby="rh-sec-csp-t">
+    <h3 id="rh-sec-csp-t"><i class="bi bi-shield-check" aria-hidden="true"></i>Scheda CSP</h3>
+    <p>La <em>Content-Security-Policy</em> dice al browser da quali siti la piattaforma può caricare script, immagini, caratteri, frame.
+       In modalità di sola segnalazione non blocca nulla: il browser segnala ciò che bloccherebbe. Qui le segnalazioni raccolte, per
+       direttiva, origine bloccata, pagina, quante volte e l'ultima. Quando restano solo domini noti e voluti, la regola si può rendere attiva.
+       <span class="rh-ui">Svuota segnalazioni</span> ricomincia la raccolta.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
+    <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
+    <ul>
+      <li><strong>Un utente non vede un'APP fra quelle per nuovi oggetti.</strong> L'APP è <em>su abilitazione</em> e nessun suo profilo la dà,
+          oppure è <em>Nascosta</em>.</li>
+      <li><strong>Non vede AI tools né l'Assistente.</strong> Manca il permesso server AI in tutti i suoi profili (gli ospiti non lo hanno mai).</li>
+      <li><strong>Non riesce a creare un token MCP.</strong> Manca il permesso MCP.</li>
+      <li><strong>Ha il permesso di validare ma non vede i flow da validare.</strong> Serve anche un ruolo nella ricerca di quei flow.</li>
+      <li><strong>«Troppi lavori» sul server AI.</strong> Ha raggiunto un limite: alzalo in un suo profilo (vale il valore più alto).</li>
+      <li><strong>Ho cambiato un profilo ma l'utente non vede la differenza.</strong> Il server applica subito le nuove abilitazioni, ma menu e finestre della pagina si aggiornano quando l'utente la ricarica.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-welcome" data-help="help-benvenuto">
+        <i class="bi bi-house" aria-hidden="true"></i> Benvenuto: ruoli e menu
+      </button>
+    </div>
+  </section>
+</div>

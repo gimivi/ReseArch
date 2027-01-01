@@ -53,7 +53,8 @@ require_once __DIR__ . '/../api/i18n.php';
             <div class="border rounded p-2" style="min-height: 200px;">
             <div class="d-flex align-items-center mb-2">
                 <div class="small text-muted"><?= te('modal.tree_obj.models_heading.@') ?></div>
-                <button type="button" class="btn btn-primary btn-sm ms-auto" id="treeObjLoadBtn" disabled><?= te('modal.tree_obj.load') ?></button>
+                <button type="button" class="btn btn-outline-secondary btn-sm ms-auto me-2 d-none" id="treeObjModelsToggleAll"></button>
+                <button type="button" class="btn btn-primary btn-sm" id="treeObjLoadBtn" disabled><?= te('modal.tree_obj.load') ?></button>
             </div>
 
             <div id="treeObjModelsArea"></div>
@@ -67,6 +68,7 @@ require_once __DIR__ . '/../api/i18n.php';
               <div class="d-flex align-items-center mb-2">
                 <div class="small text-muted"><?= te('modal.tree_obj.flows_heading') ?></div>
                 <div class="ms-auto small text-muted" id="treeObjFlowsCount"></div>
+                <button type="button" class="btn btn-outline-secondary btn-sm ms-2 d-none" id="treeObjFlowsToggleAll"></button>
               </div>
 
               <div id="treeObjFlowsArea"></div>

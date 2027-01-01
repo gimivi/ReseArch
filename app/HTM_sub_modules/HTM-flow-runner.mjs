@@ -26,7 +26,7 @@ import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
  * caricamento embedded qui sotto (Contesto 3) sia da _injectTestContext in
  * model_FLE.mjs (Contesto 1, test dev-mode): UNA sola definizione, per non
  * andare fuori sincrono come già accaduto fra MPS-flow-runner.mjs e
- * model_FLE.mjs prima del fix (vedi module-fle-architettura.md §4.1).
+ * model_FLE.mjs prima del fix (vedi module-fle-architettura.md §4).
  *
  * container è un getter lazy: il div del documento viene ricreato ogni volta
  * che model_HTM.mjs cambia documento o ricarica — i nodi devono sempre

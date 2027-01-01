@@ -81,4 +81,17 @@ I punti (finestra Punti, Az/Ze in gradi decimali e pixel dell\'immagine) si salv
 Non serve scriverli a mano: finestra Visita → "Nuovo collegamento verso…" → Posiziona (clic sul panorama) → Salva. Sostituire 101/102 con i mod_id veri.
 Vista iniziale, viste, punti e annotazioni restano nel mod_spec di ciascun panorama.', '{"psg": {"start": {"yaw": 0, "pitch": 0, "zoom": 30}, "resolution": 256, "tour": {"links": {"101": [{"to": 102, "az": 90, "ze": 95, "label": "Sala 2"}], "102": [{"to": 101, "az": 270, "ze": 95, "label": "Sala 1"}]}}}}', 30, 1);
 
+-- (2026-12-31) App SQT: database SQLite di un oggetto (stesso contenuto di install/upgrade/2026-12-31_SQT_app.sql)
+INSERT INTO `mod_spec_templates` (`app_cod`, `tpl_name`, `tpl_level`, `tpl_help`, `tpl_spec`, `tpl_sort`, `is_active`) VALUES
+('SQT', 'SQT — Database SQLite', 'base', 'Il FILE del modello è un database SQLite (.sqlite, .sqlite3, .db) nella cartella del WorkPackage. Il menu a sinistra elenca tabelle e viste del file; la griglia è quella di MYS (doppio clic per modificare, ricerca, colonne, nodi dei flow DBS/MYS/*).
+Chi può modificare il modello (autori, WP Leader, PI) può modificare il database; gli altri lo consultano. Le viste si modificano solo se il file ha un trigger INSTEAD OF.
+Campi (tutti facoltativi):
+- table: tabella aperta all\'inizio; tables: voci del menu (senza: tutte).
+- pageSize, limit: righe per pagina e righe caricate, per tutte le tabelle.
+- where, orderBy: filtri e ordine della tabella principale, come in MYS.
+- columns, fields, searchFields, busKey, editable, actions: per la tabella principale (valore semplice) o per tabella ({"nome_tabella": valore}). Senza columns le colonne vengono dal file; busKey predefinito = chiave della tabella.
+- stamp: colonne scritte dal server, {"colonna": "user" | "user_name" | "now"}.
+- readonly: true = nessuna modifica.', '{"pageSize": 50, "limit": 2000}', 10, 1),
+('SQT', 'SQT — Lettura delle fonti', 'advanced', 'File di lettura (install/sqlite/lettura_vuoto.sqlite, _doc/arch-letture-fonti.md §10): si apre sulla vista delle proposte (v_proposte, colonne in italiano). Si modificano stato, commento, schede collegate e le correzioni di soggetto, relazione, oggetto, ruolo, quando, luogo; chi ha rivisto e quando lo scrive il server. Anche v_schede (classe, nome, descrizione, nota, Wikidata) e v_termini (decisione, voce del glossario) si modificano; le altre tabelle restano nel menu.', '{"table": "v_proposte", "pageSize": 50, "limit": 2000, "searchFields": ["soggetto", "oggetto", "citazione"], "stamp": {"v_proposte": {"rivisto_da_id": "user", "rivisto_da": "user_name", "rivisto_il": "now"}}}', 20, 1);
+
 COMMIT;

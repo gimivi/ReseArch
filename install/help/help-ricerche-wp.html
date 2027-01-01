@@ -1,0 +1,191 @@
+<meta charset="utf-8">
+<!--
+  Guida: Ricerche e work package.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Ricerche e work package" }
+  Copre: ui/modal_researches.php, ui/modal_workpackages.php, ui/modal_permits.php, ui/modal_item_authors.php, ui/modal_research_images.php, ui/modal_workpackage_images.php
+  Aggiornata: 2027-01-01 (anteprime dei loghi sul colore della ricerca)
+  Fonti: _doc (ruoli e visibilità: roles-levels-visibility-model), memorie wp-move-to-research, pi-wpl-change-rules.
+  Nessuno script. Agganci: #rh-help, #rh-sec-roles, #rh-sec-research, #rh-sec-wp, #rh-sec-people, #rh-sec-authors, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-boxes" aria-hidden="true"></i> Ricerche e work package</h2>
+  <p class="rh-lead">
+    Come si creano e si organizzano <strong>ricerche</strong> e <strong>work package</strong>, chi vi partecipa e con quale ruolo, chi modifica gli oggetti e i modelli (autori e collaboratori), come si sposta un work package in un'altra ricerca e come si cambiano responsabile scientifico e responsabile di work package.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-roles"><i class="bi bi-person-badge" aria-hidden="true"></i>Ruoli</a></li>
+      <li><a href="#rh-sec-research"><i class="bi bi-journal-richtext" aria-hidden="true"></i>Ricerche</a></li>
+      <li><a href="#rh-sec-wp"><i class="bi bi-box" aria-hidden="true"></i>Work package</a></li>
+      <li><a href="#rh-sec-people"><i class="bi bi-people" aria-hidden="true"></i>Persone</a></li>
+      <li><a href="#rh-sec-authors"><i class="bi bi-pencil" aria-hidden="true"></i>Autori</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-roles" aria-labelledby="rh-sec-roles-t">
+    <h3 id="rh-sec-roles-t"><i class="bi bi-person-badge" aria-hidden="true"></i>Ruoli</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Ruoli nelle ricerche e nei work package</caption>
+        <thead><tr><th scope="col">Ruolo</th><th scope="col">Dove</th><th scope="col">Cosa può fare</th></tr></thead>
+        <tbody>
+          <tr><td>Responsabile scientifico (P)</td><td>ricerca</td><td>uno per ricerca: gestisce la ricerca, i suoi work package e le persone</td></tr>
+          <tr><td>Responsabile di work package (W)</td><td>work package</td><td>gestisce il work package: cartelle, caricamenti, oggetti, modelli, flow, persone del WP</td></tr>
+          <tr><td>Ricercatore (I)</td><td>work package</td><td>crea e modifica oggetti, modelli e flow (i suoi flow aspettano la validazione)</td></tr>
+          <tr><td>Collaboratore (C)</td><td>work package</td><td>modifica gli elementi di cui è collaboratore</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Il ruolo sulla <strong>piattaforma</strong> (dato dall'amministratore) decide a quali ruoli si può essere nominati: per esempio solo chi ha il ruolo di
+       piattaforma «Responsabile scientifico» può esserlo di una ricerca.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-research" aria-labelledby="rh-sec-research-t">
+    <h3 id="rh-sec-research-t"><i class="bi bi-journal-richtext" aria-hidden="true"></i>Gestione ricerche</h3>
+    <p>Dalla pagina di scelta della ricerca (non dalla dashboard), per l'amministratore e i responsabili scientifici.</p>
+    <ul>
+      <li><span class="rh-ui">Nuova ricerca</span>: titolo, anno e il <strong>nome della cartella</strong> sul server (massimo 30 caratteri, senza spazi, solo lettere,
+          numeri e <code>_</code>; la prima lettera diventa maiuscola).</li>
+      <li>Nell'elenco si modificano le celle con un clic; sottotitolo, abstract e didascalia si aprono in un editor esteso.</li>
+      <li><strong>Visibilità</strong>: <em>Privata</em>, <em>Gruppo di lavoro</em>, <em>Pubblica</em>, <em>Ospiti</em>, <em>Divulgazione</em> — chi vede la ricerca nell'elenco.</li>
+      <li><strong>Immagini</strong> della ricerca: si trascinano nel riquadro, si inquadrano (trascina, rotella per lo zoom, doppio clic per ricominciare) e si salvano
+          già ritagliate (massimo 5 MB; un avviso se il ritaglio è a bassa risoluzione; le vecchie restano con la data nel nome). Più il <strong>colore</strong> della
+          ricerca, usato come sfondo dell'intestazione quando la ricerca è scelta. I riquadri del logo della ricerca e del logo dei partner
+          usano lo stesso colore come sfondo, così vedi il logo come apparirà nell'intestazione (il file salvato resta trasparente).</li>
+    </ul>
+    <h4>Cambiare il responsabile scientifico <span class="rh-badge">amministratore</span></h4>
+    <p><span class="rh-ui">Cambia responsabile scientifico</span>: si sceglie fra gli utenti con ruolo di piattaforma «Responsabile scientifico». La ricerca ne ha uno solo:
+       quello di prima resta nella ricerca come ricercatore.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-wp" aria-labelledby="rh-sec-wp-t">
+    <h3 id="rh-sec-wp-t"><i class="bi bi-box" aria-hidden="true"></i>Work package</h3>
+    <ul>
+      <li><span class="rh-ui">Nuovo WP</span>: titolo e nome della cartella (stesse regole della ricerca), ordine e visibilità. Doppio clic sulle celle per modificare.</li>
+      <li><strong>Immagini</strong> del work package, come per la ricerca (ritaglio dall'anteprima).</li>
+    </ul>
+    <h4>Cambiare il responsabile di work package</h4>
+    <p>Per l'amministratore e il responsabile scientifico: <span class="rh-ui">Cambia responsabile di WP</span>. Si sceglie fra responsabili di work package e ricercatori
+       della ricerca (un ricercatore diventa anche responsabile di work package nella ricerca); quello di prima diventa ricercatore in questo work package.</p>
+    <h4>Spostare un work package in un'altra ricerca</h4>
+    <p><span class="rh-ui">Sposta in…</span> porta il work package, con la sua cartella e tutti i file, in un'altra ricerca di cui sei responsabile scientifico.
+       Prima la finestra fa dei <strong>controlli</strong>:</p>
+    <ul>
+      <li><strong>in rosso</strong> quelli da risolvere (per esempio responsabili e membri che non fanno parte della ricerca di destinazione, una cartella con lo stesso nome,
+          collegamenti con altri work package della stessa ricerca, percorsi scritti per intero verso la cartella del work package), ognuno con cosa fare;</li>
+      <li><strong>in giallo</strong> gli avvisi, che non bloccano (collegamenti con altre ricerche, che restano validi; autori che non vedranno più il work package;
+          un assistente collegato a una dashboard del work package).</li>
+    </ul>
+    <p>Sistemato qualcosa in un'altra finestra, <span class="rh-ui">Controlla di nuovo</span>; <span class="rh-ui">Sposta</span> si attiva quando non resta nulla in rosso.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-people" aria-labelledby="rh-sec-people-t">
+    <h3 id="rh-sec-people-t"><i class="bi bi-people" aria-hidden="true"></i>Persone</h3>
+    <ul>
+      <li><strong>Utenti della ricerca</strong> (menu ☰ → Permessi, per il responsabile scientifico): il ruolo di ogni ricercatore nella ricerca corrente.</li>
+      <li><strong>Utenti del work package</strong> (per responsabile scientifico e responsabile di WP): il ruolo nel work package corrente, fra le persone
+          della ricerca con ruolo di ricercatore o di responsabile.</li>
+      <li>In entrambe: le modifiche si salvano insieme, e <span class="rh-ui">Invia email ai selezionati</span> scrive a più persone.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-authors" aria-labelledby="rh-sec-authors-t">
+    <h3 id="rh-sec-authors-t"><i class="bi bi-pencil" aria-hidden="true"></i>Autori e collaboratori</h3>
+    <p>Oggetti e modelli hanno <strong>autori</strong> e <strong>collaboratori</strong>: sono loro (oltre a responsabile scientifico e di WP) a poterli modificare.</p>
+    <ul>
+      <li>Gli autori si scelgono fra responsabile scientifico, responsabili e ricercatori del work package; i collaboratori fra i collaboratori del work package.</li>
+      <li>L'elenco lo gestiscono amministratore, responsabile scientifico, responsabile del work package e gli autori stessi; per gli altri è in sola consultazione.</li>
+      <li>L'ordine dell'elenco è quello con cui gli autori compaiono (per esempio nei dettagli della Tree object).</li>
+    </ul>
+    <p class="rh-where">Si apre dalla colonna <em>Autori</em> delle finestre Oggetti e Modelli.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-benvenuto" data-help="help-benvenuto">
+        <i class="bi bi-house" aria-hidden="true"></i> Benvenuto: ruoli e menu
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-workflow-oggetto" data-help="help-workflow-oggetto">
+        <i class="bi bi-diagram-2" aria-hidden="true"></i> Definire un oggetto
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-amministrazione" data-help="help-amministrazione">
+        <i class="bi bi-shield-lock" aria-hidden="true"></i> Amministrazione
+      </button>
+    </div>
+  </section>
+</div>

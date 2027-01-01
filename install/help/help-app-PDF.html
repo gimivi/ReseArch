@@ -5,7 +5,9 @@
 
   Fonti: app/model_PDF.mjs (_loadDoc: legge spread, rotation, textLayer dalla spec di ogni modello), template "PDF"
   di mod_spec_templates (allineato con sql/migration_mod_spec_templates_2026-10-13.sql), _doc/module-pdf-viewer.md.
-  Nessuno script. Agganci per un flow: #rh-help, #rh-sec-file, #rh-tpl-pdf, #rh-sec-notes, #rh-sec-tips
+  Copre: app/model_PDF.mjs, app/PDF_sub_modules/*, api/pdf_highlights_tool.php, api/pdf_reading_highlights.php
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci per un flow: #rh-help, #rh-sec-file, #rh-tpl-pdf, #rh-sec-notes, #rh-sec-reading, #rh-sec-tips, #rh-sec-guides
 -->
 <style>
   .rh-help {
@@ -91,7 +93,9 @@
       <li><a href="#rh-sec-file"><i class="bi bi-files" aria-hidden="true"></i>Modelli</a></li>
       <li><a href="#rh-tpl-pdf"><i class="bi bi-braces" aria-hidden="true"></i>Il template</a></li>
       <li><a href="#rh-sec-notes"><i class="bi bi-highlighter" aria-hidden="true"></i>Annotazioni e viste</a></li>
+      <li><a href="#rh-sec-reading"><i class="bi bi-journal-text" aria-hidden="true"></i>Fonti e letture</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -129,6 +133,11 @@
               <strong>tabelle di una ricerca</strong> invece che in quelle comuni della piattaforma. Il nome è solo una chiave: database e tabelle
               corrispondenti li dichiara l'amministratore sul server (<code>cfg/pdf_highlights_schema.php</code>). Senza la chiave, o con un nome
               che il server non conosce, si usano le tabelle comuni.</td></tr>
+          <tr><td><code>reading</code></td><td>un oggetto</td><td>Facoltativo. Descrive il PDF come <strong>fonte</strong> della procedura <em>Lettura delle fonti</em>:
+              <code>source_key</code> (codice unico), <code>title</code>, <code>author</code>, <code>year</code>, <code>kind</code>, <code>method</code>
+              (<code>"pdf"</code> o <code>"immagine"</code> per le scansioni senza testo), <code>double_page</code>. Sotto, <a href="#rh-sec-reading">Fonti e letture</a>.</td></tr>
+          <tr><td><code>readings</code></td><td>un elenco</td><td>Facoltativo. Mostra le citazioni di uno o più <strong>file di lettura</strong> come evidenziazioni in sola lettura:
+              <code>[{"mod_id": 915, "source_key": "valenti_romor_2019"}]</code>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -159,13 +168,43 @@
     <p class="rh-note">Modificare ed eliminare un'annotazione può solo chi l'ha scritta, oppure il responsabile scientifico della ricerca o l'amministratore.</p>
   </section>
 
+  <section class="rh-sec" id="rh-sec-reading" aria-labelledby="rh-sec-reading-t">
+    <h3 id="rh-sec-reading-t"><i class="bi bi-journal-text" aria-hidden="true"></i>Fonti e letture</h3>
+    <ul>
+      <li>Un PDF con <code>reading</code> nella spec è una <strong>fonte</strong>: compare fra le fonti dello strumento <em>Lettura delle fonti</em>
+          del suo work package e di quelli con cui è condiviso.</li>
+      <li>Con <code>readings</code> il pannello mostra le citazioni trovate dalla lettura, con un tipo (colore) per stato della proposta (<em>Lettura: proposta, accettata, dubbia,
+          rifiutata</em>) Sono in <strong>sola lettura</strong>: si cambiano rivedendo le proposte nel file di lettura, non nel PDF.
+          Il filtro dei tipi dell'elenco Annotazioni le mostra o le nasconde come le altre.</li>
+      <li>Un PDF di <strong>un altro work package</strong> (condiviso, o aperto da un flow con <code>PDF/Document/Open</code> e il suo <code>mod_id</code>) si apre
+          anche se non è collegato all'oggetto: le sue annotazioni si leggono ma non si modificano; si scrivono solo nel work package del PDF.</li>
+    </ul>
+  </section>
+
   <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
     <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
     <ul>
       <li><strong>Non riesco a selezionare il testo.</strong> Il livello di testo è spento: attivalo dalla barra o metti <code>"textLayer": true</code>.</li>
       <li><strong>Il testo non si seleziona neanche col livello acceso.</strong> Il PDF è una scansione senza testo: va prima passato da un programma di riconoscimento del testo (OCR). Le viste invece funzionano sempre.</li>
       <li><strong>Le evidenziazioni sono spostate dopo una rotazione.</strong> Non dovrebbe succedere: le posizioni si adattano alla rotazione corrente. Se succede, segnalalo con il nome del documento.</li>
+      <li><strong>Non posso modificare un'evidenziazione.</strong> È di una lettura (si cambia nel file di lettura) o il PDF è di un altro work package.</li>
       <li><strong>Documento lento.</strong> Le pagine si disegnano quando ci arrivi; i PDF di molte centinaia di pagine con immagini pesanti restano comunque lenti allo zoom alto.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-PDF">
+        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Usare il pannello PDF
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-PDF">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-lettura" data-help="help-lettura-fonti">
+        <i class="bi bi-journal-text" aria-hidden="true"></i> Lettura delle fonti
+      </button>
+    </div>
   </section>
 </div>

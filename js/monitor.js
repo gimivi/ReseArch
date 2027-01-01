@@ -32,6 +32,11 @@
         try {
             const body = new URLSearchParams({ page: PAGE });
             const res  = await fetch(ENDPOINT, { method: 'POST', body });
+            // utente sospeso dall'amministratore: la sessione è già chiusa (api/user_status.php)
+            if (res.status === 403) {
+                const j = await res.json().catch(() => null);
+                if (j && j.locked) { (window.top || window).location.href = 'index.php?locked=1'; return; }
+            }
             if (!res.ok) return;
             const data = await res.json();
             if (typeof data.active_count === 'number') {

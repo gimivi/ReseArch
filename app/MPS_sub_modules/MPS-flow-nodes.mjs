@@ -480,7 +480,7 @@ export function registerMPSFlowNodes() {
     // ─────────────────────────────────────────────────────────────────────────
     // MPS/Marker — segnaposto creati dal flow (2026-10-20), 2D e 3D.
     // Stato in model_MPS.mjs (state.flowMarkers, _addFlowMarker…); qui solo i nodi.
-    // Colori per comportamento (module-fle-architettura.md §10).
+    // Colori per comportamento (guide-fle-regole-nodi.md §10).
     // ─────────────────────────────────────────────────────────────────────────
     const C_ABSTRACT = ['#14532d', '#166534'];   // Creazione astratta: lo stile
     const C_CREATE   = ['#064e3b', '#065f46'];   // Creazione intensa: segnaposto sulla mappa

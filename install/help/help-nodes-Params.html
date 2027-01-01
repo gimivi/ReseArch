@@ -1,0 +1,323 @@
+<meta charset="utf-8">
+<!--
+  Guida SINTETICA dei nodi Dati, calcoli e strumenti: famiglie e una riga per nodo, per dare una prima idea.
+  Porte, formati e proprietà NON vanno qui: stanno nell'editor dei flow (pannello "Help nodo selezionato",
+  desc e portHelp dei nodi). Pulsanti data-help: flow-help-caller.clipboard.json.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: Dati, calcoli e strumenti" }
+  Copre: app/FLE_sub_modules/FLE-nodes.mjs, FLE-scene-nodes.mjs, FLE-device-nodes.mjs, FLE-survey-nodes.mjs, lib/litegraph (nodi nativi)
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-const, #rh-sec-arrays, #rh-sec-objects, #rh-sec-vars, #rh-sec-scene, #rh-sec-text, #rh-sec-math, #rh-sec-debug, #rh-sec-iot, #rh-sec-media, #rh-sec-survey, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-sliders" aria-hidden="true"></i> Dati, calcoli e strumenti</h2>
+  <p class="rh-lead">
+    I nodi che preparano e trasformano i dati: costanti, elenchi, oggetti, tabelle e CSV, variabili, testi, calcoli e vettori; i nodi per controllare un flow mentre lo costruisci; e alcuni strumenti: dispositivi IoT, audio e MIDI, rilievo da panorami.
+    Ingressi, uscite e formato dei dati sono nell'editor dei flow: seleziona il nodo e premi
+    <span class="rh-ui"><i class="bi bi-question-circle" aria-hidden="true"></i> Help nodo selezionato</span> nella barra dell'editor.
+  </p>
+  <p class="rh-where">Nel menu dell'editor: <span class="rh-ui">Params</span>, <span class="rh-ui">Maths</span>, <span class="rh-ui">String</span>, <span class="rh-ui">Vector</span>, <span class="rh-ui">Debug</span>, <span class="rh-ui">IoT</span>, <span class="rh-ui">Media</span>, <span class="rh-ui">Tools</span>, <span class="rh-ui">Logic</span>, <span class="rh-ui">File IO</span>, <span class="rh-ui">Interface</span>. Funzionano ovunque. I nodi segnati «°» sono quelli originali di LiteGraph: qui sono raggruppati, non elencati uno per uno.</p>
+
+  <nav aria-label="Famiglie di nodi">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-const"><i class="bi bi-123" aria-hidden="true"></i>Costanti e comandi sul nodo</a></li>
+      <li><a href="#rh-sec-arrays"><i class="bi bi-list-ol" aria-hidden="true"></i>Elenchi</a></li>
+      <li><a href="#rh-sec-objects"><i class="bi bi-braces" aria-hidden="true"></i>Oggetti e dati</a></li>
+      <li><a href="#rh-sec-vars"><i class="bi bi-box-seam" aria-hidden="true"></i>Variabili</a></li>
+      <li><a href="#rh-sec-scene"><i class="bi bi-box" aria-hidden="true"></i>Scene descritte in JSON</a></li>
+      <li><a href="#rh-sec-logic"><i class="bi bi-toggles" aria-hidden="true"></i>Logica</a></li>
+      <li><a href="#rh-sec-text"><i class="bi bi-fonts" aria-hidden="true"></i>Testi</a></li>
+      <li><a href="#rh-sec-math"><i class="bi bi-calculator" aria-hidden="true"></i>Calcoli e vettori</a></li>
+      <li><a href="#rh-sec-debug"><i class="bi bi-bug" aria-hidden="true"></i>Controllare un flow</a></li>
+      <li><a href="#rh-sec-iot"><i class="bi bi-cpu-fill" aria-hidden="true"></i>Dispositivi (IoT)</a></li>
+      <li><a href="#rh-sec-media"><i class="bi bi-music-note-beamed" aria-hidden="true"></i>Immagini, audio e MIDI</a></li>
+      <li><a href="#rh-sec-survey"><i class="bi bi-rulers" aria-hidden="true"></i>Rilievo da panorami</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-const" aria-labelledby="rh-sec-const-t">
+    <h3 id="rh-sec-const-t"><i class="bi bi-123" aria-hidden="true"></i>Costanti e comandi sul nodo</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Costanti e comandi sul nodo</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Params/Constants/Number</code> · <code>Params/Constants/String</code> · <code>Params/Constants/Boolean</code></td><td>Un numero · un testo · un vero/falso fissi.</td></tr>
+          <tr><td><code>Params/Constants/ConstText</code></td><td>Un testo su più righe, con un editor.</td></tr>
+          <tr><td><code>Params/Data/Json Data</code></td><td>Dati JSON scritti nel nodo (riquadro verde/rosso se il JSON è valido).</td></tr>
+          <tr><td><code>Params/UI/Button</code> · <code>Params/UI/Toggle</code> · <code>Params/UI/Combo</code></td><td>Pulsante, interruttore, menu cliccabili sul nodo.</td></tr>
+          <tr><td><code>Params/UI/Number</code> · <code>Params/UI/Slider</code> · <code>Params/UI/SliderInternal</code> · <code>Params/UI/Knob</code></td><td>Numero, cursore (disegnato dal nodo · widget di LiteGraph), manopola regolabili sul nodo.</td></tr>
+          <tr><td><code>Params/UI/Text</code></td><td>Mostra un testo o un numero sul nodo (solo visualizzazione).</td></tr>
+          <tr><td><code>Params/Array/Empty</code> · <code>Params/Object/Empty</code></td><td>Un elenco · un oggetto di partenza (anche da JSON), da riempire con altri nodi.</td></tr>
+          <tr><td><code>Params/UI/ColorPicker</code></td><td>Sceglie un colore.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-arrays" aria-labelledby="rh-sec-arrays-t">
+    <h3 id="rh-sec-arrays-t"><i class="bi bi-list-ol" aria-hidden="true"></i>Elenchi</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Elenchi</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Params/Array/Maker</code> · <code>Params/Array/Concat</code></td><td>Raccoglie gli ingressi in un elenco · unisce più elenchi.</td></tr>
+          <tr><td><code>Params/Array/Get [i]</code> · <code>Params/Array/Set [i]</code> · <code>Params/Array/Length</code></td><td>Legge · scrive un elemento · lunghezza.</td></tr>
+          <tr><td><code>Params/Array/Find</code></td><td>Il primo elemento con un campo uguale a un valore (per esempio il link Wikipedia fra i link di una scheda).</td></tr>
+          <tr><td><code>Params/Array/Accumulate</code></td><td>Un elenco che cresce a ogni evento (per esempio i punti cliccati su una mappa), con etichette e colori progressivi.</td></tr>
+          <tr><td><code>Params/Array/Series</code></td><td>Una serie di numeri: inizio, passo, quanti.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-objects" aria-labelledby="rh-sec-objects-t">
+    <h3 id="rh-sec-objects-t"><i class="bi bi-braces" aria-hidden="true"></i>Oggetti e dati</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Oggetti e dati</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Params/Object/Maker</code></td><td>Raccoglie gli ingressi in un oggetto <code>{chiave: valore}</code> (il nome della porta è la chiave).</td></tr>
+          <tr><td><code>Params/Object/Set Field</code> · <code>Params/Object/Get Field</code></td><td>Scrive · legge un campo (anche <code>a.b.c</code>), per esempio i valori per <code>AI/Procedure/Run</code> o l'indirizzo di un risultato.</td></tr>
+          <tr><td><code>Params/Object/Get Property</code> · <code>Params/Object/Set Property</code> · <code>Params/Object/Keys</code> · <code>Params/Object/Merge</code></td><td>Nodi originali per leggere, scrivere, elencare e unire proprietà.</td></tr>
+          <tr><td><code>Params/Object/ObjectVec3</code></td><td>Un punto <code>{x, y, z}</code> da tre numeri.</td></tr>
+          <tr><td><code>Params/Data/Json Parse</code></td><td>Trasforma un testo JSON in dati.</td></tr>
+          <tr><td><code>Params/Data/Columns To Rows</code></td><td>Dati a colonne (come le risposte di Open-Meteo) → righe, pronte per grafici e tabelle.</td></tr>
+          <tr><td><code>Params/Data/Rows To CSV</code></td><td>Righe → testo CSV (per esempio da mandare a una procedura del server AI).</td></tr>
+          <tr><td><code>Params/Data/Table [row][col]</code></td><td>Una cella di una tabella.</td></tr>
+          <tr><td><code>Params/Data/Store</code></td><td>Tiene un valore finché non ne arriva uno nuovo; si salva con il flow.</td></tr>
+          <tr><td><code>Params/Data/Tree Filter</code></td><td>Toglie da un albero (per esempio la scena di TJS) i rami che rispondono a delle regole.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-vars" aria-labelledby="rh-sec-vars-t">
+    <h3 id="rh-sec-vars-t"><i class="bi bi-box-seam" aria-hidden="true"></i>Variabili</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Variabili</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Params/Variables/Set</code> · <code>Params/Variables/Get</code> · <code>Params/Variables/List</code></td><td>Scrive · legge · elenca le variabili del grafo (le stesse dei nodi Script); un Subgraph ha le sue.</td></tr>
+          <tr><td><code>Params/Variables/Ref</code></td><td>Variabile originale di LiteGraph.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-scene" aria-labelledby="rh-sec-scene-t">
+    <h3 id="rh-sec-scene-t"><i class="bi bi-box" aria-hidden="true"></i>Scene descritte in JSON</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Scene descritte in JSON</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Params/Scene/Format</code></td><td>Schema e istruzioni delle scene JSON per un modello linguistico.</td></tr>
+          <tr><td><code>Params/Scene/Read</code> · <code>Params/Scene/Check</code></td><td>Legge una scena e i suoi parametri (per i cursori) · controlla solidi che si compenetrano, oggetti sospesi, tagli che non tolgono nulla.</td></tr>
+          <tr><td><code>Params/Scene/Save 3DM</code></td><td>Scarica la scena come file Rhino .3dm.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-logic" aria-labelledby="rh-sec-logic-t">
+    <h3 id="rh-sec-logic-t"><i class="bi bi-toggles" aria-hidden="true"></i>Logica</h3>
+    <p>Nodi originali di LiteGraph che lavorano su <strong>valori</strong> (per scegliere il percorso di un <strong>evento</strong> servono i nodi della guida <em>Eventi, logica, cicli</em>).</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Logica</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Logic/Bool/AND</code> · <code>Logic/Bool/OR</code> · <code>Logic/Bool/NOT</code> · <code>Logic/Bool/Invert</code></td><td>E · O · non (solo booleani) · non (qualunque valore).</td></tr>
+          <tr><td><code>Logic/Bool/Compare</code> · <code>Logic/Bool/Compare Values</code></td><td>Vero se tutti i booleani sono uguali · confronta A e B con == o !=.</td></tr>
+          <tr><td><code>Logic/Numeric/Compare</code> · <code>Logic/Numeric/Condition</code></td><td>Confronta due numeri con sei uscite (==, !=, &gt;, &lt;…) · una condizione scelta con la sua negazione.</td></tr>
+          <tr><td><code>Logic/String/Compare</code> · <code>Logic/String/Contains</code></td><td>Due testi uguali · un testo ne contiene un altro (maiuscole distinte).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-text" aria-labelledby="rh-sec-text-t">
+    <h3 id="rh-sec-text-t"><i class="bi bi-fonts" aria-hidden="true"></i>Testi</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Testi</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>String/Format</code></td><td>Compone un testo da un modello con <code>{a}</code> <code>{b}</code>… (anche con i decimali).</td></tr>
+          <tr><td><code>String/Split List</code></td><td>Un testo con un elenco (JSON, righe, <code>;</code>, <code>,</code>…) → elenco di testi puliti.</td></tr>
+          <tr><td><code>String/Concatenate</code> · <code>String/Split</code> · <code>String/ToString</code> · <code>String/ToFixed</code> · <code>String/ToUpperCase</code> · <code>String/ToTable</code></td><td>Nodi originali: unire, dividere, convertire, decimali fissi, maiuscole, testo → tabella.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-math" aria-labelledby="rh-sec-math-t">
+    <h3 id="rh-sec-math-t"><i class="bi bi-calculator" aria-hidden="true"></i>Calcoli e vettori</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Calcoli e vettori</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Maths/Trig/Deg2Rad</code> · <code>Maths/Trig/Rad2Deg</code></td><td>Gradi → radianti · radianti → gradi.</td></tr>
+          <tr><td><code>Maths/Operators/*</code> · <code>Maths/Random/*</code> · <code>Maths/Trig/Trigonometry</code> · <code>Maths/Util/*</code></td><td>Nodi originali: operazioni, limiti, interpolazioni, medie, casuali, trigonometria, conversioni.</td></tr>
+          <tr><td><code>Maths/Time/TendTo</code></td><td>Porta gradualmente un valore verso quello in ingresso (per ammorbidire i salti).</td></tr>
+          <tr><td><code>Vector/Math/Point3DSum</code></td><td>Somma, differenza, prodotto o divisione fra due punti 3D.</td></tr>
+          <tr><td><code>Vector/Math/*</code> · <code>Vector/Pack/*</code> · <code>Vector/Unpack/*</code></td><td>Nodi originali per vettori: prodotto scalare, lunghezza, normalizzare, impacchettare e spacchettare.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-debug" aria-labelledby="rh-sec-debug-t">
+    <h3 id="rh-sec-debug-t"><i class="bi bi-bug" aria-hidden="true"></i>Controllare un flow</h3>
+    <p>Per vedere cosa passa nei fili mentre costruisci un flow nell'editor.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Controllare un flow</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Debug/Inspect</code> · <code>Debug/InspectMulti</code></td><td>Mostra il contenuto di uno o più valori come JSON.</td></tr>
+          <tr><td><code>Debug/Text View</code></td><td>Mostra un testo lungo, con scorrimento e copia.</td></tr>
+          <tr><td><code>Debug/Note</code></td><td>Note e istruzioni nel grafo, anche in Markdown; non esegue nulla.</td></tr>
+          <tr><td><code>Debug/PasteImage</code></td><td>Incolla un'immagine dagli appunti.</td></tr>
+          <tr><td><code>Debug/Watch</code> · <code>Debug/Console</code> · <code>Debug/Log</code> · <code>Debug/Plot</code> · <code>Debug/Progress</code> · <code>Debug/Alert</code></td><td>Nodi originali: valore sul nodo, console del browser, grafico nel tempo, barra, finestra di avviso (blocca la pagina).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-iot" aria-labelledby="rh-sec-iot-t">
+    <h3 id="rh-sec-iot-t"><i class="bi bi-cpu-fill" aria-hidden="true"></i>Dispositivi (IoT)</h3>
+    <p>Con un dispositivo aperto da <code>ReseArch/Context/Device</code> (ESP8266, ESP32, Arduino).</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Dispositivi (IoT)</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>IoT/Receive</code> · <code>IoT/Send</code></td><td>Riceve i messaggi di un canale del dispositivo (per esempio un potenziometro) · manda un comando (per esempio <code>led=on</code>).</td></tr>
+          <tr><td><code>IoT/Status</code></td><td>Stato del dispositivo: latenza, identità, ultimo messaggio; avvisa quando si collega o si scollega.</td></tr>
+          <tr><td><code>IoT/Calibrate</code> · <code>IoT/Map Range</code> · <code>IoT/Smooth</code> · <code>IoT/Throttle</code></td><td>Zero di riferimento · da un intervallo a un altro · smorza i tremolii · al massimo N valori al secondo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-media" aria-labelledby="rh-sec-media-t">
+    <h3 id="rh-sec-media-t"><i class="bi bi-music-note-beamed" aria-hidden="true"></i>Immagini, audio e MIDI</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Immagini, audio e MIDI</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Media/Image/Load</code></td><td>Carica un'immagine da un indirizzo e la passa avanti (per esempio a <code>AI/ComfyUI/Run</code> o <code>HTM/DOM/Set Image</code>).</td></tr>
+          <tr><td><code>Media/Image/Info</code></td><td>Descrive un'immagine: dimensioni, proporzioni, orientamento, formato; con una libreria (per esempio exifr) anche i dati EXIF.</td></tr>
+          <tr><td><code>Media/Image/Image</code> · <code>Media/Image/Draw</code></td><td>Nodi originali: immagine da un indirizzo · disegno in un canvas.</td></tr>
+          <tr><td><code>Media/Canvas</code> · <code>Media/Tools/Crop</code> · <code>Media/Tools/Fade</code> · <code>Media/Tools/Palette</code></td><td>Nodi originali: canvas vuoto · ritaglio · dissolvenza fra due immagini · colore da una sfumatura di 4 colori.</td></tr>
+          <tr><td><code>Media/Video/Video</code> · <code>Media/Video/Webcam</code></td><td>Nodi originali: video da un indirizzo (in ciclo, muto) · webcam del dispositivo (chiede il permesso).</td></tr>
+          <tr><td><code>File IO/File</code> · <code>File IO/Download</code></td><td>Nodi originali: legge un file (indirizzo o trascinato sul nodo) · salva un valore come file sul computer.</td></tr>
+          <tr><td><code>Interface/Gamepad</code></td><td>Nodo originale: stato di un gamepad collegato al browser (levette, pulsanti).</td></tr>
+          <tr><td><code>Media/Audio/*</code></td><td>Nodi originali per l'audio del browser: analisi e visualizzazione, effetti (guadagno, filtro, ritardo, compressore, riverbero, inviluppo).</td></tr>
+          <tr><td><code>Media/Audio/MIDI/*</code></td><td>Nodi originali MIDI: ingresso e uscita da strumenti, tastiera, filtri, generatore, lettura di file .mid; le librerie di sintesi e di lettura si caricano con i nodi <code>Util/Load …</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-survey" aria-labelledby="rh-sec-survey-t">
+    <h3 id="rh-sec-survey-t"><i class="bi bi-rulers" aria-hidden="true"></i>Rilievo da panorami</h3>
+    <p>Per i panorami di TJS e PSG.</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Rilievo da panorami</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>Tools/Survey/Known Points</code></td><td>Punti noti scritti nel nodo o ricevuti come testo (nome, x, y, z).</td></tr>
+          <tr><td><code>Tools/Survey/Resection 3D</code></td><td>Posizione e orientamento di una stazione (un panorama) da almeno 3 punti noti.</td></tr>
+          <tr><td><code>Tools/Survey/Intersection</code></td><td>Coordinate dei punti visti da due o più stazioni orientate, con gli scarti.</td></tr>
+          <tr><td><code>Tools/Survey/Depth Scale</code> · <code>Tools/Survey/Depth Point</code></td><td>Scala di una mappa di profondità da una distanza nota · punto 3D da una mappa di profondità.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-Flow" data-help="help-nodes-Flow">
+        <i class="bi bi-lightning" aria-hidden="true"></i> Eventi, logica, cicli
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes-ReseArch" data-help="help-nodes-ReseArch">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Nodi ReseArch
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-fle-collegamenti" data-help="help-fle-collegamenti">
+        <i class="bi bi-bezier2" aria-hidden="true"></i> Collegare i nodi
+      </button>
+    </div>
+  </section>
+</div>

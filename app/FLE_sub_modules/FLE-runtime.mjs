@@ -1,6 +1,6 @@
 // app/FLE_sub_modules/FLE-runtime.mjs
 // Bus Runtime — esegue in background, senza canvas, i flow dashboard collegati
-// alla Dashboard Config caricata (_doc/arch-flow-dashboard.md §3.3, 2026-10-04).
+// alla Dashboard Config caricata (_doc/arch-flow-dashboard.md §3, 2026-10-04).
 //
 // Responsabilità:
 //   - Su 'dcfg:loaded' (app/dashboard_cfg.mjs): ferma tutto e avvia un LGraph

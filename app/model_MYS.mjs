@@ -22,6 +22,10 @@
 //   ],
 //   "busKey": "id"                      // campo chiave per App Bus selection:change
 // }
+//
+// (2026-12-31) Motore anche dell'App SQT (model_SQT.mjs, file SQLite): renderBody riceve appCode='SQT' e un
+// modello per tabella del file; le richieste mandano anche "table" (api/sqlite_grid.php la usa, api/grid.php
+// la ignora e prende quella del mod_spec). appCode è la sigla dell'App Bus e dei flow (sourceApp).
 
 import { appBusOn, appBusEmit, APP_EVENT_TYPES } from './app-bus.mjs';
 import { mysLoadFlows } from './MYS_sub_modules/MYS-flow-runner.mjs';
@@ -33,7 +37,7 @@ const STATE_KEY = '__MYS_STATE__';
 
 export default {
 
-  async renderBody({ panel, headerEl, bodyEl, object, models, cmdUI, signal, level }) {
+  async renderBody({ panel, headerEl, bodyEl, object, models, cmdUI, signal, level, appCode = 'MYS' }) {
     _destroyInstance(bodyEl);
 
     // ── Modelli ───────────────────────────────────────────────────────────────
@@ -88,6 +92,7 @@ export default {
     const firstSpec = _parseSpec(arr[0]);
     const state = {
       bodyEl,
+      appCode,                // 'MYS' o 'SQT' (sourceApp dell'App Bus e dei flow)
       object,                 // per objId nel payload App Bus (_onRowClick)
       cmdUI,                  // per gli hints del footer da nodi flow embedded
       table:          null,
@@ -142,7 +147,7 @@ export default {
       const resp = await fetch(state.apiUrl, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ ...payload, mod_id: state.mod_id }),
+        body:    JSON.stringify({ ...payload, mod_id: state.mod_id, table: state.spec.table }),
       });
       const json = await resp.json().catch(() => null);
       if (!resp.ok || !json?.success) throw new Error(json?.message || t('app.mys.err.server'));
@@ -156,6 +161,7 @@ export default {
       return {
         action:  'list',
         mod_id:  state.mod_id,
+        table:   s.table,
         fields:  s.fields  || ['*'],
         where:   extraWhere,
         orderBy: extraOrder,
@@ -279,7 +285,7 @@ export default {
           if (c.field === state.pkField || c.field === '_act' || c.editable === false) return c;
           if (!state.actions.includes('update')) return c;
           if (state.editableCols && !state.editableCols.includes(c.field)) return c;
-          return { ...c, editor: c.editor ?? 'input', editTriggerEvent: 'dblclick' };
+          return { ...c, editor: c.editor ?? 'input' };
         });
         if (state.actions.includes('insert') || state.actions.includes('delete')) cols = [_buildActionsColumn(), ...cols];
       }
@@ -336,6 +342,11 @@ export default {
 
     // ── Carica e renderizza ───────────────────────────────────────────────────
 
+    function showCount(filtered, found) {
+      const total = state.totalRows ?? 0;
+      setStatus(filtered ? t('app.mys.found', { found, total }) : t('app.mys.records', { n: total }));
+    }
+
     async function loadAndRender(extraWhere = []) {
       try {
         const { rows, pkField, writable, actions, editable } = await fetchData(extraWhere);
@@ -357,10 +368,17 @@ export default {
             height:         '100%',
             pagination:     true,
             paginationSize: state.spec.pageSize || 25,
+            // Righe per pagina scelte dall'utente; true = tutte (etichetta dalla lingua di Tabulator)
+            paginationSizeSelector: [25, 50, 100, 200, true],
             movableColumns: true,
-            cellEdited(cell) {
-              if (state.canEditUI) _onCellEdited(cell);
-            },
+            // (2026-12-31) opzione della tabella in Tabulator 6 (sulle colonne veniva scartata)
+            editTriggerEvent: 'dblclick',
+          });
+
+          // (2026-12-31) Tabulator 5+: gli eventi si registrano con on(); come opzione del costruttore
+          // cellEdited veniva scartato e le modifiche non arrivavano mai al server.
+          state.table.on('cellEdited', (cell) => {
+            if (state.canEditUI) _onCellEdited(cell);
           });
 
           // Bind evento in modo esplicito — più affidabile del config
@@ -370,13 +388,20 @@ export default {
             if (e.target.closest?.('.mys-btn-save,.mys-btn-discard,.mys-btn-delete')) return;
             _onRowClick(row.getData(), state, state.spec);
           });
+
+          // Contatore: «trovati / totali» con un filtro attivo (ricerca o flow), altrimenti i totali
+          state.table.on('dataFiltered', (filters, activeRows) => showCount(filters.length > 0, activeRows.length));
         } else {
           state.table.setColumns(columns);
           await state.table.setData(rows);
         }
 
         buildColVisMenu();
-        setStatus(t('app.mys.records', { n: rows.length }));
+        state.totalRows = rows.length;
+        // Dopo un ricaricamento il filtro della ricerca resta applicato ai dati nuovi
+        // (alla prima creazione la tabella non è ancora costruita: nessun filtro possibile)
+        const filtered = state.table.initialized && state.table.getFilters().length > 0;
+        showCount(filtered, filtered ? state.table.getDataCount('active') : rows.length);
       } catch (e) {
         if (signal?.aborted || e?.name === 'AbortError') return;
         setStatus(e.message, true);
@@ -440,19 +465,19 @@ export default {
     // ── App Bus ───────────────────────────────────────────────────────────────
 
     appBusOn(APP_EVENT_TYPES.DATA_REFRESH, ({ payload }) => {
-      if (!payload?.targetApp || payload.targetApp === 'MYS') loadAndRender();
+      if (!payload?.targetApp || payload.targetApp === state.appCode) loadAndRender();
     }, signal);
 
     appBusOn(APP_EVENT_TYPES.SELECTION_CHANGE, ({ payload }) => {
-      if (payload?.sourceApp === 'MYS') return;
+      if (payload?.sourceApp === state.appCode) return;
       const busKey = state.spec.busKey;
       if (!busKey || payload?.field !== busKey) return;
       _highlightRow(state, busKey, payload.value);
     }, signal);
 
     appBusOn(APP_EVENT_TYPES.FILTER_APPLY, ({ payload }) => {
-      if (payload?.sourceApp === 'MYS') return;
-      if (payload?.targetApp && payload.targetApp !== 'MYS') return;
+      if (payload?.sourceApp === state.appCode) return;
+      if (payload?.targetApp && payload.targetApp !== state.appCode) return;
       const filters = Array.isArray(payload?.filters) ? payload.filters : [];
       loadAndRender(filters);
     }, signal);
@@ -493,14 +518,14 @@ export default {
           type: 'button', id: 'btnMysRefresh', iconClass: 'bi bi-arrow-clockwise',
           className: 'icon-only', title: t('app.mys.refresh_data'), attrs: { 'aria-label': t('app.mys.refresh_data') },
           onClick: () => {
-            appBusEmit(APP_EVENT_TYPES.DATA_REFRESH, { sourceApp: 'MYS' });
+            appBusEmit(APP_EVENT_TYPES.DATA_REFRESH, { sourceApp: st()?.appCode ?? 'MYS' });
           },
         },
         { type: 'divider' },
         {
           type: 'button', id: 'btnMysExportCsv', iconClass: 'bi bi-filetype-csv',
           className: 'icon-only', title: t('app.mys.export_csv'), attrs: { 'aria-label': t('app.mys.export_csv') },
-          onClick: () => st()?.table?.download('csv', 'export.csv'),
+          onClick: () => st()?.table?.download('csv', `${st()?.spec?.table || 'export'}.csv`),
         },
       ],
     };
@@ -547,7 +572,7 @@ function _onRowClick(rowData, state, spec) {
   }
   appBusEmit(APP_EVENT_TYPES.SELECTION_CHANGE, {
     objId:     state.object?.obj_id ?? null,
-    sourceApp: 'MYS',
+    sourceApp: state.appCode ?? 'MYS',
     field:     busKey,
     value:     rowData[busKey],
     row:       rowData,
@@ -608,7 +633,9 @@ function _applyFormatter(colDef) {
   };
   const fn = fmtMap[colDef.formatter];
   if (!fn) return colDef;
-  return { ...colDef, formatter: fn };
+  // colors/labels servono solo al formatter qui sopra: Tabulator non le conosce (avviso in console)
+  const { colors: _c, labels: _l, ...rest } = colDef;
+  return { ...rest, formatter: fn };
 }
 
 function _parseSpec(m) {

@@ -5,6 +5,8 @@
   Fonti: app/model_JSX.mjs (dal 2026-09-28 il disegno sta in un nodo JSX/Script di un flow, il file del modello non si
   esegue più), app/JSX_sub_modules/JSX-flow-nodes.mjs, template JSX di mod_spec_templates (help allineato con
   sql/migration_mod_spec_templates_2026-10-13.sql). Nessuno script. Agganci: #rh-help, #rh-sec-how, #rh-sec-templates, #rh-sec-code, #rh-sec-tips
+  Copre: app/model_JSX.mjs, app/JSX_sub_modules/*
+  Aggiornata: 2026-11-14
 -->
 <style>
   .rh-help {
@@ -90,6 +92,7 @@
       <li><a href="#rh-sec-templates"><i class="bi bi-braces" aria-hidden="true"></i>I template</a></li>
       <li><a href="#rh-sec-code"><i class="bi bi-code-slash" aria-hidden="true"></i>Il disegno nel flow</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -192,5 +195,21 @@ board.create('circumcircle', [A, B, C], { strokeColor: '#0066cc' });</pre>
       <li><strong>Cerchi ovali.</strong> Metti <code>"keepaspectratio": true</code>.</li>
       <li><strong>Avevo un file .mjs che funzionava.</strong> Non viene più eseguito: sposta il suo codice in un nodo <code>JSX/Script</code>.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-JSX">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-JSX">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

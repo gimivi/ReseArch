@@ -2,7 +2,7 @@
    css/TML.css — strato base della timeline TML (vis-timeline)
    =============================================================================
    Separato da ReseArch.css (eccezione dichiarata in _doc/arch-css.md §3): caricato solo
-   quando si apre una timeline (app/model_TML.mjs). Progetto: _doc/module-tml-timeline.md §11.
+   quando si apre una timeline (app/model_TML.mjs). Progetto: _doc/module-tml-timeline.md §5.
 
    Strati:  1. CSS di vis-timeline (inserito dalla libreria stessa)
             2. questo file: adatta vis-timeline alla dashboard e definisce le VARIABILI

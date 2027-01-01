@@ -7,6 +7,8 @@
   FLE-help-panel.mjs (pannello Help del nodo). Il dettaglio di ogni nodo (porte e formati) NON sta qui: è nel pannello
   Help del nodo e, per l'Assistente, nelle schede dei nodi indicizzate da AI/Help/Rebuild.
   Nessuno script. Agganci: #rh-help, #rh-sec-ports, #rh-sec-types, #rh-sec-one, #rh-sec-error, #rh-sec-sub, #rh-sec-where, #rh-sec-tips
+  Copre: app/model_FLE.mjs, app/FLE_sub_modules/FLE-canvas*.mjs, lib/litegraph/litegraph.js
+  Aggiornata: 2027-01-01 (copia e incolla, bozze [AI], Every)
 -->
 <style>
   .rh-help {
@@ -95,7 +97,9 @@
       <li><a href="#rh-sec-sub"><i class="bi bi-box" aria-hidden="true"></i>Subgraph</a></li>
       <li><a href="#rh-sec-where"><i class="bi bi-question-circle" aria-hidden="true"></i>Il dettaglio dei nodi</a></li>
       <li><a href="#rh-sec-ai"><i class="bi bi-robot" aria-hidden="true"></i>Flow preparati da un assistente</a></li>
+      <li><a href="#rh-sec-copy"><i class="bi bi-clipboard" aria-hidden="true"></i>Copiare e incollare</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -189,17 +193,29 @@
   <section class="rh-sec" id="rh-sec-ai" aria-labelledby="rh-sec-ai-t">
     <h3 id="rh-sec-ai-t"><i class="bi bi-robot" aria-hidden="true"></i>Flow preparati da un assistente AI</h3>
     <p>Un assistente AI esterno (Claude, ChatGPT, Gemini…) collegato a ReseArch con un token MCP può <strong>preparare</strong>
-       un flow: legge le schede dei nodi, controlla tipi e collegamenti e ti consegna un testo JSON. Non salva nulla sulla
-       piattaforma: il flow lo metti tu.</p>
+       un flow: legge le schede dei nodi, controlla tipi e collegamenti e ti consegna un testo JSON da incollare. Con un token di
+       scrittura può anche salvarlo come <strong>bozza «[AI] …»</strong>, visibile solo a te e non collegata a nulla; collegarla a un oggetto
+       gli richiede ogni volta il tuo consenso. Con la dashboard collegata (pulsante <span class="rh-ui"><i class="bi bi-robot" aria-hidden="true"></i></span>
+       in fondo) può provarla sul pannello mentre guardi.</p>
     <ol>
       <li>Copia tutto il JSON che l'assistente ti dà (comincia con <code>{"nodes":</code>).</li>
-      <li>Apri l'editor dei flow, fai clic sul piano di lavoro e premi <kbd>Ctrl</kbd>+<kbd>V</kbd>: i nodi compaiono già collegati.</li>
+      <li>Apri l'editor dei flow, fai clic sul piano di lavoro e premi <kbd>Ctrl</kbd>+<kbd>V</kbd>: i nodi compaiono già collegati. Gli a capo aggiunti
+          copiando da un terminale non contano; se il testo non è un flow leggibile, l'editor lo dice invece di non fare nulla.</li>
       <li>Controlla i nodi e le proprietà, poi collega il flow all'oggetto (o alla configurazione della dashboard) e salva.</li>
     </ol>
     <p class="rh-note">Se l'assistente avvisa di <strong>porte aggiunte</strong> (nodi con il pulsante <span class="rh-ui">+</span>, come
        <code>Flow/Events/Sequence</code>), verifica che compaiano nel nodo. Un flow con nodi di codice (Script, Flexi, servizi) resta in
        attesa di validazione come quelli scritti a mano.</p>
     <p class="rh-where">Il token per gli assistenti si crea nella pagina del tuo account, con la casella «Anche per gli assistenti AI esterni (MCP)».</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-copy" aria-labelledby="rh-sec-copy-t">
+    <h3 id="rh-sec-copy-t"><i class="bi bi-clipboard" aria-hidden="true"></i>Copiare e incollare</h3>
+    <ul>
+      <li>Seleziona dei nodi e <kbd>Ctrl</kbd>+<kbd>C</kbd>, poi <kbd>Ctrl</kbd>+<kbd>V</kbd> nello stesso editor o in un altro flow: i fili fra i nodi copiati restano.</li>
+      <li>Vengono copiati anche i <strong>gruppi</strong> (i riquadri colorati con un titolo) i cui nodi sono tutti nella selezione, e si spostano con loro.</li>
+      <li>Un flow aperto senza una vista salvata si adatta da solo ai suoi nodi.</li>
+    </ul>
   </section>
 
   <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
@@ -211,6 +227,27 @@
           Oppure ha fallito: mostra la porta <code>error</code> (tasto destro → Show error).</li>
       <li><strong>Il nodo riceve un dato ma lo ignora.</strong> Il tipo va bene ma la forma no: controlla il formato atteso nel pannello Help.</li>
       <li><strong>Nel Subgraph una variabile è vuota.</strong> Le variabili non attraversano il confine: passa il valore da una porta.</li>
+      <li><strong>Un evento a tempo funziona nell'editor ma non nel pannello.</strong> <code>Time/Timer</code> scatta solo nell'editor: nei flow dei pannelli usa
+          <code>Flow/Events/Every</code>.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-editor" data-help="help-ui-FLE">
+        <i class="bi bi-tools" aria-hidden="true"></i> Usare l'editor
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-flow" data-help="help-nodes-Flow">
+        <i class="bi bi-lightning" aria-hidden="true"></i> Eventi, logica, cicli
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-research" data-help="help-nodes-ReseArch">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Nodi ReseArch
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-params" data-help="help-nodes-Params">
+        <i class="bi bi-sliders" aria-hidden="true"></i> Dati, calcoli e strumenti
+      </button>
+    </div>
   </section>
 </div>

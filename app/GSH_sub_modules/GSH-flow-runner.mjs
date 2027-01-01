@@ -15,7 +15,7 @@ import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
  * Costruisce la forma di _appContext per un pannello GSH — usata sia dal
  * caricamento embedded qui sotto (Contesto 3) sia da _injectTestContext in
  * model_FLE.mjs (Contesto 1, test dev-mode): UNA sola definizione, per non
- * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4.1).
+ * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4).
  *
  * @param {object} state   — stato GSH del pannello (bodyEl[STATE_KEY])
  * @param {object} object  — oggetto ReseArch corrente (per objId)

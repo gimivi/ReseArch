@@ -14,8 +14,9 @@
 //   - Verifica che mod_id appartenga al workpackage corrente (main DB)
 //   - La tabella viene letta SOLO dal mod_spec del DB, mai dal client
 //   - Colonne e campi validati contro cfg/grid_schema.php (whitelist server-side)
-//   - Il database della tabella è 'db_data' di cfg_MYSQL.php, oppure la chiave "db" della
-//     sua voce in cfg/grid_schema.php
+//   - Il database della tabella è il nome logico "db" della sua voce in cfg/grid_schema.php, oppure,
+//     senza, quello della ricerca del WP corrente; il nome fisico viene dal registro di cfg_MYSQL.php
+//     (api/db_registry.php)
 //   - INSERT/UPDATE/DELETE richiedono writable:true nello schema
 //   - (2026-12-03) facoltativi nello schema: "actions" (azioni di scrittura ammesse, es. ["update"]),
 //     "editable" (colonne modificabili con update/insert; senza, tutte quelle di "columns"),
@@ -134,22 +135,19 @@ $allowedSort   = $tblCfg['sortable']   ?? ['*'];
 $pkField       = (string)($tblCfg['id']       ?? 'id');
 $writable      = (bool)($tblCfg['writable']   ?? false);
 
-// Database della tabella (facoltativo): la voce può indicare "db" => "nome" quando la
-// tabella non sta in 'db_data' di cfg_MYSQL.php. Il nome viene solo dalla configurazione
-// del server, mai dal client; l'utente MySQL deve avere i privilegi anche su quel database.
+// Database della tabella: nome logico "db" della voce di cfg/grid_schema.php o, senza, quello della ricerca
+// del WP corrente; il nome fisico viene dal registro di cfg_MYSQL.php (api/db_registry.php), mai dal client.
+require_once __DIR__ . '/db_registry.php';
 $tblDb = (string)($tblCfg['db'] ?? '');
-if ($tblDb !== '' && !preg_match('/^[A-Za-z0-9_]{1,64}$/', $tblDb)) {
-    error_log("[grid.php] nome di database non valido per la tabella '$table' in cfg/grid_schema.php");
-    fail('Configurazione della tabella non valida.', 500);
+if ($tblDb === '') $tblDb = (string)(ra_db_of_wp($pdo, $wp_id) ?? '');
+if ($tblDb === '') fail("La tabella '$table' non indica un database e la ricerca di questo WP non ne ha uno (cfg_MYSQL.php: research_db).", 500);
+try {
+    $pdoData = ra_db_pdo($tblDb);
+} catch (Throwable $e) {
+    error_log("[grid.php] database '$tblDb' della tabella '$table': " . $e->getMessage());
+    fail('Configurazione del database della tabella non valida.', 500);
 }
-$tableSql = $tblDb !== '' ? "`$tblDb`.`$table`" : "`$table`";
-
-// ── Connessione al DB esterno (dati) ──────────────────────────────────────────
-
-$pdoMain = $pdo;
-require __DIR__ . '/db_MYS_obj.php';   // → $pdo  (DB esterno)
-$pdoData = $pdo;
-$pdo     = $pdoMain;                   // ripristina main DB
+$tableSql = "`$table`";
 
 // ─────────────────────────────────────────────────────────────────────────────
 

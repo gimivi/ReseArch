@@ -112,13 +112,24 @@ try {
     $wantsEmailChange = ($newEmail !== '' || $confirmNewEmail !== '');
     $wantsPassChange  = ($newPassword !== '' || $confirmNewPassword !== '');
 
-    // Se cambia email o password => serve current_password
-    if (($wantsEmailChange || $wantsPassChange) && $currentPassword === '') {
-        send_json(400, false, t('account.need_current_password'));
+    // Se cambia email o password => serve current_password.
+    // Chi non ha una password (registrato con un account esterno) conferma invece con un account
+    // esterno collegato, al massimo 10 minuti prima (api/sso_callback.php mode=reauth,
+    // _doc/arch-sso-ospiti.md §3.6): la stessa prova d'identità, senza una password della piattaforma.
+    $hasPassword = trim((string)$dbUser['password_hash']) !== '';
+    if (($wantsEmailChange || $wantsPassChange) && $hasPassword) {
+        if ($currentPassword === '') {
+            send_json(400, false, t('account.need_current_password'));
+        }
+        if (!password_verify($currentPassword, $dbUser['password_hash'])) {
+            send_json(401, false, t('account.wrong_current_password'));
+        }
     }
-
-    if (($wantsEmailChange || $wantsPassChange) && !password_verify($currentPassword, $dbUser['password_hash'])) {
-        send_json(401, false, t('account.wrong_current_password'));
+    if (($wantsEmailChange || $wantsPassChange) && !$hasPassword) {
+        $ra = $_SESSION['sso_reauth'] ?? null;
+        if (isset($_SESSION['impersonator']) || !is_array($ra) || (int)($ra['uid'] ?? 0) !== $userId || time() - (int)($ra['t'] ?? 0) > 600) {
+            send_json(401, false, t('account.reauth.needed'));
+        }
     }
 
     $pdo->beginTransaction();
@@ -136,7 +147,7 @@ try {
         }
 
         // Evita riuso stessa password
-        if (password_verify($newPassword, $dbUser['password_hash'])) {
+        if ($hasPassword && password_verify($newPassword, $dbUser['password_hash'])) {
             throw new Exception(t('account.password_same'));
         }
 
@@ -210,6 +221,20 @@ try {
             // L’update è già commit: informiamo ma non rollback
             error_log('Email change verification mail error: ' . $mailEx->getMessage());
             // (continuiamo)
+        }
+        // Avviso all'indirizzo precedente: informa, non blocca (se la casella non esiste più non
+        // ferma nessuno; se il cambio non l'ha fatto il titolare, se ne accorge)
+        try {
+            $oldEmail = (string)$dbUser['email'];
+            if ($oldEmail !== '' && filter_var($oldEmail, FILTER_VALIDATE_EMAIL)) {
+                $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+                $txt = t('email.changed.body', ['app' => t('app.name'), 'email' => $newEmail]);
+                mail_send_one($oldEmail, t('email.changed.subject', ['app' => t('app.name')]),
+                    '<p>' . $e(t('email.greeting')) . '</p><p>' . $e($txt) . '</p><p>' . $e(t('email.changed.not_you')) . '</p>',
+                    t('email.greeting') . "\n\n" . $txt . "\n\n" . t('email.changed.not_you'));
+            }
+        } catch (Throwable $noticeEx) {
+            error_log('Email change notice error: ' . $noticeEx->getMessage());
         }
 
         // Logout: sessione non più valida finché non verifica e rifà login

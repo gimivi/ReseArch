@@ -25,3 +25,10 @@ try {
     ]);
     exit;
 }
+
+// Utente sospeso dall'amministratore: la sua sessione si chiude alla prima richiesta che passa di qui
+// (quasi tutte le pagine e le API). api/user_status.php, _doc/arch-permessi.md §11.10
+if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user']['id'])) {
+    require_once __DIR__ . '/user_status.php';
+    ra_user_lock_guard($pdo);
+}

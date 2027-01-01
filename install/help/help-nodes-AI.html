@@ -1,0 +1,192 @@
+<meta charset="utf-8">
+<!--
+  Guida SINTETICA dei nodi AI: server AI, procedure, Ollama, ComfyUI: famiglie e una riga per nodo, per dare una prima idea.
+  Porte, formati e proprietà NON vanno qui: stanno nell'editor dei flow (pannello "Help nodo selezionato",
+  desc e portHelp dei nodi). Pulsanti data-help: flow-help-caller.clipboard.json.
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: AI: server AI, procedure, Ollama, ComfyUI" }
+  Copre: app/FLE_sub_modules/FLE-aijob-nodes.mjs, FLE-service-nodes.mjs (Ollama, Transform), FLE-comfyui-nodes.mjs
+  Aggiornata: 2027-01-01
+  Nessuno script. Agganci: #rh-help, #rh-sec-queue, #rh-sec-procs, #rh-sec-ollama, #rh-sec-comfy, #rh-sec-help, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-cpu" aria-hidden="true"></i> AI: server AI, procedure, Ollama, ComfyUI</h2>
+  <p class="rh-lead">
+    I nodi dell'intelligenza artificiale: la coda del server AI della piattaforma (lavori, procedure certificate, i tuoi lavori), i modelli linguistici di Ollama, i flussi ComfyUI per immagini e modelli 3D, l'Assistente. Serve il permesso <strong>Server AI</strong>.
+    Ingressi, uscite e formato dei dati sono nell'editor dei flow: seleziona il nodo e premi
+    <span class="rh-ui"><i class="bi bi-question-circle" aria-hidden="true"></i> Help nodo selezionato</span> nella barra dell'editor.
+  </p>
+  <p class="rh-where">Nel menu dell'editor: <span class="rh-ui">AI</span>. Funzionano ovunque; i lavori in coda continuano anche se chiudi la pagina.</p>
+
+  <nav aria-label="Famiglie di nodi">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-queue"><i class="bi bi-list-task" aria-hidden="true"></i>Coda del server AI</a></li>
+      <li><a href="#rh-sec-procs"><i class="bi bi-patch-check" aria-hidden="true"></i>Procedure certificate</a></li>
+      <li><a href="#rh-sec-ollama"><i class="bi bi-chat-dots" aria-hidden="true"></i>Modelli linguistici (Ollama)</a></li>
+      <li><a href="#rh-sec-comfy"><i class="bi bi-diagram-3" aria-hidden="true"></i>Flussi ComfyUI</a></li>
+      <li><a href="#rh-sec-help"><i class="bi bi-question-circle" aria-hidden="true"></i>Assistente</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-queue" aria-labelledby="rh-sec-queue-t">
+    <h3 id="rh-sec-queue-t"><i class="bi bi-list-task" aria-hidden="true"></i>Coda del server AI</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Coda del server AI</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/Job/Submit</code></td><td>Mette in coda un lavoro (chat, embed, flusso ComfyUI) e dà il suo numero.</td></tr>
+          <tr><td><code>AI/Job/Status</code></td><td>Segue uno o più lavori fino alla fine e dà i risultati.</td></tr>
+          <tr><td><code>AI/Job/Cancel</code></td><td>Annulla lavori in coda o in corso.</td></tr>
+          <tr><td><code>AI/Job/Servers</code></td><td>Le macchine accese, con classi e modelli.</td></tr>
+          <tr><td><code>AI/Job/Mine</code></td><td>I tuoi lavori in corso e in coda, una riga per lavoro (macchina, lotto, percentuale, tempi e stima), con il totale e i lotti falliti di ogni gruppo: per il grafico <em>I miei lavori AI</em>.</td></tr>
+          <tr><td><code>AI/Job/Retry Failed</code></td><td>Rimette in coda i lotti in errore dei tuoi gruppi: tutti, uno, o quello della barra cliccata nel grafico.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-procs" aria-labelledby="rh-sec-procs-t">
+    <h3 id="rh-sec-procs-t"><i class="bi bi-patch-check" aria-hidden="true"></i>Procedure certificate</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Procedure certificate</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/Procedure/List</code></td><td>Le procedure disponibili per te e su quali macchine.</td></tr>
+          <tr><td><code>AI/Procedure/Run</code></td><td>Lancia una procedura con valori e file, la segue, dà i link ai risultati. Con <code>items</code> un lavoro per ogni elemento di un elenco; <code>resume</code> riprende a seguire l'ultimo lavoro; <code>retry</code> recupera i lotti falliti; <code>jobs</code> dà lo stato di ogni lavoro.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-ollama" aria-labelledby="rh-sec-ollama-t">
+    <h3 id="rh-sec-ollama-t"><i class="bi bi-chat-dots" aria-hidden="true"></i>Modelli linguistici (Ollama)</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Modelli linguistici (Ollama)</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/Transform</code></td><td>Applica un'istruzione a un testo o a dei dati (riassumere, tradurre, estrarre campi…); con uno schema dà dati strutturati.</td></tr>
+          <tr><td><code>AI/Ollama/Chat</code></td><td>Conversazione con un modello: tiene la memoria della conversazione; <em>reset</em> la cancella.</td></tr>
+          <tr><td><code>AI/Ollama/Model Info</code></td><td>Cosa sa fare un modello: capacità (testo, immagini, strumenti), contesto massimo, dimensione.</td></tr>
+          <tr><td><code>AI/Ollama/Status</code></td><td>Stato del server Ollama: versione, modelli in memoria, VRAM.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-comfy" aria-labelledby="rh-sec-comfy-t">
+    <h3 id="rh-sec-comfy-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>Flussi ComfyUI</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Flussi ComfyUI</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/ComfyUI/Run</code></td><td>Esegue un flusso pubblicato: i valori vanno ai suoi ingressi, i risultati escono dalle uscite con la stessa chiave.</td></tr>
+          <tr><td><code>AI/ComfyUI/Progress</code></td><td>Stato dei flussi in corso del flow: posizione in coda, avanzamento, tempi.</td></tr>
+          <tr><td><code>AI/ComfyUI/Queue</code> · <code>AI/ComfyUI/Jobs</code></td><td>La coda di ComfyUI · i lavori recenti con i tempi medi.</td></tr>
+          <tr><td><code>AI/ComfyUI/Receive</code></td><td>Riceve i risultati dei nodi di uscita ReseArch con una chiave, chiunque abbia lanciato il flusso.</td></tr>
+          <tr><td><code>AI/ComfyUI/System</code></td><td>Risorse del server ComfyUI: scheda video, VRAM, RAM, versioni.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="rh-sec" id="rh-sec-help" aria-labelledby="rh-sec-help-t">
+    <h3 id="rh-sec-help-t"><i class="bi bi-question-circle" aria-hidden="true"></i>Assistente</h3>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Nodi: Assistente</caption>
+        <thead><tr><th scope="col">Nodo</th><th scope="col">Cosa fa</th></tr></thead>
+        <tbody>
+          <tr><td><code>AI/Help/Ask</code></td><td>Una domanda sull'uso della piattaforma: risponde con le guide e indica le fonti.</td></tr>
+          <tr><td><code>AI/Help/Rebuild</code></td><td>Solo amministratore: ricostruisce l'indice delle guide e il catalogo dei nodi (come il pulsante in AI tools → Amministrazione).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ai-tools" data-help="help-ai-tools">
+        <i class="bi bi-tools" aria-hidden="true"></i> AI tools
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-comfyui" data-help="help-comfyui">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> ComfyUI
+      </button>
+    </div>
+  </section>
+</div>

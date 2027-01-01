@@ -25,13 +25,13 @@ export function registerTJSSetupNodes() {
     const ACTION = LG.ACTION ?? -1;
     const EVENT  = LG.EVENT  ?? -1;
 
-    // Tassonomia colori (_doc/module-fle-architettura.md §10): Set / Eventi
+    // Tassonomia colori (_doc/guide-fle-regole-nodi.md §10): Set / Eventi
     const SETCOLOR = '#2a1a4a', SETBGCOLOR = '#4a1d96';
     const EVCOLOR  = '#062a1a', EVBGCOLOR  = '#0a4a2e';
 
     const ctxOf = (node) => node.graph?._appContext ?? null;
     const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
-    // Punto → [x,y,z] (stesso formato di _readPoint3 in TJS-flow-nodes.mjs, _doc/module-tjs-threejs.md §7.0):
+    // Punto → [x,y,z] (stesso formato di _readPoint3 in TJS-flow-nodes.mjs, _doc/module-tjs-threejs.md §6):
     // anche i punti collimati e gli Object3D, di cui si usa .position (2026-10-19)
     const vec3 = (v) => {
         if (v && typeof v === 'object' && !Array.isArray(v) && v.position && typeof v.position === 'object') v = v.position;

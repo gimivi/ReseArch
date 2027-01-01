@@ -10,12 +10,15 @@
 //   Web/Open Window          — apre un indirizzo in una nuova scheda del browser
 //   Web/Wikipedia/Article    — voce di Wikipedia (titolo o indirizzo) → HTML ripulito + riassunto
 //   Params/Data/Columns To Rows — dati a colonne { time:[…], t:[…] } → array di record (2026-11-22)
+//   Params/Data/Rows To CSV  — array di record → testo CSV con intestazione (2026-12-30)
+//   Params/Object/Set Field  — copia di un oggetto (o oggetto nuovo) con un campo scritto (2026-12-30)
+//   Params/Object/Get Field  — un campo di un oggetto, anche annidato con i punti (2026-12-30)
 //   Web/Open-Meteo/Forecast  — meteo di uno o più punti da Open-Meteo: previsione o storico, refresh (2026-11-22)
 //
 // Nodi di rete solo verso la piattaforma (api/frame_check.php), *.wikipedia.org e *.open-meteo.com
 // (API pubbliche con CORS): nessuna richiesta a indirizzi arbitrari (regole dei nodi §12).
 // Nessuno esegue codice scritto nel grafo: non sono nodi critici.
-// Regole dei nodi: _doc/guide-fle-regole-nodi.md · Doc: _doc/module-fle-architettura.md §6.8
+// Regole dei nodi: _doc/guide-fle-regole-nodi.md · Doc: _doc/module-fle-architettura.md §5
 
 import { readPath, columnsToRows } from "../shared/columns-to-rows.mjs";
 
@@ -630,6 +633,149 @@ export function registerWebNodes(LG) {
         fire(this, 'done');
     };
     LG.registerNodeType('Params/Data/Columns To Rows', ColumnsToRows);
+
+    // ── Params/Data/Rows To CSV (2026-12-30) ─────────────────────────────────
+    // Array di record → testo CSV (prima riga con i nomi delle colonne), es. le righe di una griglia MYS
+    // da mandare a una procedura del server AI (AI/Procedure/Run, ingresso files).
+    const CSV_SEP = { ';': ';', ',': ',', tab: '\t' };
+    function rowsToCsv(rows, sep, cols) {
+        const names = cols.length ? cols : [...new Set(rows.flatMap(r => (r && typeof r === 'object') ? Object.keys(r) : []))];
+        const cell = (v) => {
+            const s = v == null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+            return '"' + s.replace(/"/g, '""') + '"';
+        };
+        const lines = [names.map(cell).join(sep)];
+        for (const r of rows) lines.push(names.map(n => cell(r && typeof r === 'object' ? r[n] : null)).join(sep));
+        return { text: lines.join('\n') + '\n', columns: names };
+    }
+    function RowsToCsv() {
+        this.addInput('trigger', ACTION);
+        this.addInput('rows', 'array');
+        this.addOutput('done', EVENT);
+        this.addOutput('text', 'string');
+        this.addOutput('count', 'number');
+        this.addProperty('separator', ';', 'string');
+        this.addProperty('columns', '', 'string');
+        this.addWidget('combo', 'separator', ';', v => { this.properties.separator = v; }, { values: Object.keys(CSV_SEP), property: 'separator' });
+        this.addWidget('text', 'columns', '', v => { this.properties.columns = String(v ?? '').trim(); }, { property: 'columns' });
+        paint(this, COL_CALC);
+        this.size = [230, 120];
+    }
+    RowsToCsv.title = 'Rows To CSV';
+    RowsToCsv.desc  = 'Turns an array of records (e.g. the rows of a MYS grid) into CSV text: first line with the column names, every value between double quotes. For files to send to a procedure of the AI server (AI Procedure Run) or to save';
+    RowsToCsv.error_output = true;
+    RowsToCsv.portHelp = {
+        inputs: {
+            trigger: 'event — converts the rows',
+            rows:    'array of objects — one record per row, e.g. "rows" of DBS/MYS/Data/Get Rows',
+        },
+        outputs: {
+            done:  'event — text ready',
+            text:  'string — the CSV, lines separated by \\n, ending with \\n; values null → empty, objects → JSON',
+            count: 'number — data rows (header excluded)',
+            error: 'event — "rows" is not an array. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            separator: '; (default, as phpMyAdmin and Excel in Italian) · , · tab',
+            columns:   'columns to write, in order, separated by commas (e.g. "nome, menzioni"); empty = all the keys found in the rows, in order of appearance',
+        },
+    };
+    RowsToCsv.prototype.onAction = function () {
+        this.clearError?.();
+        const rows = inp(this, 'rows');
+        if (!Array.isArray(rows)) { this.triggerError?.(new Error('rows must be an array of objects')); return; }
+        const cols = String(this.properties.columns || '').split(',').map(s => s.trim()).filter(Boolean);
+        const r = rowsToCsv(rows, CSV_SEP[this.properties.separator] ?? ';', cols);
+        out(this, 'text', r.text);
+        out(this, 'count', rows.length);
+        fire(this, 'done');
+    };
+    LG.registerNodeType('Params/Data/Rows To CSV', RowsToCsv);
+
+    // ── Params/Object/Set Field (2026-12-30) ─────────────────────────────────
+    // Un campo in un oggetto (nuovo se l'ingresso è vuoto), con la chiave scritta nel widget: per comporre
+    // oggetti a catena, es. {nomi: <CSV>} per l'ingresso files di AI/Procedure/Run. L'oggetto in ingresso
+    // non si modifica: esce una copia.
+    function SetField() {
+        this.addInput('trigger', ACTION);
+        this.addInput('object', 'object');
+        this.addInput('value', 0);
+        this.addOutput('done', EVENT);
+        this.addOutput('object', 'object');
+        this.addProperty('key', 'key', 'string');
+        this.addWidget('text', 'key', 'key', v => { this.properties.key = String(v ?? '').trim(); }, { property: 'key' });
+        paint(this, COL_CALC);
+        this.size = [210, 100];
+    }
+    SetField.title = 'Set Field';
+    SetField.desc  = 'Writes one field in an object: a copy of "object" (or a new empty object) with "key" = value. Chain several of them to build an object, e.g. {nomi: <CSV text>} for the files input of AI Procedure Run';
+    SetField.error_output = true;
+    SetField.portHelp = {
+        inputs: {
+            trigger: 'event — writes the field',
+            object:  'object — the object to start from (not modified: a copy comes out); not connected or empty = new object {}',
+            value:   'any value — what to write in the field (text, number, array, object…); null writes null',
+        },
+        outputs: {
+            done:   'event — object ready',
+            object: 'object — the copy with the field written',
+            error:  'event — empty key, or "object" is not an object. Port hidden by default: right click → Show error',
+        },
+        properties: {
+            key: 'name of the field (e.g. "nomi")',
+        },
+    };
+    SetField.prototype.onAction = function () {
+        this.clearError?.();
+        const key = String(this.properties.key || '').trim();
+        const base = inp(this, 'object');
+        if (!key) { this.triggerError?.(new Error('empty key')); return; }
+        if (base != null && (typeof base !== 'object' || Array.isArray(base))) { this.triggerError?.(new Error('"object" must be an object')); return; }
+        const v = inp(this, 'value');
+        out(this, 'object', { ...(base || {}), [key]: v === undefined ? null : v });
+        fire(this, 'done');
+    };
+    LG.registerNodeType('Params/Object/Set Field', SetField);
+
+    // ── Params/Object/Get Field (2026-12-30) ─────────────────────────────────
+    function GetField() {
+        this.addInput('trigger', ACTION);
+        this.addInput('object', 'object');
+        this.addOutput('done', EVENT);
+        this.addOutput('value', 0);
+        this.addProperty('key', 'key', 'string');
+        this.addWidget('text', 'key', 'key', v => { this.properties.key = String(v ?? '').trim(); }, { property: 'key' });
+        paint(this, COL_CALC);
+        this.size = [210, 80];
+    }
+    GetField.title = 'Get Field';
+    GetField.desc  = 'Reads one field of an object (the key in the widget; with dots for deeper levels, e.g. "outputs.risultati.url"), e.g. the address of a result file in "urls" of AI Procedure Run';
+    GetField.error_output = true;
+    GetField.portHelp = {
+        inputs: {
+            trigger: 'event — reads the field',
+            object:  'object — where to read',
+        },
+        outputs: {
+            done:  'event — field found (value written)',
+            value: 'any value — the content of the field',
+            error: 'event — no object, or the field is not there (no done). Port hidden by default: right click → Show error',
+        },
+        properties: {
+            key: 'name of the field; dots between levels (e.g. "risultati", "outputs.risultati.url")',
+        },
+    };
+    GetField.prototype.onAction = function () {
+        this.clearError?.();
+        const o = inp(this, 'object');
+        const key = String(this.properties.key || '').trim();
+        if (!o || typeof o !== 'object') { this.triggerError?.(new Error('no object')); return; }
+        const at = readPath(o, key);
+        if (!key || !at.found || at.value === undefined) { this.triggerError?.(new Error(`field "${key}" not found`)); return; }
+        out(this, 'value', at.value);
+        fire(this, 'done');
+    };
+    LG.registerNodeType('Params/Object/Get Field', GetField);
 
     // ── Web/Open-Meteo/Forecast (2026-11-22) ─────────────────────────────────
     // Nodo di rete specializzato (regole §12): solo api.open-meteo.com e archive-api.open-meteo.com.

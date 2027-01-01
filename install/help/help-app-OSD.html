@@ -6,6 +6,8 @@
   Fonti: app/model_OSD.mjs (legge solo il primo modello, file ImageProperties.xml Zoomify; mod_spec non letto),
   _doc/module-osd-gigapixel.md. Template "Immagine gigapixel (Zoomify)" da sql/migration_mod_spec_templates_2026-10-13.sql.
   Nessuno script. Agganci per un flow: #rh-help, #rh-sec-file, #rh-sec-spec, #rh-sec-draw, #rh-sec-tips
+  Copre: app/model_OSD.mjs, app/OSD_sub_modules/*
+  Aggiornata: 2027-01-01 (verificata: campi dei template mod_spec attivi e funzioni del modulo)
 -->
 <style>
   .rh-help {
@@ -92,6 +94,7 @@
       <li><a href="#rh-sec-spec"><i class="bi bi-braces" aria-hidden="true"></i>Modello e spec</a></li>
       <li><a href="#rh-sec-draw"><i class="bi bi-pencil" aria-hidden="true"></i>Disegni e filtri</a></li>
       <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
     </ul>
   </nav>
 
@@ -184,5 +187,21 @@
       <li><strong>"Layer attivo spento".</strong> Il livello su cui disegni è nascosto: riaccendilo in Livelli o scegline un altro.</li>
       <li><strong>Non riesco a spostare l'immagine.</strong> È attivo uno strumento di disegno: premi il tasto destro per tornare alla navigazione.</li>
     </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-ui" data-help="help-ui-OSD">
+        <i class="bi bi-window" aria-hidden="true"></i> Usare il pannello
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-nodes" data-help="help-nodes-OSD">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Nodi nei flow
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-apps" data-help="help-app-elenco">
+        <i class="bi bi-grid" aria-hidden="true"></i> Tutte le App
+      </button>
+    </div>
   </section>
 </div>

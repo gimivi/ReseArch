@@ -1,0 +1,271 @@
+<meta charset="utf-8">
+<!--
+  Guida: la finestra AI tools (schede Server, Programmi, Ollama, ComfyUI, Amministrazione).
+  Modello HTM: carica questo file e scrivi nel mod_spec  { "mode": "flow", "title": "Guida: AI tools" }
+  Copre: ui/modal_ai_tools.php, api/ai_machines.php, api/ai_tools.php, api/ai_flows.php, api/ai_offers_lib.php
+  Aggiornata: 2027-01-01
+  Fonti: _doc/arch-server-ai-spark.md §3-§20.
+  Nessuno script. Agganci: #rh-help, #rh-sec-open, #rh-sec-servers, #rh-sec-remote, #rh-sec-packages, #rh-sec-ollama,
+  #rh-sec-offers, #rh-sec-comfy, #rh-sec-admin, #rh-sec-tips, #rh-sec-guides
+-->
+<style>
+  .rh-help {
+    --rh-accent: var(--bs-primary, #0066cc);
+    --rh-muted: var(--bs-secondary-color, #5c6f82);
+    --rh-border: var(--bs-border-color, #d1d9e0);
+    --rh-soft: var(--bs-tertiary-bg, #f5f7fa);
+    font-size: 0.95rem; line-height: 1.55; color: var(--bs-body-color);
+    /* sfondo su tutto il pannello: copre anche il padding di 1rem di .htm-inject */
+    background: var(--bs-body-bg, #fff);
+    margin: -1rem; padding: 0 1.25rem 2rem 1.25rem;
+    /* testo centrato e largo al massimo 52rem: il margine laterale cresce coi pannelli larghi */
+    padding-inline: max(1.25rem, calc((100% - 52rem) / 2));
+    min-height: calc(100% + 2rem); box-sizing: border-box;
+  }
+  /* spazio di rispetto: l'header del pannello è sovrapposto al contenuto */
+  .rh-help .rh-headspace { height: 36px; }
+
+  .rh-help h2 { font-size: 1.35rem; margin: 0 0 0.25rem 0; }
+  .rh-help h3 { font-size: 1.1rem; margin: 0 0 0.4rem 0; display: flex; align-items: center; gap: 0.5rem; }
+  .rh-help h4 { font-size: 0.98rem; margin: 0.9rem 0 0.3rem 0; }
+  .rh-help .rh-lead { color: var(--rh-muted); margin: 0 0 1rem 0; }
+
+  .rh-help .rh-index { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1.25rem 0; list-style: none; }
+  .rh-help .rh-index a {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
+    border: 1px solid var(--rh-border); border-radius: 999px; text-decoration: none; color: inherit; font-size: 0.85rem;
+  }
+  .rh-help .rh-index a:hover, .rh-help .rh-index a:focus-visible { border-color: var(--rh-accent); color: var(--rh-accent); }
+
+  .rh-help .rh-sec {
+    border: 1px solid var(--rh-border); border-left: 4px solid var(--rh-accent); border-radius: 8px;
+    padding: 0.75rem 1rem; margin-bottom: 0.9rem; scroll-margin-top: 44px;
+  }
+  .rh-help .rh-sec.rh-current, .rh-help .rh-tpl.rh-current { background: var(--rh-soft); box-shadow: 0 0 0 2px var(--rh-accent); }
+  .rh-help .rh-tpl {
+    border: 1px solid var(--rh-border); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0;
+    scroll-margin-top: 44px;
+  }
+  .rh-help .rh-tpl h4 { margin-top: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .rh-help .rh-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+    border: 1px solid var(--rh-accent); color: var(--rh-accent);
+  }
+  .rh-help .rh-where { color: var(--rh-muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem 0; }
+  .rh-help ul, .rh-help ol { margin: 0.25rem 0 0.5rem 0; padding-left: 1.25rem; }
+  .rh-help p { margin: 0.25rem 0 0.5rem 0; }
+  .rh-help kbd, .rh-help .rh-ui {
+    font-size: 0.82rem; padding: 0.05rem 0.35rem; border: 1px solid var(--rh-border); border-radius: 4px;
+    background: var(--bs-body-bg); color: inherit; white-space: nowrap;
+  }
+  .rh-help code { font-size: 0.82rem; }
+  .rh-help pre.rh-json {
+    margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--rh-soft);
+    border: 1px solid var(--rh-border); font-size: 0.8rem; white-space: pre; overflow-x: auto; color: inherit;
+  }
+  .rh-help .rh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+  .rh-help .rh-note {
+    border-left: 3px solid var(--bs-warning, #a66300); padding: 0.35rem 0.75rem; margin: 0.5rem 0;
+    background: var(--rh-soft); font-size: 0.88rem;
+  }
+  .rh-help details { margin-top: 0.4rem; }
+  .rh-help summary { cursor: pointer; color: var(--rh-accent); font-size: 0.88rem; }
+  .rh-help summary:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 2px; }
+  .rh-help .rh-tablewrap { overflow-x: auto; }
+  .rh-help table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.4rem 0; }
+  .rh-help th, .rh-help td { border: 1px solid var(--rh-border); padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+  .rh-help th { background: var(--rh-soft); }
+</style>
+
+<div class="rh-help" id="rh-help" lang="it">
+  <div class="rh-headspace" aria-hidden="true"></div>
+
+  <h2><i class="bi bi-tools" aria-hidden="true"></i> AI tools</h2>
+  <p class="rh-lead">
+    La finestra del server AI della piattaforma: le macchine che lavorano per la coda, i programmi da scaricare, le procedure
+    e i flussi ComfyUI che i proprietari delle macchine rendono disponibili. Chi presta una macchina la gestisce da qui,
+    anche da lontano. Come funziona la coda e chi la può usare: guida <strong>Server AI condiviso</strong>.
+  </p>
+
+  <nav aria-label="Sezioni della guida">
+    <ul class="rh-index">
+      <li><a href="#rh-sec-open"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Aprire la finestra</a></li>
+      <li><a href="#rh-sec-servers"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Server</a></li>
+      <li><a href="#rh-sec-remote"><i class="bi bi-joystick" aria-hidden="true"></i>La tua macchina da remoto</a></li>
+      <li><a href="#rh-sec-packages"><i class="bi bi-download" aria-hidden="true"></i>Programmi</a></li>
+      <li><a href="#rh-sec-ollama"><i class="bi bi-chat-dots" aria-hidden="true"></i>Ollama e procedure</a></li>
+      <li><a href="#rh-sec-offers"><i class="bi bi-people" aria-hidden="true"></i>A chi rendi disponibile</a></li>
+      <li><a href="#rh-sec-comfy"><i class="bi bi-diagram-3" aria-hidden="true"></i>ComfyUI</a></li>
+      <li><a href="#rh-sec-admin"><i class="bi bi-shield-lock" aria-hidden="true"></i>Amministrazione</a></li>
+      <li><a href="#rh-sec-tips"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</a></li>
+      <li><a href="#rh-sec-guides"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</a></li>
+    </ul>
+  </nav>
+
+  <section class="rh-sec" id="rh-sec-open" aria-labelledby="rh-sec-open-t">
+    <h3 id="rh-sec-open-t"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Aprire la finestra</h3>
+    <p>Menu ☰ → <span class="rh-ui">AI tools</span>. La voce compare a chi ha il permesso <strong>Server AI</strong>
+       (<span class="rh-ui">Abilitazioni</span>, guida <strong>Abilitazioni</strong>). Le schede:</p>
+    <div class="rh-tablewrap">
+      <table>
+        <caption class="visually-hidden">Schede della finestra AI tools</caption>
+        <thead><tr><th scope="col">Scheda</th><th scope="col">A cosa serve</th><th scope="col">Chi la vede</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rh-ui">Server</span></td><td>le macchine della coda, il loro stato; le tue anche da gestire</td><td>tutti</td></tr>
+          <tr><td><span class="rh-ui">Programmi</span></td><td>ReseArch Tools, il worker e gli altri programmi da scaricare</td><td>tutti</td></tr>
+          <tr><td><span class="rh-ui">Ollama</span></td><td>procedure certificate e programmi che usano i modelli di Ollama</td><td>tutti</td></tr>
+          <tr><td><span class="rh-ui">ComfyUI</span></td><td>flussi per immagini e modelli 3D, e i nodi ComfyUI da scaricare</td><td>tutti</td></tr>
+          <tr><td><span class="rh-ui">Amministrazione</span></td><td>pausa della coda, indice dell'Assistente e catalogo dei nodi</td><td>amministratore</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Le azioni sulle macchine (comandi, installazioni, disponibilità) le fa solo il <strong>proprietario</strong> della macchina:
+       nemmeno l'amministratore comanda le macchine degli altri.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-servers" aria-labelledby="rh-sec-servers-t">
+    <h3 id="rh-sec-servers-t"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Server</h3>
+    <p>Un'unica lista di macchine. Una macchina è <strong>in linea</strong> se si è fatta sentire nell'ultimo minuto; le tue compaiono
+       anche <strong>fuori linea</strong>, con l'ora dell'ultimo contatto. <span class="rh-ui">Aggiorna</span> rilegge lo stato.</p>
+    <p>Per ogni macchina:</p>
+    <ul>
+      <li><strong>Classi di lavoro</strong>: <em>Real time</em> (risposte immediate) e <em>Batch</em> (lavori lunghi in coda), con quanti lavori
+          fa insieme; <span class="rh-ui">in pausa</span> se il proprietario l'ha sospesa.</li>
+      <li><strong>Risorse</strong>: scheda video e VRAM libera (o memoria unificata, come sulla DGX Spark), CPU e RAM, disco dei modelli
+          (liberi su totali, GB da 1024³ byte come <code>df -h</code> ed Esplora risorse). Passa il mouse sulle icone per i dettagli.</li>
+      <li><strong>Server Ollama</strong>: versione, modelli in memoria adesso, modelli disponibili (parametri, quantizzazione, dimensione).</li>
+      <li><strong>Server ComfyUI</strong>: versione e flussi pronti su quella macchina (dettagli nella scheda ComfyUI).</li>
+      <li><strong>In corso</strong>: i lavori che sta facendo.</li>
+      <li><strong>Worker da aggiornare</strong>: la versione del worker è più vecchia di quella del catalogo.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-remote" aria-labelledby="rh-sec-remote-t">
+    <h3 id="rh-sec-remote-t"><i class="bi bi-joystick" aria-hidden="true"></i>La tua macchina da remoto</h3>
+    <p>Sulle tue macchine compare <span class="rh-ui">Il server è tuo: gestiscilo da remoto</span>. I comandi passano dalla coda:
+       la macchina li prende al giro successivo e li esegue, anche se sei da un altro computer.</p>
+    <ul>
+      <li><strong>In pausa: non accettare lavori nuovi</strong>. Il lavoro in corso arriva alla fine; poi la macchina resta accesa e riceve
+          i comandi, ma la coda non le dà altri lavori finché togli la pausa. È il modo giusto per toglierla da un lavoro lungo
+          senza interromperlo.</li>
+      <li><strong>Modelli di Ollama</strong>: <span class="rh-ui">Aggiungi modello</span> (nome come nella <em>Libreria di Ollama</em>, per esempio
+          <code>qwen3.8:27b</code>) e <span class="rh-ui">togli</span>. Un modello che serve alla piattaforma è segnato
+          <em>Serve alla piattaforma</em>: se la macchina è l'ultima che lo ha, toglierlo chiede conferma, perché qualcosa smetterebbe di funzionare.</li>
+      <li><strong>Aggiorna</strong> i programmi installati (worker, procedure, nodi) alla versione del catalogo, o <strong>Reinstalla</strong>.</li>
+      <li><strong>Riavvia il worker</strong>, <strong>Aggiorna Ollama</strong> (vuoto = l'ultima versione), <strong>Riavvia ComfyUI</strong>.</li>
+      <li><strong>Registro</strong>: le ultime righe del registro del worker, per capire un errore.</li>
+      <li><strong>Ultimi comandi</strong>: stato di ogni comando (in coda, in corso, fatto, errore, scaduto); quelli in coda si annullano.</li>
+    </ul>
+    <div class="rh-note">
+      I comandi da remoto funzionano se il worker li accetta: su Windows con ReseArch Tools («Comandi da remoto» acceso, «Avvia all'accesso»),
+      su Linux con il servizio di sistema. Un worker avviato a mano riceve solo modelli e registro; aggiornare Ollama e riavviare ComfyUI
+      richiedono, una volta, lo script di installazione indicato accanto al comando.
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-packages" aria-labelledby="rh-sec-packages-t">
+    <h3 id="rh-sec-packages-t"><i class="bi bi-download" aria-hidden="true"></i>Programmi</h3>
+    <p>I programmi per partecipare alla rete di calcolo, con sistema operativo, versione e descrizione: <strong>ReseArch Tools</strong>
+       (Windows: gestisce worker, Ollama, ComfyUI e il terminale per i programmi Python), il <strong>worker</strong> (ReseArch Worker)
+       e il ponte per ComfyUI (ReseArch Bridge). Sul server devono già esserci Ollama e/o ComfyUI.
+       Come prestare una macchina: guida <strong>Server AI condiviso</strong>.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-ollama" aria-labelledby="rh-sec-ollama-t">
+    <h3 id="rh-sec-ollama-t"><i class="bi bi-chat-dots" aria-hidden="true"></i>Ollama e procedure</h3>
+    <h4>Procedure certificate</h4>
+    <p>Programmi forniti e verificati dalla piattaforma che girano sui server AI (per esempio <em>Persone e Wikidata</em>,
+       <em>Lettura delle fonti</em>). Ogni scheda mostra versione, descrizione e <span class="rh-ui">Ingressi, uscite, requisiti</span>:
+       i valori e i file che chiede, i modelli di Ollama che usa, se usa Internet.</p>
+    <p>Per ogni tua macchina: <span class="rh-ui">Installa su…</span>, <span class="rh-ui">Aggiorna su…</span>, <span class="rh-ui">Togli da…</span>.
+       Se mancano dei modelli la scheda lo dice: aggiungili dalla scheda Server. Poi scegli a chi renderla disponibile (sezione seguente).</p>
+    <p>Le procedure si lanciano da un flow con il nodo <code>AI/Procedure/Run</code> (anche un lavoro per ogni elemento di un elenco,
+       o a lotti su più macchine): guida <strong>Server AI condiviso</strong>.</p>
+    <h4>Programmi che usano Ollama</h4>
+    <p>Programmi da scaricare che usano i modelli attraverso la coda, lanciati dal tuo computer (ReseArch Tools → Terminale, o Python)
+       con un <strong>token personale</strong> (Profilo utente).</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-offers" aria-labelledby="rh-sec-offers-t">
+    <h3 id="rh-sec-offers-t"><i class="bi bi-people" aria-hidden="true"></i>A chi rendi disponibile</h3>
+    <p>Una procedura o un flusso installati sulla tua macchina si usano solo se li rendi disponibili. Accanto a ogni macchina:
+       l'interruttore (<em>acceso</em> / <em>spento</em>) e <span class="rh-ui">Rendi disponibile a:</span></p>
+    <ul>
+      <li><strong>Solo tu</strong>;</li>
+      <li>i membri di uno o più <strong>work package</strong> o di una o più <strong>ricerche</strong> di cui fai parte;</li>
+      <li><strong>tutti i ricercatori della piattaforma</strong>.</li>
+    </ul>
+    <p>La frase sotto riassume la scelta (per esempio «Procedura Lettura delle fonti su gtx1080: dei membri delle ricerche SCAENAE»).
+       Una scelta più ampia accesa può escluderne un'altra: la finestra dice quale spegnere prima.</p>
+    <div class="rh-note">
+      Accendere o spegnere vale <strong>subito</strong>, anche per i lavori già in coda: spenta l'offerta, la macchina finisce il lavoro
+      che sta facendo e non ne prende altri di quella procedura; accesa, comincia a prenderli. Fuori linea, le scelte restano
+      e tornano quando la macchina si riaccende.
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-comfy" aria-labelledby="rh-sec-comfy-t">
+    <h3 id="rh-sec-comfy-t"><i class="bi bi-diagram-3" aria-hidden="true"></i>ComfyUI</h3>
+    <p>I <strong>flussi</strong> forniti da ReseArch (immagini, modelli 3D…), eseguiti dalle macchine con ComfyUI che hanno i nodi e
+       i modelli necessari; si usano dal Flow Editor (<code>AI/ComfyUI/Run</code>, guida <strong>ComfyUI</strong>). Il filtro in alto mostra
+       tutto, solo i flussi o solo i <strong>nodi da scaricare</strong> per uso locale.</p>
+    <p>Per ogni flusso: descrizione, requisiti (nodi, modelli, cartelle) e, per ogni tua macchina, se è pronto. Da qui:</p>
+    <ul>
+      <li><span class="rh-ui">Installa i nodi del flusso su…</span>: installa i pacchetti di nodi mancanti (poi <em>Riavvia ComfyUI</em> dalla
+          scheda Server) e scarica i modelli uno alla volta (avanzamento negli <em>Ultimi comandi</em>). Quelli senza indirizzo vanno copiati a mano:
+          la finestra li elenca.</li>
+      <li><span class="rh-ui">Aggiorna i requisiti da…</span>: ricava nodi e modelli che il flusso usa davvero sulla tua macchina.</li>
+      <li><span class="rh-ui">Togli il flusso da…</span>: lo spegne e toglie i nodi che servono solo a lui.</li>
+      <li>La disponibilità si sceglie come per le procedure.</li>
+    </ul>
+    <p>L'amministratore carica i flussi (<span class="rh-ui">Carica un flusso pubblicato</span>: il file JSON del nodo <em>ReseArch Publish</em>
+       in ComfyUI; lo stesso nome crea una nuova versione) e li accende o spegne per tutti (<span class="rh-ui">Attivo nel catalogo</span>):
+       spento, un flusso non si usa su nessuna macchina.</p>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-admin" aria-labelledby="rh-sec-admin-t">
+    <h3 id="rh-sec-admin-t"><i class="bi bi-shield-lock" aria-hidden="true"></i>Amministrazione <span class="rh-badge">amministratore</span></h3>
+    <h4>Aggiornamento dei file della coda</h4>
+    <p>Sul server IIS i file della coda non si sovrascrivono mentre i worker li usano (FTP: errore 550). <span class="rh-ui">Metti in pausa la coda</span>,
+       aspetta il segnale verde, carica i file, poi <span class="rh-ui">Riprendi</span>. I lavori in corso finiscono, quelli nuovi
+       restano in coda; la pausa si toglie da sola dopo 15 minuti.</p>
+    <h4>Indice dell'Assistente e catalogo dei nodi</h4>
+    <p><span class="rh-ui">Ricostruisci</span> dopo aver caricato guide (<code>help-*.html</code>) o file di nodi: aggiorna l'indice che usa l'Assistente e il
+       catalogo dei nodi letto dagli assistenti collegati (MCP). Il vecchio indice resta in uso finché il nuovo è pronto.</p>
+    <div class="rh-note">
+      Il catalogo dei nodi viene dai nodi <strong>caricati nella pagina</strong> da cui parte il Rebuild: prima ricarica la pagina
+      (<kbd>Ctrl</kbd>+<kbd>Maiusc</kbd>+<kbd>R</kbd>), poi ricostruisci dalla stessa pagina. Altrimenti restano le schede vecchie.
+    </div>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-tips" aria-labelledby="rh-sec-tips-t">
+    <h3 id="rh-sec-tips-t"><i class="bi bi-life-preserver" aria-hidden="true"></i>Problemi comuni</h3>
+    <ul>
+      <li><strong>Non vedo AI tools nel menu.</strong> Manca il permesso Server AI: chiedilo all'amministratore.</li>
+      <li><strong>I pulsanti della mia macchina mancano.</strong> La macchina non ha te come proprietario, oppure il worker non riceve comandi
+          da remoto (è da aggiornare una volta a mano, o i comandi sono spenti in ReseArch Tools o in <code>worker.json</code>).</li>
+      <li><strong>Un comando resta «in coda».</strong> La macchina è spenta o in un lavoro che non lascia spazio: parte al prossimo contatto;
+          dopo un po' scade.</li>
+      <li><strong>Una procedura non parte sulla mia macchina.</strong> Controlla che sia installata, che l'interruttore sia acceso e rivolta a
+          chi la lancia, che ci siano i modelli richiesti; per i programmi Python, che i moduli necessari siano installati (per esempio PyMuPDF).</li>
+      <li><strong>Un flusso ComfyUI non è «pronto».</strong> Mancano nodi o modelli: <em>Installa i nodi del flusso</em>, poi <em>Riavvia ComfyUI</em>.</li>
+      <li><strong>Dopo il Rebuild l'Assistente non conosce un nodo nuovo.</strong> La pagina aveva i file vecchi: ricarica e ricostruisci.</li>
+    </ul>
+  </section>
+
+  <section class="rh-sec" id="rh-sec-guides" aria-labelledby="rh-sec-guides-t">
+    <h3 id="rh-sec-guides-t"><i class="bi bi-book" aria-hidden="true"></i>Guide rapide</h3>
+    <p>Questi pulsanti cambiano la guida nel pannello Help di dettaglio, se aperto.</p>
+    <div class="rh-actions">
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-server-ai" data-help="help-server-ai">
+        <i class="bi bi-cpu" aria-hidden="true"></i> Server AI condiviso
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-comfyui" data-help="help-comfyui">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> ComfyUI
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="rh-go-capabilities" data-help="help-abilitazioni">
+        <i class="bi bi-person-check" aria-hidden="true"></i> Abilitazioni
+      </button>
+    </div>
+  </section>
+</div>

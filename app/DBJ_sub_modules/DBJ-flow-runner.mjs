@@ -21,7 +21,7 @@ import { attachFlowGraph, stopFlowGraph } from "../shared/panel-flow.mjs";
  * Costruisce la forma di _appContext per un pannello DBJ — usata sia dal
  * caricamento embedded qui sotto (Contesto 3) sia da _injectTestContext in
  * model_FLE.mjs (Contesto 1, test dev-mode): UNA sola definizione, per non
- * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4.1
+ * andare fuori sincrono fra i due punti (vedi module-fle-architettura.md §4
  * — stesso rischio già corretto per MPS).
  *
  * @param {object} state   — stato DBJ del pannello (bodyEl[STATE_KEY])
