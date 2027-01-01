@@ -21,13 +21,21 @@ Italian and English.*
 - **Flow**: un editor visuale a nodi (basato su LiteGraph.js) collega le App tra loro e con
   servizi esterni (mappe, Wikipedia, server AI come Ollama e ComfyUI, dispositivi IoT via MQTT).
 - **Assistente e guide**: guide integrate e un Assistente che risponde sulle guide e sui nodi dei
-  flow (RAG); un server AI facoltativo esegue i compiti da una coda (Ollama, ComfyUI).
+  flow (RAG).
+- **Server AI condiviso** (facoltativo): una coda di lavori eseguiti da macchine messe a disposizione
+  dagli utenti (Windows o Linux, con Ollama e ComfyUI), che il proprietario gestisce a distanza dalla
+  piattaforma. Sulle macchine girano anche **procedure certificate** (per esempio la lettura delle
+  fonti testuali o il riconoscimento delle persone con Wikidata), offerte dal proprietario a sé, a un
+  gruppo di lavoro, a una ricerca o a tutta la piattaforma; i lavori lunghi si dividono in lotti su
+  più macchine.
 - **Assistenti AI esterni (MCP)**: Claude, ChatGPT e altri assistenti compatibili con il Model
   Context Protocol possono leggere ricerche, oggetti e flow e preparare bozze di flow e dashboard.
   Il collegamento passa da un consenso OAuth dato nella finestra di ReseArch, solo per chi ha
   l'abilitazione «mcp», con gli stessi permessi dell'utente; ogni accesso si revoca dal profilo.
-- **Accesso**: registrazione con verifica dell'email, recupero password, accesso con ORCID,
-  Google o GitHub (facoltativo).
+- **Accesso**: registrazione con verifica dell'email e recupero password; accesso con ORCID, Google o
+  GitHub (facoltativo), come ospite oppure con un account creato dallo stesso account esterno, senza
+  una password della piattaforma. Chi si registra diventa Osservatore e può chiedere di diventare
+  Utente; l'amministratore può sospendere un utente senza toccarne ruoli e permessi.
 - **Interfaccia** in italiano e inglese, attenta all'accessibilità (WCAG 2.1 AA, linee guida AgID).
 
 ### App disponibili
@@ -45,6 +53,7 @@ Italian and English.*
 | PDF | Documenti PDF con annotazioni | PDF.js |
 | ECH | Grafici | Apache ECharts |
 | CSV / DBJ / GSH / MYS | Tabelle da CSV, JSON, Google Sheets, MySQL | Tabulator |
+| SQT | Database SQLite di un oggetto (letture delle fonti, glossari, cataloghi) | Tabulator, SQLite |
 | JSX | Geometria e grafici matematici | JSXGraph |
 | OWL | Ontologie (Web Ontology Language) come grafo | rdflib.js, Cytoscape.js |
 | HTM | Pagine HTML nella dashboard, anche guidate da un flow | — |
@@ -53,7 +62,9 @@ Italian and English.*
 ## Requisiti
 
 - Server web Apache (con `.htaccess`) oppure IIS (con `Web.config`)
-- PHP 8.0 o superiore, con le estensioni `pdo_mysql`, `mbstring` e `curl`
+- PHP 8.1 o superiore, con le estensioni `pdo_mysql`, `mbstring`, `curl` e `openssl`; inoltre
+  `pdo_sqlite` (App SQT), `zip` (programmi scaricabili dalla finestra AI tools) e `dom` (indice
+  dell'Assistente, dati catastali nella Cartografia)
 - MySQL 8 oppure MariaDB 10.5 o superiore, charset `utf8mb4`
 - Un account SMTP per le email (verifica dell'indirizzo, recupero password)
 
@@ -69,9 +80,12 @@ La guida completa è in [`install/Steps2install.txt`](install/Steps2install.txt)
 3. Creare il database, selezionarlo ed eseguire in ordine gli script di `install/`:
    `01_ReseArch_CreateDB.sql`, `02_ReseArch_Append_App.sql`, `03_ReseArch_Users.sql` (parte A),
    `04_ReseArch_Templates.sql`.
-4. In `cfg/`, creare i file di configurazione copiando i modelli `*.example.php`
-   (`cfg_MYSQL.php`, `cfg_SMTP.php`, `cfg_google.php`, `grid_schema.php`, e se servono
-   `cfg_sso.php`, `cfg_iot.php`, `cfg_ai_workers.php`, `cfg_oauth.php`) e compilarli.
+4. In `cfg/`, creare i file di configurazione copiando i modelli `*.example.php` e compilarli:
+   `cfg_MYSQL.php` e `cfg_SMTP.php` servono sempre; `cfg_google.php` per le mappe Google;
+   `grid_schema.php` per le tabelle MySQL; gli altri solo per le funzioni che li usano
+   (`cfg_sso.php` accesso con account esterni, `cfg_ai_workers.php` server AI, `cfg_oauth.php`
+   assistenti esterni, `cfg_iot.php` dispositivi, `cfg_privacy.php` informativa, `mcp_data.php`,
+   `pdf_highlights_schema.php`, `reading_profiles.php`, `cfg_accessibility.php`).
 5. Registrare il primo utente da `register.php` e renderlo amministratore con la parte B di
    `03_ReseArch_Users.sql`.
 6. Facoltativo: caricare le guide di `install/help/` come modelli ed eseguire
@@ -81,8 +95,9 @@ La guida completa è in [`install/Steps2install.txt`](install/Steps2install.txt)
    per IIS, `install/oauth/htaccess-radice.txt` per Apache. L'indirizzo da dare all'assistente è
    `https://<dominio>/<cartella>/api/mcp.php`.
 
-**Aggiornamento** di un'installazione esistente: copiare i file ed eseguire, in ordine di data, gli
-script di `install/upgrade/` successivi all'ultimo già eseguito.
+**Aggiornamento** di un'installazione esistente: eseguire prima, in ordine di data, gli script di
+`install/upgrade/` successivi all'ultimo già eseguito, poi copiare i file (il codice nuovo legge
+le colonne che gli script aggiungono). Le guide di `install/help/` vanno ricaricate come modelli.
 
 I file di `cfg/` con password e chiavi sono esclusi da git: non vanno mai pubblicati.
 
@@ -100,7 +115,8 @@ I file di `cfg/` con password e chiavi sono esclusi da git: non vanno mai pubbli
 | `phpmailer/` | PHPMailer, per l'invio delle email |
 | `cfg/` | configurazione (non accessibile dal web) |
 | `install/` | script SQL, guida di installazione, guide di aiuto, file di protezione di `RA_Data`; `upgrade/` script di aggiornamento, `oauth/` regole per la radice del dominio |
-| `integrations/` | estensioni per servizi esterni (nodi per ComfyUI) |
+| `integrations/` | worker del server AI (`ai-worker/`) e nodi per ComfyUI (`comfyui/`) |
+| `tools/` | catalogo e sorgenti dei programmi scaricabili da AI tools (ReseArch Tools, procedure certificate); script di controllo delle guide |
 | `docs/` | immagini del README (loghi del finanziamento) |
 
 I commenti nel codice che citano `_doc/`, `_dev/` o migrazioni in `sql/` rimandano alla documentazione
@@ -136,7 +152,7 @@ Per citare ReseArch: vedi [CITATION.cff](CITATION.cff) (su GitHub, "Cite this re
 
 ## Licenza
 
-Copyright © 2026 Graziano Mario Valenti.
+Copyright © 2026–2027 Graziano Mario Valenti.
 
 ReseArch è distribuito con la licenza **European Union Public Licence v. 1.2** (EUPL-1.2): vedi
 [LICENSE](LICENSE). La EUPL è disponibile, con pari valore, in tutte le lingue ufficiali dell'Unione
